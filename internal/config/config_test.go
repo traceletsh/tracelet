@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 )
 
 func envFrom(m map[string]string) func(string) string {
@@ -15,10 +16,16 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Addr != ":8000" {
-		t.Errorf("Addr = %q", cfg.Addr)
+	want := HTTP{
+		Port:              8080,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		ShutdownTimeout:   15 * time.Second,
 	}
-	if got := cfg.PublicURL.String(); got != "http://localhost:8000" {
+	if cfg.HTTP != want {
+		t.Errorf("HTTP = %+v, want %+v", cfg.HTTP, want)
+	}
+	if got := cfg.PublicURL.String(); got != "http://localhost:8080" {
 		t.Errorf("PublicURL = %q", got)
 	}
 	if cfg.DataDir != "./data" {
@@ -37,18 +44,32 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadOverrides(t *testing.T) {
 	cfg, err := Load(envFrom(map[string]string{
-		"TRACELET_ADDR":         "127.0.0.1:9000",
-		"TRACELET_PUBLIC_URL":   "https://errors.example.com/tracelet/",
-		"TRACELET_DATA_DIR":     "/var/lib/tracelet",
-		"TRACELET_DATABASE_URL": "postgres://u:p@db/tracelet",
-		"TRACELET_LOG_LEVEL":    "debug",
-		"TRACELET_LOG_FORMAT":   "JSON",
+		"TRACELET_HTTP_HOST":                "127.0.0.1",
+		"TRACELET_HTTP_PORT":                "9000",
+		"TRACELET_HTTP_READ_HEADER_TIMEOUT": "5s",
+		"TRACELET_HTTP_IDLE_TIMEOUT":        "1m",
+		"TRACELET_SHUTDOWN_TIMEOUT":         "30s",
+		"TRACELET_PUBLIC_URL":               "https://errors.example.com/tracelet/",
+		"TRACELET_DATA_DIR":                 "/var/lib/tracelet",
+		"TRACELET_DATABASE_URL":             "postgres://u:p@db/tracelet",
+		"TRACELET_LOG_LEVEL":                "debug",
+		"TRACELET_LOG_FORMAT":               "JSON",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Addr != "127.0.0.1:9000" {
-		t.Errorf("Addr = %q", cfg.Addr)
+	want := HTTP{
+		Host:              "127.0.0.1",
+		Port:              9000,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       time.Minute,
+		ShutdownTimeout:   30 * time.Second,
+	}
+	if cfg.HTTP != want {
+		t.Errorf("HTTP = %+v, want %+v", cfg.HTTP, want)
+	}
+	if got := cfg.HTTP.Addr(); got != "127.0.0.1:9000" {
+		t.Errorf("Addr() = %q", got)
 	}
 	if got := cfg.PublicURL.String(); got != "https://errors.example.com/tracelet" {
 		t.Errorf("PublicURL = %q (trailing slash should be trimmed)", got)
@@ -74,6 +95,19 @@ func TestLoadDatabaseURLFollowsDataDir(t *testing.T) {
 	}
 }
 
+func TestLoadPublicURLFollowsPort(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"TRACELET_HTTP_PORT": "9090"}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.PublicURL.String(); got != "http://localhost:9090" {
+		t.Errorf("PublicURL = %q", got)
+	}
+	if got := cfg.HTTP.Addr(); got != ":9090" {
+		t.Errorf("Addr() = %q", got)
+	}
+}
+
 func TestLoadInvalid(t *testing.T) {
 	tests := map[string]struct {
 		env  map[string]string
@@ -84,6 +118,10 @@ func TestLoadInvalid(t *testing.T) {
 		"query in public url": {map[string]string{"TRACELET_PUBLIC_URL": "https://x?a=b"}, "TRACELET_PUBLIC_URL"},
 		"bad log level":       {map[string]string{"TRACELET_LOG_LEVEL": "loud"}, "TRACELET_LOG_LEVEL"},
 		"bad log format":      {map[string]string{"TRACELET_LOG_FORMAT": "xml"}, "TRACELET_LOG_FORMAT"},
+		"non-numeric port":    {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},
+		"port out of range":   {map[string]string{"TRACELET_HTTP_PORT": "70000"}, "TRACELET_HTTP_PORT"},
+		"bad duration":        {map[string]string{"TRACELET_SHUTDOWN_TIMEOUT": "soon"}, "TRACELET_SHUTDOWN_TIMEOUT"},
+		"zero duration":       {map[string]string{"TRACELET_HTTP_IDLE_TIMEOUT": "0s"}, "TRACELET_HTTP_IDLE_TIMEOUT"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

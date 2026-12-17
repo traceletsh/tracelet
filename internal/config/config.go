@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
 type LogFormat string
@@ -17,7 +20,7 @@ const (
 )
 
 type Config struct {
-	Addr        string
+	HTTP        HTTP
 	PublicURL   *url.URL
 	DataDir     string
 	DatabaseURL string
@@ -25,63 +28,135 @@ type Config struct {
 	LogFormat   LogFormat
 }
 
-const (
-	defaultAddr      = ":8000"
-	defaultPublicURL = "http://localhost:8000"
-	defaultDataDir   = "./data"
-)
+type HTTP struct {
+	Host              string
+	Port              int
+	ReadHeaderTimeout time.Duration
+	IdleTimeout       time.Duration
+	ShutdownTimeout   time.Duration
+}
+
+func (h HTTP) Addr() string {
+	return net.JoinHostPort(h.Host, strconv.Itoa(h.Port))
+}
 
 // Load reports all invalid settings at once rather than stopping at the first.
 func Load(getenv func(string) string) (*Config, error) {
-	get := func(key, def string) string {
-		if v := strings.TrimSpace(getenv(key)); v != "" {
-			return v
-		}
-		return def
-	}
+	l := loader{getenv: getenv}
 
-	var errs []error
 	cfg := &Config{
-		Addr:    get("TRACELET_ADDR", defaultAddr),
-		DataDir: get("TRACELET_DATA_DIR", defaultDataDir),
+		HTTP: HTTP{
+			Host:              l.string("TRACELET_HTTP_HOST", ""),
+			Port:              l.port("TRACELET_HTTP_PORT", 8080),
+			ReadHeaderTimeout: l.duration("TRACELET_HTTP_READ_HEADER_TIMEOUT", 10*time.Second),
+			IdleTimeout:       l.duration("TRACELET_HTTP_IDLE_TIMEOUT", 120*time.Second),
+			ShutdownTimeout:   l.duration("TRACELET_SHUTDOWN_TIMEOUT", 15*time.Second),
+		},
+		DataDir:   l.string("TRACELET_DATA_DIR", "./data"),
+		LogLevel:  l.logLevel("TRACELET_LOG_LEVEL", slog.LevelInfo),
+		LogFormat: l.logFormat("TRACELET_LOG_FORMAT", LogFormatText),
 	}
+	cfg.PublicURL = l.publicURL("TRACELET_PUBLIC_URL", "http://localhost:"+strconv.Itoa(cfg.HTTP.Port))
+	cfg.DatabaseURL = l.string("TRACELET_DATABASE_URL",
+		"sqlite://"+filepath.ToSlash(filepath.Join(cfg.DataDir, "tracelet.db")))
 
-	publicURL, err := parsePublicURL(get("TRACELET_PUBLIC_URL", defaultPublicURL))
-	if err != nil {
-		errs = append(errs, err)
-	}
-	cfg.PublicURL = publicURL
-
-	cfg.DatabaseURL = get("TRACELET_DATABASE_URL", "sqlite://"+filepath.ToSlash(filepath.Join(cfg.DataDir, "tracelet.db")))
-
-	if err := cfg.LogLevel.UnmarshalText([]byte(get("TRACELET_LOG_LEVEL", "info"))); err != nil {
-		errs = append(errs, fmt.Errorf("TRACELET_LOG_LEVEL: %w", err))
-	}
-
-	switch f := LogFormat(strings.ToLower(get("TRACELET_LOG_FORMAT", string(LogFormatText)))); f {
-	case LogFormatText, LogFormatJSON:
-		cfg.LogFormat = f
-	default:
-		errs = append(errs, fmt.Errorf("TRACELET_LOG_FORMAT: must be %q or %q, got %q", LogFormatText, LogFormatJSON, f))
-	}
-
-	if err := errors.Join(errs...); err != nil {
+	if err := errors.Join(l.errs...); err != nil {
 		return nil, err
 	}
 	return cfg, nil
 }
 
-func parsePublicURL(raw string) (*url.URL, error) {
-	u, err := url.Parse(raw)
+type loader struct {
+	getenv func(string) string
+	errs   []error
+}
+
+func (l *loader) lookup(key string) (string, bool) {
+	v := strings.TrimSpace(l.getenv(key))
+	return v, v != ""
+}
+
+func (l *loader) fail(key string, err error) {
+	l.errs = append(l.errs, fmt.Errorf("%s: %w", key, err))
+}
+
+func (l *loader) string(key, def string) string {
+	if v, ok := l.lookup(key); ok {
+		return v
+	}
+	return def
+}
+
+func (l *loader) port(key string, def int) int {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	p, err := strconv.Atoi(v)
+	if err != nil || p < 1 || p > 65535 {
+		l.fail(key, fmt.Errorf("must be a port number between 1 and 65535, got %q", v))
+		return def
+	}
+	return p
+}
+
+func (l *loader) duration(key string, def time.Duration) time.Duration {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	d, err := time.ParseDuration(v)
 	if err != nil {
-		return nil, fmt.Errorf("TRACELET_PUBLIC_URL: %w", err)
+		l.fail(key, err)
+		return def
 	}
-	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("TRACELET_PUBLIC_URL: must be an absolute http(s) URL, got %q", raw)
+	if d <= 0 {
+		l.fail(key, fmt.Errorf("must be positive, got %q", v))
+		return def
 	}
-	if u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("TRACELET_PUBLIC_URL: must not contain a query or fragment, got %q", raw)
+	return d
+}
+
+func (l *loader) logLevel(key string, def slog.Level) slog.Level {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
 	}
-	u.Path = strings.TrimRight(u.Path, "/")
-	return u, nil
+	var lvl slog.Level
+	if err := lvl.UnmarshalText([]byte(v)); err != nil {
+		l.fail(key, err)
+		return def
+	}
+	return lvl
+}
+
+func (l *loader) logFormat(key string, def LogFormat) LogFormat {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	switch f := LogFormat(strings.ToLower(v)); f {
+	case LogFormatText, LogFormatJSON:
+		return f
+	default:
+		l.fail(key, fmt.Errorf("must be %q or %q, got %q", LogFormatText, LogFormatJSON, v))
+		return def
+	}
+}
+
+func (l *loader) publicURL(key, def string) *url.URL {
+	raw := l.string(key, def)
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil:
+		l.fail(key, err)
+	case (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
+		l.fail(key, fmt.Errorf("must be an absolute http(s) URL, got %q", raw))
+	case u.RawQuery != "" || u.Fragment != "":
+		l.fail(key, fmt.Errorf("must not contain a query or fragment, got %q", raw))
+	default:
+		u.Path = strings.TrimRight(u.Path, "/")
+		return u
+	}
+	return nil
 }

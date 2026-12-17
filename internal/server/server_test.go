@@ -9,10 +9,22 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/tracelet-sh/tracelet/internal/config"
 )
 
+func testHTTPConfig(port int) config.HTTP {
+	return config.HTTP{
+		Host:              "127.0.0.1",
+		Port:              port,
+		ReadHeaderTimeout: time.Second,
+		IdleTimeout:       time.Second,
+		ShutdownTimeout:   5 * time.Second,
+	}
+}
+
 func TestHealthz(t *testing.T) {
-	s := New(":0", slog.New(slog.DiscardHandler))
+	s := New(testHTTPConfig(0), slog.New(slog.DiscardHandler))
 
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
@@ -33,7 +45,7 @@ func TestServeShutsDownOnCancel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(ln.Addr().String(), slog.New(slog.DiscardHandler))
+	s := New(testHTTPConfig(ln.Addr().(*net.TCPAddr).Port), slog.New(slog.DiscardHandler))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

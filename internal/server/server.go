@@ -7,16 +7,17 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/tracelet-sh/tracelet/internal/config"
 )
 
-const ShutdownTimeout = 15 * time.Second
-
 type Server struct {
-	logger *slog.Logger
-	http   *http.Server
+	logger          *slog.Logger
+	http            *http.Server
+	shutdownTimeout time.Duration
 }
 
-func New(addr string, logger *slog.Logger) *Server {
+func New(cfg config.HTTP, logger *slog.Logger) *Server {
 	mux := http.NewServeMux()
 	registerRoutes(mux)
 
@@ -27,12 +28,13 @@ func New(addr string, logger *slog.Logger) *Server {
 	)
 
 	return &Server{
-		logger: logger,
+		logger:          logger,
+		shutdownTimeout: cfg.ShutdownTimeout,
 		http: &http.Server{
-			Addr:              addr,
+			Addr:              cfg.Addr(),
 			Handler:           handler,
-			ReadHeaderTimeout: 10 * time.Second,
-			IdleTimeout:       120 * time.Second,
+			ReadHeaderTimeout: cfg.ReadHeaderTimeout,
+			IdleTimeout:       cfg.IdleTimeout,
 			ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 		},
 	}
@@ -62,7 +64,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 
 	s.logger.Info("shutting down http server")
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ShutdownTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.shutdownTimeout)
 	defer cancel()
 	if err := s.http.Shutdown(shutdownCtx); err != nil {
 		return err

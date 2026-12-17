@@ -11,8 +11,9 @@ GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/tracelet ./cmd/tracelet
 
-run:
-	go run ./cmd/tracelet serve
+# Runs the built binary rather than `go run`, which exits 1 on Ctrl-C.
+run: build
+	./bin/tracelet serve
 
 test:
 	go test -race ./...

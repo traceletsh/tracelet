@@ -69,5 +69,5 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		"public_url", cfg.PublicURL.String(),
 	)
 
-	return server.New(cfg.Addr, logger).Run(ctx)
+	return server.New(cfg.HTTP, logger).Run(ctx)
 }
