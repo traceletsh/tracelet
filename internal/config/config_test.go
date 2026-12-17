@@ -17,10 +17,11 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	want := HTTP{
-		Port:              8080,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		ShutdownTimeout:   15 * time.Second,
+		Port:               8080,
+		ReadHeaderTimeout:  10 * time.Second,
+		IdleTimeout:        120 * time.Second,
+		ShutdownTimeout:    15 * time.Second,
+		HealthcheckTimeout: 5 * time.Second,
 	}
 	if cfg.HTTP != want {
 		t.Errorf("HTTP = %+v, want %+v", cfg.HTTP, want)
@@ -52,6 +53,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_HTTP_READ_HEADER_TIMEOUT": "5s",
 		"TRACELET_HTTP_IDLE_TIMEOUT":        "1m",
 		"TRACELET_SHUTDOWN_TIMEOUT":         "30s",
+		"TRACELET_HEALTHCHECK_TIMEOUT":      "2s",
 		"TRACELET_PUBLIC_URL":               "https://errors.example.com/tracelet/",
 		"TRACELET_DATA_DIR":                 "/var/lib/tracelet",
 		"TRACELET_DATABASE_URL":             "postgres://u:p@db/tracelet",
@@ -63,11 +65,12 @@ func TestLoadOverrides(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	want := HTTP{
-		Host:              "127.0.0.1",
-		Port:              9000,
-		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       time.Minute,
-		ShutdownTimeout:   30 * time.Second,
+		Host:               "127.0.0.1",
+		Port:               9000,
+		ReadHeaderTimeout:  5 * time.Second,
+		IdleTimeout:        time.Minute,
+		ShutdownTimeout:    30 * time.Second,
+		HealthcheckTimeout: 2 * time.Second,
 	}
 	if cfg.HTTP != want {
 		t.Errorf("HTTP = %+v, want %+v", cfg.HTTP, want)

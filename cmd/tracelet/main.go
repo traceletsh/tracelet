@@ -21,9 +21,10 @@ import (
 const usage = `Usage: tracelet <command>
 
 Commands:
-  serve     Run the Tracelet server (default)
-  version   Print version information
-  help      Show this help
+  serve         Run the Tracelet server (default)
+  healthcheck   Exit 0 if the local server's /healthz responds OK (for container health checks)
+  version       Print version information
+  help          Show this help
 `
 
 func main() {
@@ -47,6 +48,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	switch cmd {
 	case "serve":
 		return serve(ctx, stderr, getenv)
+	case "healthcheck":
+		return healthcheck(ctx, getenv)
 	case "version", "--version", "-v":
 		_, err := fmt.Fprintln(stdout, version.String())
 		return err

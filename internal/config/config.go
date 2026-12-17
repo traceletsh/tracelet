@@ -30,11 +30,12 @@ type Config struct {
 }
 
 type HTTP struct {
-	Host              string
-	Port              int
-	ReadHeaderTimeout time.Duration
-	IdleTimeout       time.Duration
-	ShutdownTimeout   time.Duration
+	Host               string
+	Port               int
+	ReadHeaderTimeout  time.Duration
+	IdleTimeout        time.Duration
+	ShutdownTimeout    time.Duration
+	HealthcheckTimeout time.Duration
 }
 
 func (h HTTP) Addr() string {
@@ -47,11 +48,12 @@ func Load(getenv func(string) string) (*Config, error) {
 
 	cfg := &Config{
 		HTTP: HTTP{
-			Host:              l.string("TRACELET_HTTP_HOST", ""),
-			Port:              l.port("TRACELET_HTTP_PORT", 8080),
-			ReadHeaderTimeout: l.duration("TRACELET_HTTP_READ_HEADER_TIMEOUT", 10*time.Second),
-			IdleTimeout:       l.duration("TRACELET_HTTP_IDLE_TIMEOUT", 120*time.Second),
-			ShutdownTimeout:   l.duration("TRACELET_SHUTDOWN_TIMEOUT", 15*time.Second),
+			Host:               l.string("TRACELET_HTTP_HOST", ""),
+			Port:               l.port("TRACELET_HTTP_PORT", 8080),
+			ReadHeaderTimeout:  l.duration("TRACELET_HTTP_READ_HEADER_TIMEOUT", 10*time.Second),
+			IdleTimeout:        l.duration("TRACELET_HTTP_IDLE_TIMEOUT", 120*time.Second),
+			ShutdownTimeout:    l.duration("TRACELET_SHUTDOWN_TIMEOUT", 15*time.Second),
+			HealthcheckTimeout: l.duration("TRACELET_HEALTHCHECK_TIMEOUT", 5*time.Second),
 		},
 		DataDir:    l.string("TRACELET_DATA_DIR", "./data"),
 		LogLevel:   l.logLevel("TRACELET_LOG_LEVEL", slog.LevelInfo),

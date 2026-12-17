@@ -7,7 +7,7 @@ LDFLAGS := -s -w -X $(VPKG).Version=$(VERSION) -X $(VPKG).Commit=$(COMMIT) -X $(
 GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 PNPM ?= pnpm
 
-.PHONY: build run dev test fmt lint check clean web-install web-dev web-build web-check web-test web-fmt
+.PHONY: build run dev test fmt lint check clean docker web-install web-dev web-build web-check web-test web-fmt
 
 build: web-build
 	CGO_ENABLED=0 go build -tags webui -trimpath -ldflags "$(LDFLAGS)" -o bin/tracelet ./cmd/tracelet
@@ -35,6 +35,12 @@ check: lint test
 
 clean:
 	rm -rf bin web/dist
+
+DOCKER_IMAGE ?= tracelet:dev
+
+docker:
+	docker build -t $(DOCKER_IMAGE) \
+		--build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) .
 
 web-install:
 	$(PNPM) -C web install --frozen-lockfile

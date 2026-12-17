@@ -1,0 +1,16 @@
+name: tracelet
+
+services:
+  tracelet:
+    image: ghcr.io/tracelet-sh/tracelet:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      TRACELET_PUBLIC_URL: ${TRACELET_PUBLIC_URL:-http://localhost:8080}
+    volumes:
+      - tracelet-data:/data
+
+volumes:
+  tracelet-data:
