@@ -15,6 +15,22 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tracelet
+          POSTGRES_PASSWORD: tracelet
+          POSTGRES_DB: tracelet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tracelet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TRACELET_TEST_POSTGRES_URL: postgres://tracelet:tracelet@localhost:5432/tracelet?sslmode=disable
     steps:
       - uses: actions/checkout@v5
 
@@ -34,7 +50,10 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
 
       - run: make web-install
-      - run: make check
+      - run: make lint
+      - run: make test-sqlite
+      - run: make test-postgres
+      - run: make web-test
       - run: make build
 
   docker:

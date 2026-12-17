@@ -6,8 +6,9 @@ LDFLAGS := -s -w -X $(VPKG).Version=$(VERSION) -X $(VPKG).Commit=$(COMMIT) -X $(
 
 GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 PNPM ?= pnpm
+POSTGRES_IMAGE ?= postgres:17-alpine
 
-.PHONY: build run dev test fmt lint check clean docker web-install web-dev web-build web-check web-test web-fmt
+.PHONY: build run dev test test-sqlite test-postgres fmt lint check clean docker web-install web-dev web-build web-check web-test web-fmt
 
 build: web-build
 	CGO_ENABLED=0 go build -tags webui -trimpath -ldflags "$(LDFLAGS)" -o bin/tracelet ./cmd/tracelet
@@ -21,8 +22,29 @@ dev:
 	go build -o bin/tracelet-dev ./cmd/tracelet
 	@trap 'kill 0' EXIT; TRACELET_WEB_ENABLED=false ./bin/tracelet-dev serve & $(PNPM) -C web dev
 
-test: web-test
-	go test -race ./...
+test: test-sqlite test-postgres web-test
+
+test-sqlite:
+	TRACELET_TEST_DATABASE_URL= go test -race ./...
+
+# Uses TRACELET_TEST_POSTGRES_URL if set (CI); otherwise starts a throwaway Postgres container.
+test-postgres:
+ifdef TRACELET_TEST_POSTGRES_URL
+	TRACELET_TEST_DATABASE_URL='$(TRACELET_TEST_POSTGRES_URL)' go test -race ./...
+else
+	@set -e; \
+	cid=$$(docker run -d --rm -e POSTGRES_USER=tracelet -e POSTGRES_PASSWORD=tracelet \
+		-e POSTGRES_DB=tracelet -p 127.0.0.1::5432 $(POSTGRES_IMAGE)); \
+	trap 'docker stop $$cid >/dev/null' EXIT; \
+	port=$$(docker port $$cid 5432/tcp | head -1 | cut -d: -f2); \
+	tries=0; until docker exec $$cid pg_isready -U tracelet -h 127.0.0.1 >/dev/null 2>&1; do \
+		tries=$$((tries + 1)); \
+		if [ $$tries -ge 60 ]; then echo "postgres did not become ready within 60s" >&2; exit 1; fi; \
+		sleep 1; \
+	done; \
+	echo "go test -race ./... against postgres on 127.0.0.1:$$port"; \
+	TRACELET_TEST_DATABASE_URL="postgres://tracelet:tracelet@127.0.0.1:$$port/tracelet?sslmode=disable" go test -race ./...
+endif
 
 fmt: web-fmt
 	$(GOLANGCI_LINT) fmt

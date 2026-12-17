@@ -20,13 +20,13 @@ const (
 )
 
 type Config struct {
-	HTTP        HTTP
-	PublicURL   *url.URL
-	DataDir     string
-	DatabaseURL string
-	LogLevel    slog.Level
-	LogFormat   LogFormat
-	WebEnabled  bool
+	HTTP       HTTP
+	PublicURL  *url.URL
+	DataDir    string
+	DB         DB
+	LogLevel   slog.Level
+	LogFormat  LogFormat
+	WebEnabled bool
 }
 
 type HTTP struct {
@@ -36,6 +36,15 @@ type HTTP struct {
 	IdleTimeout        time.Duration
 	ShutdownTimeout    time.Duration
 	HealthcheckTimeout time.Duration
+}
+
+type DB struct {
+	URL             string
+	MaxOpenConns    int
+	ConnMaxLifetime time.Duration
+	ConnectTimeout  time.Duration
+	BusyTimeout     time.Duration
+	AutoMigrate     bool
 }
 
 func (h HTTP) Addr() string {
@@ -61,8 +70,15 @@ func Load(getenv func(string) string) (*Config, error) {
 		WebEnabled: l.bool("TRACELET_WEB_ENABLED", true),
 	}
 	cfg.PublicURL = l.publicURL("TRACELET_PUBLIC_URL", "http://localhost:"+strconv.Itoa(cfg.HTTP.Port))
-	cfg.DatabaseURL = l.string("TRACELET_DATABASE_URL",
-		"sqlite://"+filepath.ToSlash(filepath.Join(cfg.DataDir, "tracelet.db")))
+	cfg.DB = DB{
+		URL: l.string("TRACELET_DATABASE_URL",
+			"sqlite://"+filepath.ToSlash(filepath.Join(cfg.DataDir, "tracelet.db"))),
+		MaxOpenConns:    l.positiveInt("TRACELET_DB_MAX_OPEN_CONNS", 10),
+		ConnMaxLifetime: l.duration("TRACELET_DB_CONN_MAX_LIFETIME", 30*time.Minute),
+		ConnectTimeout:  l.duration("TRACELET_DB_CONNECT_TIMEOUT", 10*time.Second),
+		BusyTimeout:     l.duration("TRACELET_DB_BUSY_TIMEOUT", 5*time.Second),
+		AutoMigrate:     l.bool("TRACELET_DB_AUTO_MIGRATE", true),
+	}
 
 	if err := errors.Join(l.errs...); err != nil {
 		return nil, err
@@ -102,6 +118,19 @@ func (l *loader) bool(key string, def bool) bool {
 		return def
 	}
 	return b
+}
+
+func (l *loader) positiveInt(key string, def int) int {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		l.fail(key, fmt.Errorf("must be a positive integer, got %q", v))
+		return def
+	}
+	return n
 }
 
 func (l *loader) port(key string, def int) int {

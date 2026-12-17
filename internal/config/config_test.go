@@ -32,8 +32,16 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.DataDir != "./data" {
 		t.Errorf("DataDir = %q", cfg.DataDir)
 	}
-	if cfg.DatabaseURL != "sqlite://data/tracelet.db" {
-		t.Errorf("DatabaseURL = %q", cfg.DatabaseURL)
+	wantDB := DB{
+		URL:             "sqlite://data/tracelet.db",
+		MaxOpenConns:    10,
+		ConnMaxLifetime: 30 * time.Minute,
+		ConnectTimeout:  10 * time.Second,
+		BusyTimeout:     5 * time.Second,
+		AutoMigrate:     true,
+	}
+	if cfg.DB != wantDB {
+		t.Errorf("DB = %+v, want %+v", cfg.DB, wantDB)
 	}
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)
@@ -60,6 +68,11 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_LOG_LEVEL":                "debug",
 		"TRACELET_LOG_FORMAT":               "JSON",
 		"TRACELET_WEB_ENABLED":              "false",
+		"TRACELET_DB_MAX_OPEN_CONNS":        "3",
+		"TRACELET_DB_CONN_MAX_LIFETIME":     "1h",
+		"TRACELET_DB_CONNECT_TIMEOUT":       "3s",
+		"TRACELET_DB_BUSY_TIMEOUT":          "2s",
+		"TRACELET_DB_AUTO_MIGRATE":          "false",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -81,8 +94,16 @@ func TestLoadOverrides(t *testing.T) {
 	if got := cfg.PublicURL.String(); got != "https://errors.example.com/tracelet" {
 		t.Errorf("PublicURL = %q (trailing slash should be trimmed)", got)
 	}
-	if cfg.DatabaseURL != "postgres://u:p@db/tracelet" {
-		t.Errorf("DatabaseURL = %q", cfg.DatabaseURL)
+	wantDB := DB{
+		URL:             "postgres://u:p@db/tracelet",
+		MaxOpenConns:    3,
+		ConnMaxLifetime: time.Hour,
+		ConnectTimeout:  3 * time.Second,
+		BusyTimeout:     2 * time.Second,
+		AutoMigrate:     false,
+	}
+	if cfg.DB != wantDB {
+		t.Errorf("DB = %+v, want %+v", cfg.DB, wantDB)
 	}
 	if cfg.LogLevel != slog.LevelDebug {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)
@@ -100,8 +121,8 @@ func TestLoadDatabaseURLFollowsDataDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.DatabaseURL != "sqlite:///data/tracelet.db" {
-		t.Errorf("DatabaseURL = %q", cfg.DatabaseURL)
+	if cfg.DB.URL != "sqlite:///data/tracelet.db" {
+		t.Errorf("DB.URL = %q", cfg.DB.URL)
 	}
 }
 
@@ -130,6 +151,7 @@ func TestLoadInvalid(t *testing.T) {
 		"bad log format":      {map[string]string{"TRACELET_LOG_FORMAT": "xml"}, "TRACELET_LOG_FORMAT"},
 		"non-numeric port":    {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},
 		"port out of range":   {map[string]string{"TRACELET_HTTP_PORT": "70000"}, "TRACELET_HTTP_PORT"},
+		"zero max conns":      {map[string]string{"TRACELET_DB_MAX_OPEN_CONNS": "0"}, "TRACELET_DB_MAX_OPEN_CONNS"},
 		"bad bool":            {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},
 		"bad duration":        {map[string]string{"TRACELET_SHUTDOWN_TIMEOUT": "soon"}, "TRACELET_SHUTDOWN_TIMEOUT"},
 		"zero duration":       {map[string]string{"TRACELET_HTTP_IDLE_TIMEOUT": "0s"}, "TRACELET_HTTP_IDLE_TIMEOUT"},

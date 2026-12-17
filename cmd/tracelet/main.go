@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/tracelet-sh/tracelet/internal/db"
 	"github.com/tracelet-sh/tracelet/internal/logging"
 	"github.com/tracelet-sh/tracelet/internal/server"
 	"github.com/tracelet-sh/tracelet/internal/version"
@@ -22,6 +23,7 @@ const usage = `Usage: tracelet <command>
 
 Commands:
   serve         Run the Tracelet server (default)
+  migrate       Apply pending database migrations
   healthcheck   Exit 0 if the local server's /healthz responds OK (for container health checks)
   version       Print version information
   help          Show this help
@@ -48,6 +50,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	switch cmd {
 	case "serve":
 		return serve(ctx, stderr, getenv)
+	case "migrate":
+		return migrate(ctx, stdout, getenv)
 	case "healthcheck":
 		return healthcheck(ctx, getenv)
 	case "version", "--version", "-v":
@@ -74,6 +78,15 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		"commit", version.Commit,
 		"public_url", cfg.PublicURL.String(),
 	)
+
+	database, err := db.Open(ctx, cfg.DB)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = database.Close() }()
+	if err := prepareSchema(ctx, database, cfg.DB.AutoMigrate, logger); err != nil {
+		return err
+	}
 
 	var ui http.Handler
 	if cfg.WebEnabled {
