@@ -93,3 +93,39 @@ func TestRecoverRepanicsAbortHandler(t *testing.T) {
 	}()
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
 }
+
+func TestAccessLogRedactsInviteTokens(t *testing.T) {
+	var buf bytes.Buffer
+	h := AccessLog(slog.New(slog.NewTextHandler(&buf, nil)))(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+
+	for _, path := range []string{"/invite/s3cr3t-token", "/api/v1/invites/s3cr3t-token/accept"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+	}
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodDelete, "/api/v1/organizations/acme/invites/42", nil))
+
+	out := buf.String()
+	if strings.Contains(out, "s3cr3t") {
+		t.Fatalf("token leaked into log: %s", out)
+	}
+	for _, want := range []string{"path=/invite/[redacted]", "path=/api/v1/invites/[redacted]/accept", "path=/api/v1/organizations/acme/invites/42"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	rec := httptest.NewRecorder()
+	SecurityHeaders()(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/invite/x", nil))
+	for k, want := range map[string]string{
+		"Referrer-Policy":         "same-origin",
+		"X-Content-Type-Options":  "nosniff",
+		"X-Frame-Options":         "DENY",
+		"Content-Security-Policy": "frame-ancestors 'none'",
+	} {
+		if got := rec.Header().Get(k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+}

@@ -24,6 +24,7 @@ type Config struct {
 	PublicURL  *url.URL
 	DataDir    string
 	DB         DB
+	Auth       Auth
 	LogLevel   slog.Level
 	LogFormat  LogFormat
 	WebEnabled bool
@@ -45,6 +46,15 @@ type DB struct {
 	ConnectTimeout  time.Duration
 	BusyTimeout     time.Duration
 	AutoMigrate     bool
+}
+
+type Auth struct {
+	SessionTTL        time.Duration
+	AllowSignup       bool
+	PasswordMinLength int
+	LoginMaxAttempts  int
+	LoginWindow       time.Duration
+	InviteTTL         time.Duration
 }
 
 func (h HTTP) Addr() string {
@@ -78,6 +88,14 @@ func Load(getenv func(string) string) (*Config, error) {
 		ConnectTimeout:  l.duration("TRACELET_DB_CONNECT_TIMEOUT", 10*time.Second),
 		BusyTimeout:     l.duration("TRACELET_DB_BUSY_TIMEOUT", 5*time.Second),
 		AutoMigrate:     l.bool("TRACELET_DB_AUTO_MIGRATE", true),
+	}
+	cfg.Auth = Auth{
+		SessionTTL:        l.duration("TRACELET_SESSION_TTL", 30*24*time.Hour),
+		AllowSignup:       l.bool("TRACELET_ALLOW_SIGNUP", false),
+		PasswordMinLength: l.positiveInt("TRACELET_PASSWORD_MIN_LENGTH", 8),
+		LoginMaxAttempts:  l.positiveInt("TRACELET_LOGIN_MAX_ATTEMPTS", 10),
+		LoginWindow:       l.duration("TRACELET_LOGIN_WINDOW", 15*time.Minute),
+		InviteTTL:         l.duration("TRACELET_INVITE_TTL", 7*24*time.Hour),
 	}
 
 	if err := errors.Join(l.errs...); err != nil {

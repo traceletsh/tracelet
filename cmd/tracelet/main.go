@@ -10,10 +10,13 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/tracelet-sh/tracelet/internal/api"
+	"github.com/tracelet-sh/tracelet/internal/auth"
 	"github.com/tracelet-sh/tracelet/internal/config"
 	"github.com/tracelet-sh/tracelet/internal/db"
 	"github.com/tracelet-sh/tracelet/internal/logging"
 	"github.com/tracelet-sh/tracelet/internal/server"
+	"github.com/tracelet-sh/tracelet/internal/store"
 	"github.com/tracelet-sh/tracelet/internal/version"
 	"github.com/tracelet-sh/tracelet/internal/webui"
 	"github.com/tracelet-sh/tracelet/web"
@@ -24,6 +27,8 @@ const usage = `Usage: tracelet <command>
 Commands:
   serve         Run the Tracelet server (default)
   migrate       Apply pending database migrations
+  createadmin   Create a superuser: createadmin --email EMAIL --name NAME (password from prompt or stdin)
+  resetpassword Set a user's password and end their sessions: resetpassword EMAIL
   healthcheck   Exit 0 if the local server's /healthz responds OK (for container health checks)
   version       Print version information
   help          Show this help
@@ -33,7 +38,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr, os.Getenv); err != nil {
+	if err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv); err != nil {
 		fmt.Fprintln(os.Stderr, "tracelet:", err)
 		os.Exit(1)
 	}
@@ -41,7 +46,7 @@ func main() {
 
 var errUsage = errors.New("unknown command")
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) error {
+func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) error {
 	cmd := "serve"
 	if len(args) > 0 {
 		cmd = args[0]
@@ -52,6 +57,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 		return serve(ctx, stderr, getenv)
 	case "migrate":
 		return migrate(ctx, stdout, getenv)
+	case "createadmin":
+		return createAdmin(ctx, args[1:], stdin, stdout, stderr, getenv)
+	case "resetpassword":
+		return resetPassword(ctx, args[1:], stdin, stdout, stderr, getenv)
 	case "healthcheck":
 		return healthcheck(ctx, getenv)
 	case "version", "--version", "-v":
@@ -88,10 +97,21 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		return err
 	}
 
+	apiHandler, err := api.New(api.Options{
+		Store:     store.New(database),
+		Auth:      cfg.Auth,
+		PublicURL: cfg.PublicURL,
+		Logger:    logger,
+		Passwords: auth.DefaultPasswordParams,
+	})
+	if err != nil {
+		return err
+	}
+
 	var ui http.Handler
 	if cfg.WebEnabled {
 		ui = webui.Handler(web.Dist())
 	}
 
-	return server.New(cfg.HTTP, logger, ui).Run(ctx)
+	return server.New(cfg.HTTP, logger, apiHandler, ui).Run(ctx)
 }

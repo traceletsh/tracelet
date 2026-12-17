@@ -17,18 +17,24 @@ type Server struct {
 	shutdownTimeout time.Duration
 }
 
-// New serves ui (if non-nil) for every path not matched by a more specific route.
-func New(cfg config.HTTP, logger *slog.Logger, ui http.Handler) *Server {
+// New serves api (if non-nil) under /api/ and ui (if non-nil) for every path not matched by a
+// more specific route.
+func New(cfg config.HTTP, logger *slog.Logger, api, ui http.Handler) *Server {
 	mux := http.NewServeMux()
 	registerRoutes(mux)
+	if api != nil {
+		mux.Handle("/api/", api)
+	}
 	if ui != nil {
-		mux.Handle("GET /", ui)
+		// Registered for all methods because "GET /" would conflict with the method-less "/api/".
+		mux.Handle("/", readOnly(ui))
 	}
 
 	handler := chain(mux,
 		RequestID(),
 		AccessLog(logger),
 		Recover(logger),
+		SecurityHeaders(),
 	)
 
 	return &Server{
@@ -77,6 +83,17 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		return err
 	}
 	return nil
+}
+
+func readOnly(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func registerRoutes(mux *http.ServeMux) {

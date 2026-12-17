@@ -29,7 +29,7 @@ func TestHealthcheckOK(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if err := run(context.Background(), []string{"healthcheck"}, nil, nil, envForServer(t, srv)); err != nil {
+	if err := run(context.Background(), []string{"healthcheck"}, nil, nil, nil, envForServer(t, srv)); err != nil {
 		t.Fatalf("healthcheck: %v", err)
 	}
 }
@@ -40,7 +40,7 @@ func TestHealthcheckUnhealthy(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	err := run(context.Background(), []string{"healthcheck"}, nil, nil, envForServer(t, srv))
+	err := run(context.Background(), []string{"healthcheck"}, nil, nil, nil, envForServer(t, srv))
 	if err == nil || !strings.Contains(err.Error(), "503") {
 		t.Fatalf("err = %v, want 503", err)
 	}

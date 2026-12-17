@@ -12,7 +12,7 @@ func noEnv(string) string { return "" }
 
 func TestRunVersion(t *testing.T) {
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"version"}, &out, &bytes.Buffer{}, noEnv); err != nil {
+	if err := run(context.Background(), []string{"version"}, nil, &out, &bytes.Buffer{}, noEnv); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(out.String(), "tracelet dev") {
@@ -22,7 +22,7 @@ func TestRunVersion(t *testing.T) {
 
 func TestRunUnknownCommand(t *testing.T) {
 	var stderr bytes.Buffer
-	err := run(context.Background(), []string{"nope"}, &bytes.Buffer{}, &stderr, noEnv)
+	err := run(context.Background(), []string{"nope"}, nil, &bytes.Buffer{}, &stderr, noEnv)
 	if !errors.Is(err, errUsage) {
 		t.Fatalf("err = %v, want errUsage", err)
 	}
@@ -38,7 +38,7 @@ func TestServeInvalidConfig(t *testing.T) {
 		}
 		return ""
 	}
-	err := run(context.Background(), []string{"serve"}, &bytes.Buffer{}, &bytes.Buffer{}, env)
+	err := run(context.Background(), []string{"serve"}, nil, &bytes.Buffer{}, &bytes.Buffer{}, env)
 	if err == nil || !strings.Contains(err.Error(), "TRACELET_LOG_FORMAT") {
 		t.Fatalf("err = %v", err)
 	}

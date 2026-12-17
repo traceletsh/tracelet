@@ -1,0 +1,91 @@
+// Package api serves the JSON API under /api/v1 that the web UI uses.
+package api
+
+import (
+	"log/slog"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/tracelet-sh/tracelet/internal/auth"
+	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/tracelet-sh/tracelet/internal/store"
+)
+
+type Options struct {
+	Store     *store.Store
+	Auth      config.Auth
+	PublicURL *url.URL
+	Logger    *slog.Logger
+	Passwords auth.PasswordParams
+}
+
+type API struct {
+	store        *store.Store
+	cfg          config.Auth
+	publicURL    *url.URL
+	secureCookie bool
+	logger       *slog.Logger
+	passwords    *auth.PasswordVerifier
+	limiter      *auth.Limiter
+	now          func() time.Time
+	handler      http.Handler
+}
+
+func New(o Options) (*API, error) {
+	a := &API{
+		store:        o.Store,
+		cfg:          o.Auth,
+		publicURL:    o.PublicURL,
+		secureCookie: o.PublicURL.Scheme == "https",
+		logger:       o.Logger,
+		passwords:    &auth.PasswordVerifier{Params: o.Passwords},
+		limiter:      auth.NewLimiter(o.Auth.LoginMaxAttempts, o.Auth.LoginWindow),
+		now:          time.Now,
+	}
+
+	mux := http.NewServeMux()
+	a.routes(mux)
+
+	// Browsers send Sec-Fetch-Site or Origin on every cross-site request; rejecting those for
+	// state-changing methods stops CSRF without tokens. The session cookie is SameSite=Lax too.
+	csrf := http.NewCrossOriginProtection()
+	if err := csrf.AddTrustedOrigin(o.PublicURL.Scheme + "://" + o.PublicURL.Host); err != nil {
+		return nil, err
+	}
+	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, &Error{Status: http.StatusForbidden, Code: "cross_origin", Message: "Cross-origin request rejected."})
+	}))
+
+	a.handler = csrf.Handler(a.withSession(mux))
+	return a, nil
+}
+
+func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	a.handler.ServeHTTP(w, r)
+}
+
+func (a *API) routes(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/instance", a.handle(a.instance))
+	mux.Handle("POST /api/v1/setup", a.handle(a.setup))
+
+	mux.Handle("POST /api/v1/auth/login", a.handle(a.login))
+	mux.Handle("POST /api/v1/auth/logout", a.handle(a.logout))
+	mux.Handle("POST /api/v1/auth/signup", a.handle(a.signup))
+	mux.Handle("GET /api/v1/me", a.handle(a.requireUser(a.me)))
+
+	mux.Handle("POST /api/v1/organizations", a.handle(a.requireUser(a.createOrganization)))
+	mux.Handle("PATCH /api/v1/organizations/{org}", a.handle(a.requireMember(a.updateOrganization)))
+	mux.Handle("GET /api/v1/organizations/{org}/members", a.handle(a.requireMember(a.listMembers)))
+	mux.Handle("PATCH /api/v1/organizations/{org}/members/{user}", a.handle(a.requireMember(a.updateMember)))
+	mux.Handle("DELETE /api/v1/organizations/{org}/members/{user}", a.handle(a.requireMember(a.removeMember)))
+	mux.Handle("GET /api/v1/organizations/{org}/invites", a.handle(a.requireMember(a.listInvites)))
+	mux.Handle("POST /api/v1/organizations/{org}/invites", a.handle(a.requireMember(a.createInvite)))
+	mux.Handle("DELETE /api/v1/organizations/{org}/invites/{invite}", a.handle(a.requireMember(a.revokeInvite)))
+
+	mux.Handle("GET /api/v1/invites/{token}", a.handle(a.getInvite))
+	mux.Handle("POST /api/v1/invites/{token}/accept", a.handle(a.acceptInvite))
+
+	mux.Handle("/api/", a.handle(func(http.ResponseWriter, *http.Request) error { return errNotFound }))
+}

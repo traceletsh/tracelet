@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 )
 
@@ -104,13 +105,50 @@ func AccessLog(logger *slog.Logger) Middleware {
 			}
 			logger.LogAttrs(r.Context(), level, "http request",
 				slog.String("method", r.Method),
-				slog.String("path", r.URL.Path),
+				slog.String("path", redactPath(r.URL.Path)),
 				slog.Int("status", status),
 				slog.Int("bytes", rec.bytes),
 				slog.Duration("duration", time.Since(start)),
 				slog.String("request_id", RequestIDFromContext(r.Context())),
 				slog.String("remote", r.RemoteAddr),
 			)
+		})
+	}
+}
+
+// redactPath hides secrets that travel in URL paths, like invite tokens in /invite/{token} and
+// /api/v1/invites/{token}, so log readers cannot use them. Numeric IDs are kept.
+func redactPath(path string) string {
+	parts := strings.Split(path, "/")
+	for i := 1; i < len(parts); i++ {
+		if (parts[i-1] == "invite" || parts[i-1] == "invites") && parts[i] != "" && !isDigits(parts[i]) {
+			parts[i] = "[redacted]"
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+func isDigits(s string) bool {
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// SecurityHeaders applies browser protections to every response. Referrer-Policy keeps
+// invite links from leaking to other sites through the Referer header; framing is refused
+// so pages like "accept invite" cannot be overlaid by another site (clickjacking).
+func SecurityHeaders() Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			h.Set("Referrer-Policy", "same-origin")
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+			next.ServeHTTP(w, r)
 		})
 	}
 }

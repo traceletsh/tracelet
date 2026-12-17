@@ -43,6 +43,16 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.DB != wantDB {
 		t.Errorf("DB = %+v, want %+v", cfg.DB, wantDB)
 	}
+	wantAuth := Auth{
+		SessionTTL:        30 * 24 * time.Hour,
+		PasswordMinLength: 8,
+		LoginMaxAttempts:  10,
+		LoginWindow:       15 * time.Minute,
+		InviteTTL:         7 * 24 * time.Hour,
+	}
+	if cfg.Auth != wantAuth {
+		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)
+	}
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)
 	}
@@ -73,6 +83,12 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_DB_CONNECT_TIMEOUT":       "3s",
 		"TRACELET_DB_BUSY_TIMEOUT":          "2s",
 		"TRACELET_DB_AUTO_MIGRATE":          "false",
+		"TRACELET_SESSION_TTL":              "12h",
+		"TRACELET_ALLOW_SIGNUP":             "true",
+		"TRACELET_PASSWORD_MIN_LENGTH":      "12",
+		"TRACELET_LOGIN_MAX_ATTEMPTS":       "3",
+		"TRACELET_LOGIN_WINDOW":             "1m",
+		"TRACELET_INVITE_TTL":               "48h",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -104,6 +120,17 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.DB != wantDB {
 		t.Errorf("DB = %+v, want %+v", cfg.DB, wantDB)
+	}
+	wantAuth := Auth{
+		SessionTTL:        12 * time.Hour,
+		AllowSignup:       true,
+		PasswordMinLength: 12,
+		LoginMaxAttempts:  3,
+		LoginWindow:       time.Minute,
+		InviteTTL:         48 * time.Hour,
+	}
+	if cfg.Auth != wantAuth {
+		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)
 	}
 	if cfg.LogLevel != slog.LevelDebug {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)
@@ -144,17 +171,19 @@ func TestLoadInvalid(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"relative public url": {map[string]string{"TRACELET_PUBLIC_URL": "localhost:8000"}, "TRACELET_PUBLIC_URL"},
-		"ftp public url":      {map[string]string{"TRACELET_PUBLIC_URL": "ftp://x"}, "TRACELET_PUBLIC_URL"},
-		"query in public url": {map[string]string{"TRACELET_PUBLIC_URL": "https://x?a=b"}, "TRACELET_PUBLIC_URL"},
-		"bad log level":       {map[string]string{"TRACELET_LOG_LEVEL": "loud"}, "TRACELET_LOG_LEVEL"},
-		"bad log format":      {map[string]string{"TRACELET_LOG_FORMAT": "xml"}, "TRACELET_LOG_FORMAT"},
-		"non-numeric port":    {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},
-		"port out of range":   {map[string]string{"TRACELET_HTTP_PORT": "70000"}, "TRACELET_HTTP_PORT"},
-		"zero max conns":      {map[string]string{"TRACELET_DB_MAX_OPEN_CONNS": "0"}, "TRACELET_DB_MAX_OPEN_CONNS"},
-		"bad bool":            {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},
-		"bad duration":        {map[string]string{"TRACELET_SHUTDOWN_TIMEOUT": "soon"}, "TRACELET_SHUTDOWN_TIMEOUT"},
-		"zero duration":       {map[string]string{"TRACELET_HTTP_IDLE_TIMEOUT": "0s"}, "TRACELET_HTTP_IDLE_TIMEOUT"},
+		"relative public url":  {map[string]string{"TRACELET_PUBLIC_URL": "localhost:8000"}, "TRACELET_PUBLIC_URL"},
+		"ftp public url":       {map[string]string{"TRACELET_PUBLIC_URL": "ftp://x"}, "TRACELET_PUBLIC_URL"},
+		"query in public url":  {map[string]string{"TRACELET_PUBLIC_URL": "https://x?a=b"}, "TRACELET_PUBLIC_URL"},
+		"bad log level":        {map[string]string{"TRACELET_LOG_LEVEL": "loud"}, "TRACELET_LOG_LEVEL"},
+		"bad log format":       {map[string]string{"TRACELET_LOG_FORMAT": "xml"}, "TRACELET_LOG_FORMAT"},
+		"non-numeric port":     {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},
+		"port out of range":    {map[string]string{"TRACELET_HTTP_PORT": "70000"}, "TRACELET_HTTP_PORT"},
+		"zero max conns":       {map[string]string{"TRACELET_DB_MAX_OPEN_CONNS": "0"}, "TRACELET_DB_MAX_OPEN_CONNS"},
+		"zero login attempts":  {map[string]string{"TRACELET_LOGIN_MAX_ATTEMPTS": "0"}, "TRACELET_LOGIN_MAX_ATTEMPTS"},
+		"negative session ttl": {map[string]string{"TRACELET_SESSION_TTL": "-1h"}, "TRACELET_SESSION_TTL"},
+		"bad bool":             {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},
+		"bad duration":         {map[string]string{"TRACELET_SHUTDOWN_TIMEOUT": "soon"}, "TRACELET_SHUTDOWN_TIMEOUT"},
+		"zero duration":        {map[string]string{"TRACELET_HTTP_IDLE_TIMEOUT": "0s"}, "TRACELET_HTTP_IDLE_TIMEOUT"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

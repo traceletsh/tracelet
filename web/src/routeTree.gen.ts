@@ -9,50 +9,305 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as SetupRouteImport } from './routes/setup'
+import { Route as SignupRouteImport } from './routes/signup'
+import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as AppOOrgSlugRouteImport } from './routes/_app/o/$orgSlug'
+import { Route as AppOrganizationsNewRouteImport } from './routes/_app/organizations/new'
+import { Route as AppOOrgSlugIndexRouteImport } from './routes/_app/o/$orgSlug/index'
+import { Route as AppOOrgSlugSettingsRouteImport } from './routes/_app/o/$orgSlug/settings'
+import { Route as AppOOrgSlugSettingsIndexRouteImport } from './routes/_app/o/$orgSlug/settings/index'
+import { Route as AppOOrgSlugSettingsMembersRouteImport } from './routes/_app/o/$orgSlug/settings/members'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppOOrgSlugRoute = AppOOrgSlugRouteImport.update({
+  id: '/o/$orgSlug',
+  path: '/o/$orgSlug',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrganizationsNewRoute = AppOrganizationsNewRouteImport.update({
+  id: '/organizations/new',
+  path: '/organizations/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOOrgSlugIndexRoute = AppOOrgSlugIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppOOrgSlugRoute,
+} as any)
+const AppOOrgSlugSettingsRoute = AppOOrgSlugSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppOOrgSlugRoute,
+} as any)
+const AppOOrgSlugSettingsIndexRoute =
+  AppOOrgSlugSettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppOOrgSlugSettingsRoute,
+  } as any)
+const AppOOrgSlugSettingsMembersRoute =
+  AppOOrgSlugSettingsMembersRouteImport.update({
+    id: '/members',
+    path: '/members',
+    getParentRoute: () => AppOOrgSlugSettingsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
+  '/login': typeof LoginRoute
+  '/setup': typeof SetupRoute
+  '/signup': typeof SignupRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/o/$orgSlug': typeof AppOOrgSlugRouteWithChildren
+  '/organizations/new': typeof AppOrganizationsNewRoute
+  '/o/$orgSlug/settings': typeof AppOOrgSlugSettingsRouteWithChildren
+  '/o/$orgSlug/': typeof AppOOrgSlugIndexRoute
+  '/o/$orgSlug/settings/members': typeof AppOOrgSlugSettingsMembersRoute
+  '/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/setup': typeof SetupRoute
+  '/signup': typeof SignupRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/': typeof AppIndexRoute
+  '/organizations/new': typeof AppOrganizationsNewRoute
+  '/o/$orgSlug': typeof AppOOrgSlugIndexRoute
+  '/o/$orgSlug/settings/members': typeof AppOOrgSlugSettingsMembersRoute
+  '/o/$orgSlug/settings': typeof AppOOrgSlugSettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/login': typeof LoginRoute
+  '/setup': typeof SetupRoute
+  '/signup': typeof SignupRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/_app/': typeof AppIndexRoute
+  '/_app/o/$orgSlug': typeof AppOOrgSlugRouteWithChildren
+  '/_app/organizations/new': typeof AppOrganizationsNewRoute
+  '/_app/o/$orgSlug/settings': typeof AppOOrgSlugSettingsRouteWithChildren
+  '/_app/o/$orgSlug/': typeof AppOOrgSlugIndexRoute
+  '/_app/o/$orgSlug/settings/members': typeof AppOOrgSlugSettingsMembersRoute
+  '/_app/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/setup'
+    | '/signup'
+    | '/invite/$token'
+    | '/o/$orgSlug'
+    | '/organizations/new'
+    | '/o/$orgSlug/settings'
+    | '/o/$orgSlug/'
+    | '/o/$orgSlug/settings/members'
+    | '/o/$orgSlug/settings/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/login'
+    | '/setup'
+    | '/signup'
+    | '/invite/$token'
+    | '/'
+    | '/organizations/new'
+    | '/o/$orgSlug'
+    | '/o/$orgSlug/settings/members'
+    | '/o/$orgSlug/settings'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/login'
+    | '/setup'
+    | '/signup'
+    | '/invite/$token'
+    | '/_app/'
+    | '/_app/o/$orgSlug'
+    | '/_app/organizations/new'
+    | '/_app/o/$orgSlug/settings'
+    | '/_app/o/$orgSlug/'
+    | '/_app/o/$orgSlug/settings/members'
+    | '/_app/o/$orgSlug/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  SetupRoute: typeof SetupRoute
+  SignupRoute: typeof SignupRoute
+  InviteTokenRoute: typeof InviteTokenRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/': {
+      id: '/_app/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/o/$orgSlug': {
+      id: '/_app/o/$orgSlug'
+      path: '/o/$orgSlug'
+      fullPath: '/o/$orgSlug'
+      preLoaderRoute: typeof AppOOrgSlugRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/organizations/new': {
+      id: '/_app/organizations/new'
+      path: '/organizations/new'
+      fullPath: '/organizations/new'
+      preLoaderRoute: typeof AppOrganizationsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/o/$orgSlug/': {
+      id: '/_app/o/$orgSlug/'
+      path: '/'
+      fullPath: '/o/$orgSlug/'
+      preLoaderRoute: typeof AppOOrgSlugIndexRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
+    '/_app/o/$orgSlug/settings': {
+      id: '/_app/o/$orgSlug/settings'
+      path: '/settings'
+      fullPath: '/o/$orgSlug/settings'
+      preLoaderRoute: typeof AppOOrgSlugSettingsRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
+    '/_app/o/$orgSlug/settings/': {
+      id: '/_app/o/$orgSlug/settings/'
+      path: '/'
+      fullPath: '/o/$orgSlug/settings/'
+      preLoaderRoute: typeof AppOOrgSlugSettingsIndexRouteImport
+      parentRoute: typeof AppOOrgSlugSettingsRoute
+    }
+    '/_app/o/$orgSlug/settings/members': {
+      id: '/_app/o/$orgSlug/settings/members'
+      path: '/members'
+      fullPath: '/o/$orgSlug/settings/members'
+      preLoaderRoute: typeof AppOOrgSlugSettingsMembersRouteImport
+      parentRoute: typeof AppOOrgSlugSettingsRoute
     }
   }
 }
 
+interface AppOOrgSlugSettingsRouteChildren {
+  AppOOrgSlugSettingsMembersRoute: typeof AppOOrgSlugSettingsMembersRoute
+  AppOOrgSlugSettingsIndexRoute: typeof AppOOrgSlugSettingsIndexRoute
+}
+
+const AppOOrgSlugSettingsRouteChildren: AppOOrgSlugSettingsRouteChildren = {
+  AppOOrgSlugSettingsMembersRoute: AppOOrgSlugSettingsMembersRoute,
+  AppOOrgSlugSettingsIndexRoute: AppOOrgSlugSettingsIndexRoute,
+}
+
+const AppOOrgSlugSettingsRouteWithChildren =
+  AppOOrgSlugSettingsRoute._addFileChildren(AppOOrgSlugSettingsRouteChildren)
+
+interface AppOOrgSlugRouteChildren {
+  AppOOrgSlugSettingsRoute: typeof AppOOrgSlugSettingsRouteWithChildren
+  AppOOrgSlugIndexRoute: typeof AppOOrgSlugIndexRoute
+}
+
+const AppOOrgSlugRouteChildren: AppOOrgSlugRouteChildren = {
+  AppOOrgSlugSettingsRoute: AppOOrgSlugSettingsRouteWithChildren,
+  AppOOrgSlugIndexRoute: AppOOrgSlugIndexRoute,
+}
+
+const AppOOrgSlugRouteWithChildren = AppOOrgSlugRoute._addFileChildren(
+  AppOOrgSlugRouteChildren,
+)
+
+interface AppRouteChildren {
+  AppIndexRoute: typeof AppIndexRoute
+  AppOOrgSlugRoute: typeof AppOOrgSlugRouteWithChildren
+  AppOrganizationsNewRoute: typeof AppOrganizationsNewRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppIndexRoute: AppIndexRoute,
+  AppOOrgSlugRoute: AppOOrgSlugRouteWithChildren,
+  AppOrganizationsNewRoute: AppOrganizationsNewRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
+  LoginRoute: LoginRoute,
+  SetupRoute: SetupRoute,
+  SignupRoute: SignupRoute,
+  InviteTokenRoute: InviteTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

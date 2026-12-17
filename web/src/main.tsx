@@ -1,11 +1,30 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { isApiError } from './lib/api'
+import { meQuery } from './lib/auth'
 import { routeTree } from './routeTree.gen'
 import './index.css'
 
-const queryClient = new QueryClient()
+// A request that fails with "unauthorized" means the session ended (logout elsewhere, expiry,
+// password reset). Forget the user and send them to the login page.
+function onError(err: unknown) {
+  if (!isApiError(err, 'unauthorized')) return
+  queryClient.setQueryData(meQuery.queryKey, null)
+  const here = router.state.location.href
+  if (!here.startsWith('/login')) void router.navigate({ to: '/login', search: { redirect: here } })
+}
+
+const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError }),
+  mutationCache: new MutationCache({ onError }),
+  defaultOptions: {
+    queries: {
+      retry: (failureCount, err) => !isApiError(err) && failureCount < 2,
+    },
+  },
+})
 
 const router = createRouter({
   routeTree,

@@ -1,0 +1,114 @@
+// Package store is the metadata store: users, organizations, sessions and invites. It speaks
+// portable SQL to SQLite or Postgres through internal/db.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/tracelet-sh/tracelet/internal/db"
+)
+
+var (
+	ErrNotFound      = errors.New("not found")
+	ErrConflict      = errors.New("already exists")
+	ErrAlreadySetUp  = errors.New("instance is already set up")
+	ErrLastOwner     = errors.New("organization must keep at least one owner")
+	ErrInviteInvalid = errors.New("invite is invalid, expired or already used")
+)
+
+type runner interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// queries holds every single-statement query. Store runs them on the read and write pools;
+// inside a transaction both point at the transaction.
+type queries struct {
+	dialect db.Dialect
+	read    runner
+	write   runner
+	now     func() time.Time
+}
+
+func (q *queries) exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return q.write.ExecContext(ctx, q.dialect.Rebind(query), args...)
+}
+
+func (q *queries) queryRow(ctx context.Context, query string, args ...any) *sql.Row {
+	return q.read.QueryRowContext(ctx, q.dialect.Rebind(query), args...)
+}
+
+func (q *queries) query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return q.read.QueryContext(ctx, q.dialect.Rebind(query), args...)
+}
+
+// writeRow is for INSERT/UPDATE ... RETURNING, which must go to the write pool.
+func (q *queries) writeRow(ctx context.Context, query string, args ...any) *sql.Row {
+	return q.write.QueryRowContext(ctx, q.dialect.Rebind(query), args...)
+}
+
+func (q *queries) nowMillis() int64 { return db.Millis(q.now()) }
+
+type Store struct {
+	*queries
+	db *db.DB
+}
+
+func New(d *db.DB) *Store {
+	return &Store{db: d, queries: &queries{dialect: d.Dialect, read: d.Read, write: d.Write, now: time.Now}}
+}
+
+// SetClock replaces the store's clock; for tests.
+func (s *Store) SetClock(now func() time.Time) { s.now = now }
+
+func (s *Store) tx(ctx context.Context, fn func(q *queries) error) error {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(&queries{dialect: s.dialect, read: tx, write: tx, now: s.now}); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+func notFound(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func conflict(err error) error {
+	if db.IsUniqueViolation(err) {
+		return ErrConflict
+	}
+	return err
+}
+
+func affectedOne(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func nullMillis(v sql.NullInt64) *time.Time {
+	if !v.Valid {
+		return nil
+	}
+	t := db.FromMillis(v.Int64)
+	return &t
+}

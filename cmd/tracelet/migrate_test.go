@@ -24,7 +24,7 @@ func TestMigrateCommand(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"migrate"}, &out, io.Discard, env); err != nil {
+	if err := run(context.Background(), []string{"migrate"}, nil, &out, io.Discard, env); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "applied migrations") {
@@ -32,7 +32,7 @@ func TestMigrateCommand(t *testing.T) {
 	}
 
 	out.Reset()
-	if err := run(context.Background(), []string{"migrate"}, &out, io.Discard, env); err != nil {
+	if err := run(context.Background(), []string{"migrate"}, nil, &out, io.Discard, env); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "up to date") {
