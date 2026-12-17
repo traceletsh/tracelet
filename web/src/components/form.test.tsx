@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/lib/api'
 import { Field, FormError } from './form'
@@ -10,6 +10,16 @@ describe('Field', () => {
     const input = screen.getByLabelText('Email')
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByText('Enter a valid email address.')).toBeInTheDocument()
+  })
+
+  it('mentions the limit only once the input reaches it', () => {
+    render(<Field name="name" label="Name" maxLength={5} hint="Your name." />)
+    const input = screen.getByLabelText('Name')
+    expect(screen.getByText('Your name.')).toBeInTheDocument()
+    fireEvent.change(input, { target: { value: 'Alice' } })
+    expect(screen.getByText('Maximum 5 characters.')).toBeInTheDocument()
+    fireEvent.change(input, { target: { value: 'Al' } })
+    expect(screen.queryByText('Maximum 5 characters.')).not.toBeInTheDocument()
   })
 
   it('ignores errors about other fields', () => {

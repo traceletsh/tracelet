@@ -1,5 +1,5 @@
-// Package store is the metadata store: users, organizations, sessions and invites. It speaks
-// portable SQL to SQLite or Postgres through internal/db.
+// Package store is the metadata store: users, organizations, sessions, invites and projects.
+// It speaks portable SQL to SQLite or Postgres through internal/db.
 package store
 
 import (

@@ -29,6 +29,9 @@ func TestLoadDefaults(t *testing.T) {
 	if got := cfg.PublicURL.String(); got != "http://localhost:8080" {
 		t.Errorf("PublicURL = %q", got)
 	}
+	if got := cfg.IngestURL.String(); got != "http://localhost:8080" {
+		t.Errorf("IngestURL = %q, want the public URL", got)
+	}
 	if cfg.DataDir != "./data" {
 		t.Errorf("DataDir = %q", cfg.DataDir)
 	}
@@ -73,6 +76,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_SHUTDOWN_TIMEOUT":         "30s",
 		"TRACELET_HEALTHCHECK_TIMEOUT":      "2s",
 		"TRACELET_PUBLIC_URL":               "https://errors.example.com/tracelet/",
+		"TRACELET_INGEST_URL":               "https://ingest.example.com/",
 		"TRACELET_DATA_DIR":                 "/var/lib/tracelet",
 		"TRACELET_DATABASE_URL":             "postgres://u:p@db/tracelet",
 		"TRACELET_LOG_LEVEL":                "debug",
@@ -109,6 +113,9 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if got := cfg.PublicURL.String(); got != "https://errors.example.com/tracelet" {
 		t.Errorf("PublicURL = %q (trailing slash should be trimmed)", got)
+	}
+	if got := cfg.IngestURL.String(); got != "https://ingest.example.com" {
+		t.Errorf("IngestURL = %q", got)
 	}
 	wantDB := DB{
 		URL:             "postgres://u:p@db/tracelet",
@@ -174,6 +181,7 @@ func TestLoadInvalid(t *testing.T) {
 		"relative public url":  {map[string]string{"TRACELET_PUBLIC_URL": "localhost:8000"}, "TRACELET_PUBLIC_URL"},
 		"ftp public url":       {map[string]string{"TRACELET_PUBLIC_URL": "ftp://x"}, "TRACELET_PUBLIC_URL"},
 		"query in public url":  {map[string]string{"TRACELET_PUBLIC_URL": "https://x?a=b"}, "TRACELET_PUBLIC_URL"},
+		"relative ingest url":  {map[string]string{"TRACELET_INGEST_URL": "ingest.example.com"}, "TRACELET_INGEST_URL"},
 		"bad log level":        {map[string]string{"TRACELET_LOG_LEVEL": "loud"}, "TRACELET_LOG_LEVEL"},
 		"bad log format":       {map[string]string{"TRACELET_LOG_FORMAT": "xml"}, "TRACELET_LOG_FORMAT"},
 		"non-numeric port":     {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},

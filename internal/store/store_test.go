@@ -128,9 +128,10 @@ func TestSlugify(t *testing.T) {
 		"  Acme, Inc.  ": "acme-inc",
 		"Ünïcode Ørg":    "n-code-rg",
 		"!!!":            "org",
-		"a-very-long-name-that-goes-on-and-on-forever-and-ever": "a-very-long-name-that-goes-on-and-on-for",
+		"2024":           "org-2024",
+		"a-very-long-name-that-goes-on-and-on-forever-and-ever": "a-very-long-name-that-goes-on-an",
 	} {
-		if got := store.Slugify(in); got != want {
+		if got := store.Slugify(in, "org"); got != want {
 			t.Errorf("Slugify(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -152,18 +153,49 @@ func TestOrganizationsGetUniqueSlugs(t *testing.T) {
 	if first.Slug != "acme" || second.Slug == "acme" || len(second.Slug) != len("acme-")+6 {
 		t.Fatalf("slugs = %q, %q", first.Slug, second.Slug)
 	}
+	long := "An organization with a rather long name"
+	for range 2 {
+		o, err := s.CreateOrganization(ctx, long, u.ID)
+		if err != nil || len(o.Slug) > store.MaxSlugLength {
+			t.Fatalf("long name slug = %q, %v", o.Slug, err)
+		}
+	}
 
 	ms, err := s.Memberships(ctx, u.ID)
-	if err != nil || len(ms) != 2 {
+	if err != nil || len(ms) != 4 {
 		t.Fatalf("memberships = %+v, %v", ms, err)
 	}
 
-	if err := s.RenameOrganization(ctx, first.ID, "Acme Corp"); err != nil {
+	if err := s.UpdateOrganization(ctx, first.ID, "Acme Corp", "acme-corp"); err != nil {
 		t.Fatal(err)
 	}
-	m, err := s.Membership(ctx, "acme", u.ID)
+	m, err := s.Membership(ctx, "acme-corp", u.ID)
 	if err != nil || m.Name != "Acme Corp" || m.Role != store.RoleOwner {
 		t.Fatalf("membership = %+v, %v", m, err)
+	}
+	if m.OnboardingCompletedAt != nil {
+		t.Fatalf("new organization has onboarding completed: %+v", m)
+	}
+	if err := s.CompleteOnboarding(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = s.Membership(ctx, "acme-corp", u.ID)
+	done := m.OnboardingCompletedAt
+	if done == nil {
+		t.Fatal("onboarding not completed")
+	}
+	s.SetClock(func() time.Time { return done.Add(time.Hour) })
+	if err := s.CompleteOnboarding(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ = s.Membership(ctx, "acme-corp", u.ID); !m.OnboardingCompletedAt.Equal(*done) {
+		t.Fatalf("completing again moved the time: %v -> %v", done, m.OnboardingCompletedAt)
+	}
+	if _, err := s.Membership(ctx, "acme", u.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("old slug err = %v", err)
+	}
+	if err := s.UpdateOrganization(ctx, second.ID, "ACME", "acme-corp"); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("taken slug err = %v", err)
 	}
 }
 
@@ -431,5 +463,132 @@ func TestInvitesFollowTheInvitersRights(t *testing.T) {
 	}
 	if got := pendingEmails(); len(got) != 1 || got[0] != "keep@example.com" {
 		t.Fatalf("after removal: %v", got)
+	}
+}
+
+func TestProjects(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	owner := mustUser(t, s, "owner@example.com")
+	acme, err := s.CreateOrganization(ctx, "Acme", owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.CreateOrganization(ctx, "Other", owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	web, err := s.CreateProject(ctx, acme.ID, "Web App", "javascript")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if web.ID == 0 || web.Slug != "web-app" || web.Platform != "javascript" {
+		t.Fatalf("project = %+v", web)
+	}
+	dup, err := s.CreateProject(ctx, acme.ID, "web app", "node")
+	if err != nil || dup.Slug == web.Slug {
+		t.Fatalf("second project = %+v, %v", dup, err)
+	}
+	elsewhere, err := s.CreateProject(ctx, other.ID, "Web App", "go")
+	if err != nil || elsewhere.Slug != "web-app" {
+		t.Fatalf("same name in another organization = %+v, %v", elsewhere, err)
+	}
+	if p, err := s.CreateProject(ctx, acme.ID, "???", "other"); err != nil || p.Slug != "project" {
+		t.Fatalf("unsluggable name = %+v, %v", p, err)
+	}
+
+	projects, err := s.Projects(ctx, acme.ID)
+	if err != nil || len(projects) != 3 {
+		t.Fatalf("Projects = %+v, %v", projects, err)
+	}
+	if _, err := s.ProjectBySlug(ctx, other.ID, dup.Slug); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("project from another organization err = %v", err)
+	}
+
+	if err := s.UpdateProject(ctx, web.ID, "Website", "website", "python"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ProjectBySlug(ctx, acme.ID, "website")
+	if err != nil || got.ID != web.ID || got.Name != "Website" || got.Platform != "python" {
+		t.Fatalf("updated = %+v, %v", got, err)
+	}
+	if err := s.UpdateProject(ctx, web.ID, "Website", dup.Slug, "python"); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("taken slug err = %v", err)
+	}
+	if err := s.UpdateProject(ctx, web.ID, "Website", "web-app", "python"); err != nil {
+		t.Fatal(err)
+	}
+
+	keys, err := s.ProjectKeys(ctx, web.ID)
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("keys = %+v, %v", keys, err)
+	}
+	if k := keys[0]; k.Label != store.DefaultProjectKeyLabel || !k.Active || len(k.PublicKey) != 32 {
+		t.Fatalf("default key = %+v", k)
+	}
+
+	if err := s.DeleteProject(ctx, web.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ProjectBySlug(ctx, acme.ID, "web-app"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("deleted project err = %v", err)
+	}
+	if keys, _ := s.ProjectKeys(ctx, web.ID); len(keys) != 0 {
+		t.Fatalf("keys of a deleted project = %+v", keys)
+	}
+	if err := s.DeleteProject(ctx, web.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("second delete err = %v", err)
+	}
+}
+
+func TestProjectKeys(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	owner := mustUser(t, s, "owner@example.com")
+	org, err := s.CreateOrganization(ctx, "Acme", owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.CreateProject(ctx, org.ID, "API", "go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := s.CreateProject(ctx, org.ID, "Worker", "go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	k, err := s.CreateProjectKey(ctx, p.ID, "Staging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, _ := s.ProjectKeys(ctx, p.ID)
+	if len(keys) != 2 || keys[1].ID != k.ID || keys[0].PublicKey == k.PublicKey {
+		t.Fatalf("keys = %+v", keys)
+	}
+
+	if err := s.UpdateProjectKey(ctx, p.ID, k.ID, "Staging (old)", false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ProjectKey(ctx, p.ID, k.ID)
+	if err != nil || got.Label != "Staging (old)" || got.Active || got.PublicKey != k.PublicKey {
+		t.Fatalf("updated key = %+v, %v", got, err)
+	}
+
+	if _, err := s.ProjectKey(ctx, q.ID, k.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("key through another project err = %v", err)
+	}
+	if err := s.UpdateProjectKey(ctx, q.ID, k.ID, "x", true); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("update through another project err = %v", err)
+	}
+	if err := s.DeleteProjectKey(ctx, q.ID, k.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("delete through another project err = %v", err)
+	}
+	if err := s.DeleteProjectKey(ctx, p.ID, k.ID); err != nil {
+		t.Fatal(err)
+	}
+	if keys, _ := s.ProjectKeys(ctx, p.ID); len(keys) != 1 {
+		t.Fatalf("keys after delete = %+v", keys)
 	}
 }

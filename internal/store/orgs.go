@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"strings"
 	"time"
@@ -27,6 +28,9 @@ type Organization struct {
 	Slug      string
 	Name      string
 	CreatedAt time.Time
+	// OnboardingCompletedAt is when the getting-started checklist was finished or hidden. It
+	// is not reset, so the checklist shows only once per organization.
+	OnboardingCompletedAt *time.Time
 }
 
 // Membership is an organization seen from one of its members.
@@ -44,10 +48,12 @@ type Member struct {
 	JoinedAt time.Time
 }
 
-const maxSlugLen = 40
+const MaxSlugLength = 32
 
 // Slugify keeps lowercase ASCII letters and digits, joining the runs between them with dashes.
-func Slugify(name string) string {
+// It returns fallback when nothing is left, and prefixes it to slugs of only digits, which
+// would look like ids.
+func Slugify(name, fallback string) string {
 	var b strings.Builder
 	dash := false
 	for _, c := range strings.ToLower(name) {
@@ -61,25 +67,30 @@ func Slugify(name string) string {
 		default:
 			dash = true
 		}
-		if b.Len() >= maxSlugLen {
+		if b.Len() >= MaxSlugLength {
 			break
 		}
 	}
 	s := strings.TrimRight(b.String(), "-")
-	if s == "" {
-		return "org"
+	switch {
+	case s == "":
+		return fallback
+	case strings.Trim(s, "0123456789") == "":
+		return strings.TrimRight((fallback + "-" + s)[:min(len(fallback)+1+len(s), MaxSlugLength)], "-")
 	}
 	return s
 }
 
 // uniqueSlug checks for a free slug up front because a failed INSERT would abort a Postgres
-// transaction, leaving nothing to retry with.
-func (q *queries) uniqueSlug(ctx context.Context, name string) (string, error) {
-	base := Slugify(name)
+// transaction, leaving nothing to retry with. countQuery counts rows using the slug given as
+// its last argument.
+func (q *queries) uniqueSlug(ctx context.Context, base, countQuery string, args ...any) (string, error) {
 	candidate := base
+	// Room for the "-xxxxxx" suffix added when the base is taken.
+	short := strings.TrimRight(base[:min(len(base), MaxSlugLength-7)], "-")
 	for range 10 {
 		var exists int
-		err := q.queryRow(ctx, `SELECT count(*) FROM organizations WHERE slug = ?`, candidate).Scan(&exists)
+		err := q.queryRow(ctx, countQuery, append(args, candidate)...).Scan(&exists)
 		if err != nil {
 			return "", err
 		}
@@ -88,13 +99,13 @@ func (q *queries) uniqueSlug(ctx context.Context, name string) (string, error) {
 		}
 		var b [3]byte
 		_, _ = rand.Read(b[:])
-		candidate = base + "-" + hex.EncodeToString(b[:])
+		candidate = short + "-" + hex.EncodeToString(b[:])
 	}
 	return "", ErrConflict
 }
 
 func (q *queries) createOrganization(ctx context.Context, name string, ownerID int64) (Organization, error) {
-	slug, err := q.uniqueSlug(ctx, name)
+	slug, err := q.uniqueSlug(ctx, Slugify(name, "org"), `SELECT count(*) FROM organizations WHERE slug = ?`)
 	if err != nil {
 		return Organization{}, err
 	}
@@ -124,14 +135,24 @@ func (s *Store) CreateOrganization(ctx context.Context, name string, ownerID int
 	return o, err
 }
 
-func (q *queries) RenameOrganization(ctx context.Context, orgID int64, name string) error {
-	return affectedOne(q.exec(ctx, `UPDATE organizations SET name = ?, updated_at = ? WHERE id = ?`,
-		name, q.nowMillis(), orgID))
+// UpdateOrganization changes the name and slug. A slug another organization uses is ErrConflict.
+func (q *queries) UpdateOrganization(ctx context.Context, orgID int64, name, slug string) error {
+	res, err := q.exec(ctx, `UPDATE organizations SET name = ?, slug = ?, updated_at = ? WHERE id = ?`,
+		name, slug, q.nowMillis(), orgID)
+	return affectedOne(res, conflict(err))
+}
+
+// CompleteOnboarding hides the getting-started checklist for the organization. Completing it
+// again keeps the first time.
+func (q *queries) CompleteOnboarding(ctx context.Context, orgID int64) error {
+	return affectedOne(q.exec(ctx, `
+		UPDATE organizations SET onboarding_completed_at = COALESCE(onboarding_completed_at, ?)
+		WHERE id = ?`, q.nowMillis(), orgID))
 }
 
 func (q *queries) Memberships(ctx context.Context, userID int64) ([]Membership, error) {
 	rows, err := q.query(ctx, `
-		SELECT o.id, o.slug, o.name, o.created_at, m.role
+		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, m.role
 		FROM organization_members m JOIN organizations o ON o.id = m.organization_id
 		WHERE m.user_id = ?
 		ORDER BY lower(o.name), o.id`, userID)
@@ -142,13 +163,14 @@ func (q *queries) Memberships(ctx context.Context, userID int64) ([]Membership, 
 	out := []Membership{}
 	for rows.Next() {
 		var (
-			m       Membership
-			created int64
+			m          Membership
+			created    int64
+			onboarding sql.NullInt64
 		)
-		if err := rows.Scan(&m.ID, &m.Slug, &m.Name, &created, &m.Role); err != nil {
+		if err := rows.Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &m.Role); err != nil {
 			return nil, err
 		}
-		m.CreatedAt = db.FromMillis(created)
+		m.CreatedAt, m.OnboardingCompletedAt = db.FromMillis(created), nullMillis(onboarding)
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -158,18 +180,19 @@ func (q *queries) Memberships(ctx context.Context, userID int64) ([]Membership, 
 // is not a member, so callers cannot tell the two apart.
 func (q *queries) Membership(ctx context.Context, orgSlug string, userID int64) (Membership, error) {
 	var (
-		m       Membership
-		created int64
+		m          Membership
+		created    int64
+		onboarding sql.NullInt64
 	)
 	err := q.queryRow(ctx, `
-		SELECT o.id, o.slug, o.name, o.created_at, m.role
+		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, m.role
 		FROM organizations o JOIN organization_members m ON m.organization_id = o.id
 		WHERE o.slug = ? AND m.user_id = ?`, orgSlug, userID).
-		Scan(&m.ID, &m.Slug, &m.Name, &created, &m.Role)
+		Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &m.Role)
 	if err != nil {
 		return Membership{}, notFound(err)
 	}
-	m.CreatedAt = db.FromMillis(created)
+	m.CreatedAt, m.OnboardingCompletedAt = db.FromMillis(created), nullMillis(onboarding)
 	return m, nil
 }
 

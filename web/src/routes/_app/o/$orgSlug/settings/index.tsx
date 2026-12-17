@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field, FormError, formValues } from '@/components/form'
+import { useOrganization } from '@/components/organization-context'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -16,9 +17,10 @@ import {
 import { api } from '@/lib/api'
 import { canManage, meQuery, type Organization, useMe } from '@/lib/auth'
 import { isOnlyOwner, membersQuery } from '@/lib/organizations'
-import { useOrganization } from '../../$orgSlug'
+import { preload } from '@/lib/preload'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/')({
+  loader: ({ context, params }) => preload(context.queryClient, membersQuery(params.orgSlug)),
   component: GeneralSettings,
 })
 
@@ -34,17 +36,26 @@ function GeneralSettings() {
 
 function OrganizationCard({ org }: { org: Organization }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const editable = canManage(org.role)
   const [dirty, setDirty] = useState(false)
-  const rename = useMutation({
+  const update = useMutation({
     mutationFn: (body: Record<string, string>) =>
       api<Organization>('PATCH', `/organizations/${org.slug}`, body),
     onSuccess: async (o) => {
       setDirty(false)
-      toast.success(`Organization renamed to ${o.name}.`)
+      toast.success('Organization saved.')
+      if (o.slug !== org.slug) {
+        await navigate({ to: '/o/$orgSlug/settings', params: { orgSlug: o.slug }, replace: true })
+        queryClient.removeQueries({ queryKey: ['organizations', org.slug] })
+      }
       await queryClient.invalidateQueries({ queryKey: meQuery.queryKey })
     },
   })
+  const onChange = () => {
+    setDirty(true)
+    update.reset()
+  }
 
   return (
     <Card className="overflow-hidden pb-0">
@@ -52,43 +63,49 @@ function OrganizationCard({ org }: { org: Organization }) {
         className="contents"
         onSubmit={(e) => {
           e.preventDefault()
-          rename.mutate(formValues(e.currentTarget))
+          update.mutate(formValues(e.currentTarget))
         }}
       >
         <CardHeader>
-          <CardTitle>Organization name</CardTitle>
-          <CardDescription>
-            Shown in the sidebar and in invites. The URL keeps using{' '}
-            <code className="rounded bg-muted px-1 py-0.5 text-xs">{org.slug}</code>.
-          </CardDescription>
+          <CardTitle>Organization</CardTitle>
+          <CardDescription>How the organization is shown and found.</CardDescription>
         </CardHeader>
         <CardContent className="grid max-w-md gap-4">
-          <FormError error={rename.error} />
+          <FormError error={update.error} />
           <Field
-            key={org.name}
+            key={`name-${org.name}`}
             name="name"
             label="Name"
             defaultValue={org.name}
             required
-            maxLength={100}
+            maxLength={32}
             disabled={!editable}
-            error={rename.error}
-            onChange={() => {
-              setDirty(true)
-              rename.reset()
-            }}
+            error={update.error}
+            onChange={onChange}
+          />
+          <Field
+            key={`slug-${org.slug}`}
+            name="slug"
+            label="URL name"
+            defaultValue={org.slug}
+            hint="Used in this organization's links. Changing it breaks links people saved."
+            required
+            maxLength={32}
+            disabled={!editable}
+            error={update.error}
+            onChange={onChange}
+            className="font-mono"
           />
         </CardContent>
-        <CardFooter className="justify-between border-t bg-muted/40 py-4 [.border-t]:pt-4">
-          <p className="text-sm text-muted-foreground">
-            {editable
-              ? 'Up to 100 characters.'
-              : 'Only owners and admins can rename the organization.'}
-          </p>
-          {editable && (
-            <Button type="submit" size="sm" disabled={!dirty} loading={rename.isPending}>
+        <CardFooter className="justify-end border-t bg-muted/40 py-4 [.border-t]:pt-4">
+          {editable ? (
+            <Button type="submit" size="sm" disabled={!dirty} loading={update.isPending}>
               Save
             </Button>
+          ) : (
+            <p className="mr-auto text-sm text-muted-foreground">
+              Only owners and admins can change the organization.
+            </p>
           )}
         </CardFooter>
       </form>

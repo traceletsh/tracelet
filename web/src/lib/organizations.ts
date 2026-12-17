@@ -10,6 +10,23 @@ export interface Member {
   joined_at: string
 }
 
+export interface Invite {
+  id: number
+  email: string
+  role: Role
+  invited_by_name: string
+  created_at: string
+  expires_at: string
+  expired: boolean
+}
+
+export function invitesQuery(orgSlug: string) {
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'invites'],
+    queryFn: () => api<Invite[]>('GET', `/organizations/${orgSlug}/invites`),
+  })
+}
+
 export function membersQuery(orgSlug: string) {
   return queryOptions({
     queryKey: ['organizations', orgSlug, 'members'],

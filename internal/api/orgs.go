@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/tracelet-sh/tracelet/internal/store"
 )
@@ -32,13 +33,20 @@ type organizationRequest struct {
 	Name string `json:"name"`
 }
 
+// Changing the slug changes the organization's URLs, so old links stop working. Nothing outside
+// the UI uses it: invite links carry a token and DSNs a project id.
+type updateOrganizationRequest struct {
+	Name *string `json:"name"`
+	Slug *string `json:"slug"`
+}
+
 func (a *API) createOrganization(w http.ResponseWriter, r *http.Request, u store.User) error {
 	var req organizationRequest
 	if err := decode(w, r, &req); err != nil {
 		return err
 	}
 	f := fieldErrors{}
-	name := f.name("name", req.Name)
+	name := f.text("name", req.Name, maxShortNameLength)
 	if err := f.err(); err != nil {
 		return err
 	}
@@ -54,20 +62,42 @@ func (a *API) updateOrganization(w http.ResponseWriter, r *http.Request, _ store
 	if !canManage(m.Role) {
 		return errForbidden
 	}
-	var req organizationRequest
+	var req updateOrganizationRequest
 	if err := decode(w, r, &req); err != nil {
 		return err
 	}
+	// Only changed values are checked, so a name or slug from before a rule existed does not
+	// block saving the other field.
 	f := fieldErrors{}
-	name := f.name("name", req.Name)
+	if req.Name != nil && strings.TrimSpace(*req.Name) != m.Name {
+		m.Name = f.text("name", *req.Name, maxShortNameLength)
+	}
+	if req.Slug != nil && strings.TrimSpace(*req.Slug) != m.Slug {
+		m.Slug = f.slug("slug", *req.Slug)
+	}
 	if err := f.err(); err != nil {
 		return err
 	}
-	if err := a.store.RenameOrganization(r.Context(), m.ID, name); err != nil {
+	err := a.store.UpdateOrganization(r.Context(), m.ID, m.Name, m.Slug)
+	if errors.Is(err, store.ErrConflict) {
+		return invalid(fieldErrors{"slug": "Another organization already uses this URL."})
+	}
+	if err != nil {
 		return err
 	}
-	m.Name = name
 	writeJSON(w, http.StatusOK, toOrganization(m))
+	return nil
+}
+
+// completeOnboarding hides the getting-started checklist for everyone in the organization.
+func (a *API) completeOnboarding(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {
+	if !canManage(m.Role) {
+		return errForbidden
+	}
+	if err := a.store.CompleteOnboarding(r.Context(), m.ID); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 

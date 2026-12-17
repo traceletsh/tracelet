@@ -15,6 +15,7 @@ export interface Organization {
   slug: string
   name: string
   role: Role
+  onboarding_done: boolean
 }
 
 export interface Me {

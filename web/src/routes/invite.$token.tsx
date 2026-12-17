@@ -119,7 +119,14 @@ function Accept({ token, createAccount = false }: { token: string; createAccount
       }}
     >
       <FormError error={accept.error} />
-      <Field name="name" label="Your name" autoComplete="name" required error={accept.error} />
+      <Field
+        name="name"
+        label="Your name"
+        autoComplete="name"
+        required
+        maxLength={100}
+        error={accept.error}
+      />
       <Field
         name="password"
         label="Choose a password"

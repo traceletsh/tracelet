@@ -16,6 +16,7 @@ type Options struct {
 	Store     *store.Store
 	Auth      config.Auth
 	PublicURL *url.URL
+	IngestURL *url.URL
 	Logger    *slog.Logger
 	Passwords auth.PasswordParams
 }
@@ -24,6 +25,7 @@ type API struct {
 	store        *store.Store
 	cfg          config.Auth
 	publicURL    *url.URL
+	ingestURL    *url.URL
 	secureCookie bool
 	logger       *slog.Logger
 	passwords    *auth.PasswordVerifier
@@ -37,6 +39,7 @@ func New(o Options) (*API, error) {
 		store:        o.Store,
 		cfg:          o.Auth,
 		publicURL:    o.PublicURL,
+		ingestURL:    o.IngestURL,
 		secureCookie: o.PublicURL.Scheme == "https",
 		logger:       o.Logger,
 		passwords:    &auth.PasswordVerifier{Params: o.Passwords},
@@ -77,12 +80,23 @@ func (a *API) routes(mux *http.ServeMux) {
 
 	mux.Handle("POST /api/v1/organizations", a.handle(a.requireUser(a.createOrganization)))
 	mux.Handle("PATCH /api/v1/organizations/{org}", a.handle(a.requireMember(a.updateOrganization)))
+	mux.Handle("POST /api/v1/organizations/{org}/onboarding/complete", a.handle(a.requireMember(a.completeOnboarding)))
 	mux.Handle("GET /api/v1/organizations/{org}/members", a.handle(a.requireMember(a.listMembers)))
 	mux.Handle("PATCH /api/v1/organizations/{org}/members/{user}", a.handle(a.requireMember(a.updateMember)))
 	mux.Handle("DELETE /api/v1/organizations/{org}/members/{user}", a.handle(a.requireMember(a.removeMember)))
 	mux.Handle("GET /api/v1/organizations/{org}/invites", a.handle(a.requireMember(a.listInvites)))
 	mux.Handle("POST /api/v1/organizations/{org}/invites", a.handle(a.requireMember(a.createInvite)))
 	mux.Handle("DELETE /api/v1/organizations/{org}/invites/{invite}", a.handle(a.requireMember(a.revokeInvite)))
+
+	mux.Handle("GET /api/v1/organizations/{org}/projects", a.handle(a.requireMember(a.listProjects)))
+	mux.Handle("POST /api/v1/organizations/{org}/projects", a.handle(a.requireMember(a.createProject)))
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}", a.handle(a.requireProject(a.getProject)))
+	mux.Handle("PATCH /api/v1/organizations/{org}/projects/{project}", a.handle(a.requireProject(a.updateProject)))
+	mux.Handle("DELETE /api/v1/organizations/{org}/projects/{project}", a.handle(a.requireProject(a.deleteProject)))
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/keys", a.handle(a.requireProject(a.listProjectKeys)))
+	mux.Handle("POST /api/v1/organizations/{org}/projects/{project}/keys", a.handle(a.requireProject(a.createProjectKey)))
+	mux.Handle("PATCH /api/v1/organizations/{org}/projects/{project}/keys/{key}", a.handle(a.requireProject(a.updateProjectKey)))
+	mux.Handle("DELETE /api/v1/organizations/{org}/projects/{project}/keys/{key}", a.handle(a.requireProject(a.deleteProjectKey)))
 
 	mux.Handle("GET /api/v1/invites/{token}", a.handle(a.getInvite))
 	mux.Handle("POST /api/v1/invites/{token}/accept", a.handle(a.acceptInvite))

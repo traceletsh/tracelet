@@ -25,7 +25,7 @@ export function CreateOrganizationForm() {
       }}
     >
       <FormError error={create.error} />
-      <Field name="name" label="Organization name" required error={create.error} />
+      <Field name="name" label="Organization name" required maxLength={32} error={create.error} />
       <Button type="submit" loading={create.isPending}>
         Create organization
       </Button>

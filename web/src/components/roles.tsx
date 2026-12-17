@@ -10,7 +10,7 @@ import type { Role } from '@/lib/auth'
 
 export const roles: { value: Role; label: string; description: string }[] = [
   { value: 'member', label: 'Member', description: 'Views projects and issues.' },
-  { value: 'admin', label: 'Admin', description: 'Manages members, invites and settings.' },
+  { value: 'admin', label: 'Admin', description: 'Manages projects, members and settings.' },
   { value: 'owner', label: 'Owner', description: 'Full access, including other owners.' },
 ]
 

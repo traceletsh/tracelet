@@ -16,7 +16,8 @@ type FieldProps = React.ComponentProps<typeof Input> & {
 }
 
 // Field renders a labelled input with an optional hint, replaced by the server's validation
-// message for it when there is one. Password inputs get a show/hide toggle.
+// message for it when there is one, or a note once the input reaches its maxLength. Password
+// inputs get a show/hide toggle.
 export function Field({
   name,
   label,
@@ -25,12 +26,17 @@ export function Field({
   error,
   type,
   className,
+  onChange,
   ...props
 }: FieldProps) {
   const [reveal, setReveal] = useState(false)
+  const max = props.maxLength
+  const [atLimit, setAtLimit] = useState(
+    () => max !== undefined && String(props.value ?? props.defaultValue ?? '').length >= max,
+  )
   const message = error instanceof ApiError ? error.fields[name] : undefined
   const id = `field-${name}`
-  const note = message ?? hint
+  const note = message ?? (atLimit ? `Maximum ${max} characters.` : hint)
   const password = type === 'password'
 
   return (
@@ -47,6 +53,10 @@ export function Field({
           aria-invalid={message ? true : undefined}
           aria-describedby={note ? `${id}-note` : undefined}
           className={cn(password && 'pr-10', className)}
+          onChange={(e) => {
+            if (max !== undefined) setAtLimit(e.target.value.length >= max)
+            onChange?.(e)
+          }}
           {...props}
         />
         {password && (

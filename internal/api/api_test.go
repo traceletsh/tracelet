@@ -52,6 +52,7 @@ func newEnv(t *testing.T, modify ...func(*config.Auth)) *env {
 		Store:     st,
 		Auth:      cfg,
 		PublicURL: &url.URL{Scheme: "http", Host: "tracelet.test"},
+		IngestURL: &url.URL{Scheme: "https", Host: "ingest.tracelet.test"},
 		Logger:    slog.New(slog.DiscardHandler),
 		Passwords: auth.PasswordParams{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
 	})
@@ -347,9 +348,29 @@ func TestOrganizations(t *testing.T) {
 		t.Fatalf("renamed = %+v", org)
 	}
 	admin.expect(http.StatusBadRequest, "PATCH", "/api/v1/organizations/acme-inc", organizationRequest{Name: ""})
+	for _, bad := range []string{"", "Acme", "-acme", "acme-", "a--b", "123", "acme inc"} {
+		admin.expect(http.StatusBadRequest, "PATCH", "/api/v1/organizations/acme-inc", map[string]string{"slug": bad})
+	}
+	if r := admin.do("PATCH", "/api/v1/organizations/acme-inc", map[string]string{"slug": "default"}); r.status != http.StatusBadRequest || !strings.Contains(string(r.body), "already uses") {
+		t.Fatalf("taken slug = %d %s", r.status, r.body)
+	}
+	admin.expect(http.StatusOK, "PATCH", "/api/v1/organizations/acme-inc", map[string]string{"slug": "acme"}).decode(t, &org)
+	if org.Name != "Acme" || org.Slug != "acme" {
+		t.Fatalf("new slug = %+v", org)
+	}
+	admin.expect(http.StatusNotFound, "GET", "/api/v1/organizations/acme-inc/members", nil)
+	admin.expect(http.StatusOK, "GET", "/api/v1/organizations/acme/members", nil)
 
-	member := e.joinViaInvite(admin, "acme-inc", "member@example.com", store.RoleMember)
-	member.expect(http.StatusForbidden, "PATCH", "/api/v1/organizations/acme-inc", organizationRequest{Name: "Mine"})
+	member := e.joinViaInvite(admin, "acme", "member@example.com", store.RoleMember)
+	member.expect(http.StatusForbidden, "POST", "/api/v1/organizations/acme/onboarding/complete", nil)
+	if member.me().Organizations[0].OnboardingDone {
+		t.Fatal("onboarding done before anyone completed it")
+	}
+	admin.expect(http.StatusNoContent, "POST", "/api/v1/organizations/acme/onboarding/complete", nil)
+	if !member.me().Organizations[0].OnboardingDone {
+		t.Fatal("onboarding not done for the rest of the organization")
+	}
+	member.expect(http.StatusForbidden, "PATCH", "/api/v1/organizations/acme", organizationRequest{Name: "Mine"})
 	member.expect(http.StatusNotFound, "GET", "/api/v1/organizations/default/members", nil)
 	member.expect(http.StatusNotFound, "GET", "/api/v1/organizations/missing/members", nil)
 }
@@ -558,4 +579,160 @@ func TestStoreConflictIs409(t *testing.T) {
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"conflict"`) {
 		t.Fatalf("conflict = %d %s", rec.Code, rec.Body.String())
 	}
+}
+
+func TestProjects(t *testing.T) {
+	e := newEnv(t)
+	owner := e.setUp()
+	admin := e.joinViaInvite(owner, "default", "admin@acme.test", store.RoleAdmin)
+	member := e.joinViaInvite(owner, "default", "member@acme.test", store.RoleMember)
+	const base = "/api/v1/organizations/default/projects"
+
+	member.expect(http.StatusForbidden, "POST", base, createProjectRequest{Name: "Web", Platform: "javascript"})
+	if code := admin.do("POST", base, createProjectRequest{Name: " ", Platform: "cobol"}).errorCode(t); code != "invalid" {
+		t.Fatalf("invalid project = %s", code)
+	}
+	admin.expect(http.StatusBadRequest, "POST", base, createProjectRequest{Name: strings.Repeat("x", 33), Platform: "go"})
+	admin.expect(http.StatusBadRequest, "POST", "/api/v1/organizations", organizationRequest{Name: strings.Repeat("x", 33)})
+
+	var p projectJSON
+	admin.expect(http.StatusCreated, "POST", base, createProjectRequest{Name: "Web App", Platform: "javascript"}).decode(t, &p)
+	if p.Slug != "web-app" || p.Name != "Web App" || p.Platform != "javascript" {
+		t.Fatalf("project = %+v", p)
+	}
+	path := base + "/" + p.Slug
+
+	var list []projectJSON
+	member.expect(http.StatusOK, "GET", base, nil).decode(t, &list)
+	if len(list) != 1 || list[0].ID != p.ID {
+		t.Fatalf("projects = %+v", list)
+	}
+	member.expect(http.StatusOK, "GET", path, nil)
+	member.expect(http.StatusNotFound, "GET", base+"/missing", nil)
+
+	member.expect(http.StatusForbidden, "PATCH", path, map[string]string{"name": "Mine"})
+	admin.expect(http.StatusBadRequest, "PATCH", path, map[string]string{"platform": "cobol"})
+	admin.expect(http.StatusOK, "PATCH", path, map[string]string{"platform": "node"}).decode(t, &p)
+	if p.Name != "Web App" || p.Platform != "node" {
+		t.Fatalf("platform-only update = %+v", p)
+	}
+	admin.expect(http.StatusOK, "PATCH", path, map[string]string{"name": "Website"}).decode(t, &p)
+	if p.Name != "Website" || p.Platform != "node" || p.Slug != "web-app" {
+		t.Fatalf("rename = %+v", p)
+	}
+
+	var keys []projectKeyJSON
+	admin.expect(http.StatusOK, "GET", path+"/keys", nil).decode(t, &keys)
+	admin.expect(http.StatusCreated, "POST", base, createProjectRequest{Name: "API", Platform: "go"})
+	admin.expect(http.StatusBadRequest, "PATCH", path, map[string]string{"slug": "api"})
+	admin.expect(http.StatusBadRequest, "PATCH", path, map[string]string{"slug": "Web App"})
+	admin.expect(http.StatusOK, "PATCH", path, map[string]string{"slug": "website"}).decode(t, &p)
+	if p.Slug != "website" || p.Name != "Website" {
+		t.Fatalf("new slug = %+v", p)
+	}
+	admin.expect(http.StatusNotFound, "GET", path, nil)
+	path = base + "/website"
+	var after []projectKeyJSON
+	admin.expect(http.StatusOK, "GET", path+"/keys", nil).decode(t, &after)
+	if len(after) != 1 || after[0].DSN != keys[0].DSN {
+		t.Fatalf("DSN changed with the slug: %+v -> %+v", keys, after)
+	}
+
+	member.expect(http.StatusForbidden, "DELETE", path, nil)
+	admin.expect(http.StatusNoContent, "DELETE", path, nil)
+	admin.expect(http.StatusNotFound, "GET", path, nil)
+}
+
+func TestProjectKeys(t *testing.T) {
+	e := newEnv(t)
+	owner := e.setUp()
+	member := e.joinViaInvite(owner, "default", "member@acme.test", store.RoleMember)
+	var p projectJSON
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects",
+		createProjectRequest{Name: "API", Platform: "go"}).decode(t, &p)
+	keysPath := "/api/v1/organizations/default/projects/api/keys"
+
+	var keys []projectKeyJSON
+	member.expect(http.StatusOK, "GET", keysPath, nil).decode(t, &keys)
+	if len(keys) != 1 {
+		t.Fatalf("keys = %+v", keys)
+	}
+	def := keys[0]
+	wantDSN := "https://" + def.PublicKey + "@ingest.tracelet.test/" + itoa(p.ID)
+	if def.Label != "Default" || !def.Active || def.DSN != wantDSN {
+		t.Fatalf("default key = %+v, want DSN %s", def, wantDSN)
+	}
+
+	member.expect(http.StatusForbidden, "POST", keysPath, createProjectKeyRequest{Label: "Mine"})
+	owner.expect(http.StatusBadRequest, "POST", keysPath, createProjectKeyRequest{Label: ""})
+	owner.expect(http.StatusBadRequest, "POST", keysPath, createProjectKeyRequest{Label: strings.Repeat("x", 33)})
+	var k projectKeyJSON
+	owner.expect(http.StatusCreated, "POST", keysPath, createProjectKeyRequest{Label: "Staging"}).decode(t, &k)
+	if k.Label != "Staging" || !k.Active || k.PublicKey == def.PublicKey {
+		t.Fatalf("new key = %+v", k)
+	}
+	keyPath := keysPath + "/" + itoa(k.ID)
+
+	member.expect(http.StatusForbidden, "PATCH", keyPath, map[string]bool{"is_active": false})
+	owner.expect(http.StatusOK, "PATCH", keyPath, map[string]bool{"is_active": false}).decode(t, &k)
+	if k.Active || k.Label != "Staging" {
+		t.Fatalf("disabled key = %+v", k)
+	}
+	owner.expect(http.StatusOK, "PATCH", keyPath, map[string]string{"label": "Old staging"}).decode(t, &k)
+	if k.Active || k.Label != "Old staging" {
+		t.Fatalf("renamed key = %+v", k)
+	}
+	owner.expect(http.StatusNotFound, "PATCH", keysPath+"/abc", map[string]bool{"is_active": true})
+
+	member.expect(http.StatusForbidden, "DELETE", keyPath, nil)
+	owner.expect(http.StatusNoContent, "DELETE", keyPath, nil)
+	owner.expect(http.StatusNotFound, "DELETE", keyPath, nil)
+}
+
+func TestProjectsStayInTheirOrganization(t *testing.T) {
+	e := newEnv(t, func(c *config.Auth) { c.AllowSignup = true })
+	owner := e.setUp()
+	outsider := e.client()
+	outsider.expect(http.StatusCreated, "POST", "/api/v1/auth/signup", account("Eve", "eve@example.com"))
+	var eveOrg string
+	for _, o := range outsider.me().Organizations {
+		eveOrg = o.Slug
+	}
+
+	var p projectJSON
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects",
+		createProjectRequest{Name: "API", Platform: "go"}).decode(t, &p)
+	var keys []projectKeyJSON
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/projects/api/keys", nil).decode(t, &keys)
+
+	outsider.expect(http.StatusNotFound, "GET", "/api/v1/organizations/default/projects", nil)
+	outsider.expect(http.StatusNotFound, "GET", "/api/v1/organizations/default/projects/api/keys", nil)
+	outsider.expect(http.StatusNotFound, "GET", "/api/v1/organizations/"+eveOrg+"/projects/api", nil)
+	outsider.expect(http.StatusCreated, "POST", "/api/v1/organizations/"+eveOrg+"/projects",
+		createProjectRequest{Name: "API", Platform: "go"})
+	outsider.expect(http.StatusNotFound, "DELETE",
+		"/api/v1/organizations/"+eveOrg+"/projects/api/keys/"+itoa(keys[0].ID), nil)
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/projects/api", nil)
+}
+
+func TestUnchangedFieldsAreNotRechecked(t *testing.T) {
+	e := newEnv(t)
+	owner := e.setUp()
+	const base = "/api/v1/organizations/default/projects"
+	var p projectJSON
+	owner.expect(http.StatusCreated, "POST", base, createProjectRequest{Name: "2024", Platform: "go"}).decode(t, &p)
+	if p.Slug != "project-2024" {
+		t.Fatalf("digits-only name slug = %q", p.Slug)
+	}
+
+	legacy := "a-slug-from-before-the-length-limit-existed"
+	if err := e.store.UpdateProject(t.Context(), p.ID, p.Name, legacy, p.Platform); err != nil {
+		t.Fatal(err)
+	}
+	owner.expect(http.StatusOK, "PATCH", base+"/"+legacy,
+		map[string]string{"name": "Renamed", "slug": legacy, "platform": "node"}).decode(t, &p)
+	if p.Name != "Renamed" || p.Slug != legacy || p.Platform != "node" {
+		t.Fatalf("update with unchanged legacy slug = %+v", p)
+	}
+	owner.expect(http.StatusBadRequest, "PATCH", base+"/"+legacy, map[string]string{"slug": legacy + "-x"})
 }

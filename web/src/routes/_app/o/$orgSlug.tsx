@@ -1,14 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Link, redirect, useRouterState } from '@tanstack/react-router'
 import {
-  createFileRoute,
-  Link,
-  Outlet,
-  redirect,
-  useParams,
-  useRouterState,
-} from '@tanstack/react-router'
-import { Check, ChevronsUpDown, LayoutDashboard, LogOut, Plus, Settings } from 'lucide-react'
+  Check,
+  ChevronsUpDown,
+  FolderKanban,
+  LayoutDashboard,
+  LogOut,
+  Plus,
+  Settings,
+} from 'lucide-react'
+import { Fragment, type ReactNode, useState } from 'react'
 import { LogoMark } from '@/components/auth-layout'
 import { NameAvatar } from '@/components/name-avatar'
+import { OrganizationContext, useOrganization } from '@/components/organization-context'
+import { PageTransition } from '@/components/page-transition'
 import { roles } from '@/components/roles'
 import {
   DropdownMenu,
@@ -36,23 +41,20 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { useLogout } from '@/components/use-logout'
-import { meQuery, type Organization, useMe } from '@/lib/auth'
+import { type Me, meQuery, type Organization, useMe } from '@/lib/auth'
+import { projectQuery } from '@/lib/projects'
 
 export const Route = createFileRoute('/_app/o/$orgSlug')({
+  // An unknown slug may be one the cached user doesn't know yet, e.g. right after renaming the
+  // organization, so check with the server once before giving up on it.
   beforeLoad: async ({ context, params }) => {
-    const me = await context.queryClient.ensureQueryData(meQuery)
-    if (!me?.organizations.some((o) => o.slug === params.orgSlug)) throw redirect({ to: '/' })
+    const member = (me: Me | null) => !!me?.organizations.some((o) => o.slug === params.orgSlug)
+    let me = await context.queryClient.ensureQueryData(meQuery)
+    if (!member(me)) me = await context.queryClient.fetchQuery({ ...meQuery, staleTime: 0 })
+    if (!member(me)) throw redirect({ to: '/' })
   },
   component: OrganizationShell,
 })
-
-// useOrganization returns the organization in the URL, as the current user sees it.
-export function useOrganization(): Organization {
-  const { orgSlug } = useParams({ from: '/_app/o/$orgSlug' })
-  const org = useMe().organizations.find((o) => o.slug === orgSlug)
-  if (!org) throw new Error(`not a member of ${orgSlug}`)
-  return org
-}
 
 // The shadcn sidebar stores its collapsed state in this cookie; reading it keeps the choice
 // across reloads.
@@ -62,42 +64,87 @@ function sidebarInitiallyOpen() {
 
 function OrganizationShell() {
   const { orgSlug } = Route.useParams()
-  const me = useMe()
-  if (!me.organizations.some((o) => o.slug === orgSlug)) return null
+  const found = useMe().organizations.find((o) => o.slug === orgSlug)
+  // After a slug change the user data has the new slug while this page, still on the old URL,
+  // waits for the navigation to finish; keep showing the organization meanwhile.
+  const [last, setLast] = useState(found)
+  if (found && found !== last) setLast(found)
+  const org = found ?? last
+  if (!org) return null
 
   return (
-    <SidebarProvider defaultOpen={sidebarInitiallyOpen()}>
-      <AppSidebar />
-      <SidebarInset>
-        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-          <Breadcrumb />
-        </header>
-        <div className="flex-1 p-4 md:p-8">
-          <Outlet />
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+    <OrganizationContext value={org}>
+      <SidebarProvider defaultOpen={sidebarInitiallyOpen()}>
+        <AppSidebar />
+        <SidebarInset>
+          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+            <SidebarTrigger className="-ml-1" />
+            <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+            <Breadcrumb />
+          </header>
+          <div className="flex-1 p-4 md:p-8">
+            <PageTransition />
+          </div>
+        </SidebarInset>
+      </SidebarProvider>
+    </OrganizationContext>
   )
 }
 
-const sections: { suffix: string; label: string }[] = [
-  { suffix: '/settings/members', label: 'Settings / Members' },
-  { suffix: '/settings', label: 'Settings' },
-]
-
+// Breadcrumb names the page from the URL below the organization, e.g. Projects / web / Settings.
 function Breadcrumb() {
   const org = useOrganization()
+  const base = `/o/${org.slug}`
   const pathname = useRouterState({ select: (s) => s.location.pathname }).replace(/\/$/, '')
-  const section = sections.find((s) => pathname.endsWith(s.suffix))?.label ?? 'Overview'
+  const [section, slug, sub] = pathname.slice(base.length + 1).split('/')
+
+  const crumbs: ReactNode[] = []
+  if (section === 'projects') {
+    crumbs.push(
+      slug ? (
+        <Link
+          to="/o/$orgSlug/projects"
+          params={{ orgSlug: org.slug }}
+          className="hover:text-foreground"
+        >
+          Projects
+        </Link>
+      ) : (
+        'Projects'
+      ),
+    )
+    if (slug) crumbs.push(<ProjectName orgSlug={org.slug} slug={slug} />)
+    if (slug && sub === 'settings') crumbs.push('Settings')
+  } else if (section === 'settings') {
+    crumbs.push('Settings')
+    if (slug === 'members') crumbs.push('Members')
+  } else {
+    crumbs.push('Overview')
+  }
+
   return (
     <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
       <span className="truncate text-muted-foreground">{org.name}</span>
-      <span className="text-muted-foreground/50">/</span>
-      <span className="truncate font-medium">{section}</span>
+      {crumbs.map((c, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: crumbs are positional
+        <Fragment key={i}>
+          <span className="text-muted-foreground/50">/</span>
+          <span
+            className={
+              i === crumbs.length - 1 ? 'truncate font-medium' : 'truncate text-muted-foreground'
+            }
+          >
+            {c}
+          </span>
+        </Fragment>
+      ))}
     </nav>
   )
+}
+
+function ProjectName({ orgSlug, slug }: { orgSlug: string; slug: string }) {
+  const project = useQuery({ ...projectQuery(orgSlug, slug), enabled: false })
+  return project.data?.name ?? slug
 }
 
 function AppSidebar() {
@@ -105,6 +152,7 @@ function AppSidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const base = `/o/${org.slug}`
   const inSettings = pathname.startsWith(`${base}/settings`)
+  const inProjects = pathname.startsWith(`${base}/projects`)
 
   return (
     <Sidebar collapsible="icon">
@@ -119,11 +167,19 @@ function AppSidebar() {
                 <SidebarMenuButton
                   asChild
                   tooltip="Overview"
-                  isActive={!inSettings && pathname.replace(/\/$/, '') === base}
+                  isActive={pathname.replace(/\/$/, '') === base}
                 >
                   <Link to="/o/$orgSlug" params={{ orgSlug: org.slug }}>
                     <LayoutDashboard />
                     <span>Overview</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Projects" isActive={inProjects}>
+                  <Link to="/o/$orgSlug/projects" params={{ orgSlug: org.slug }}>
+                    <FolderKanban />
+                    <span>Projects</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

@@ -1,0 +1,464 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { MoreHorizontal, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { CopyField } from '@/components/copy-field'
+import { Field, FormError, formValues } from '@/components/form'
+import { useOrganization } from '@/components/organization-context'
+import { PlatformIcon } from '@/components/platform-icon'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { api } from '@/lib/api'
+import { canManage } from '@/lib/auth'
+import {
+  type Platform,
+  type Project,
+  type ProjectKey,
+  platforms,
+  projectKeysQuery,
+  projectQuery,
+  projectsQuery,
+} from '@/lib/projects'
+import { useProject } from '../$projectSlug'
+
+export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug/settings')({
+  component: ProjectSettings,
+})
+
+function ProjectSettings() {
+  const org = useOrganization()
+  const project = useProject()
+  const manager = canManage(org.role)
+  return (
+    <div className="grid gap-6">
+      <GeneralCard orgSlug={org.slug} project={project} editable={manager} />
+      <KeysCard orgSlug={org.slug} project={project} editable={manager} />
+      {manager && <DeleteCard orgSlug={org.slug} project={project} />}
+    </div>
+  )
+}
+
+function GeneralCard({
+  orgSlug,
+  project,
+  editable,
+}: {
+  orgSlug: string
+  project: Project
+  editable: boolean
+}) {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const [platform, setPlatform] = useState<Platform>(project.platform)
+  const [dirty, setDirty] = useState(false)
+  const update = useMutation({
+    mutationFn: (body: Record<string, string>) =>
+      api<Project>('PATCH', `/organizations/${orgSlug}/projects/${project.slug}`, body),
+    onSuccess: async (p) => {
+      setDirty(false)
+      queryClient.setQueryData(projectQuery(orgSlug, p.slug).queryKey, p)
+      toast.success('Project saved.')
+      if (p.slug !== project.slug) {
+        await navigate({
+          to: '/o/$orgSlug/projects/$projectSlug/settings',
+          params: { orgSlug, projectSlug: p.slug },
+          replace: true,
+        })
+        queryClient.removeQueries({ queryKey: projectQuery(orgSlug, project.slug).queryKey })
+      }
+      await queryClient.invalidateQueries({
+        queryKey: projectsQuery(orgSlug).queryKey,
+        exact: true,
+      })
+    },
+  })
+  const onChange = () => {
+    setDirty(true)
+    update.reset()
+  }
+
+  return (
+    <Card className="overflow-hidden pb-0">
+      <form
+        className="contents"
+        onSubmit={(e) => {
+          e.preventDefault()
+          update.mutate({ ...formValues(e.currentTarget), platform })
+        }}
+      >
+        <CardHeader>
+          <CardTitle>General</CardTitle>
+          <CardDescription>
+            None of these change the project's DSNs, so apps keep sending events.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid max-w-md gap-4">
+          <FormError error={update.error} />
+          <Field
+            key={`name-${project.name}`}
+            name="name"
+            label="Name"
+            defaultValue={project.name}
+            required
+            maxLength={32}
+            disabled={!editable}
+            error={update.error}
+            onChange={onChange}
+          />
+          <Field
+            key={`slug-${project.slug}`}
+            name="slug"
+            label="URL name"
+            defaultValue={project.slug}
+            hint="Used in this project's links. Changing it breaks links people saved."
+            required
+            maxLength={32}
+            disabled={!editable}
+            error={update.error}
+            onChange={onChange}
+            className="font-mono"
+          />
+          <div className="grid gap-2">
+            <Label htmlFor="project-platform">Platform</Label>
+            <Select
+              value={platform}
+              disabled={!editable}
+              onValueChange={(v) => {
+                setPlatform(v as Platform)
+                setDirty(true)
+              }}
+            >
+              <SelectTrigger id="project-platform" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {platforms.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>
+                    <PlatformIcon
+                      platform={p.value}
+                      className="size-5 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
+                    />
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+        <CardFooter className="justify-end border-t bg-muted/40 py-4 [.border-t]:pt-4">
+          {editable ? (
+            <Button type="submit" size="sm" disabled={!dirty} loading={update.isPending}>
+              Save
+            </Button>
+          ) : (
+            <p className="mr-auto text-sm text-muted-foreground">
+              Only owners and admins can change projects.
+            </p>
+          )}
+        </CardFooter>
+      </form>
+    </Card>
+  )
+}
+
+function KeysCard({
+  orgSlug,
+  project,
+  editable,
+}: {
+  orgSlug: string
+  project: Project
+  editable: boolean
+}) {
+  const queryClient = useQueryClient()
+  const keysQuery = projectKeysQuery(orgSlug, project.slug)
+  const keys = useQuery(keysQuery)
+  const [labelling, setLabelling] = useState<ProjectKey | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<ProjectKey | null>(null)
+  const base = `/organizations/${orgSlug}/projects/${project.slug}/keys`
+  const refresh = () => queryClient.invalidateQueries({ queryKey: keysQuery.queryKey })
+
+  const toggle = useMutation({
+    mutationFn: (k: ProjectKey) =>
+      api<ProjectKey>('PATCH', `${base}/${k.id}`, { is_active: !k.is_active }),
+    onSuccess: (k) =>
+      toast.success(
+        k.is_active ? `${k.label} is on again.` : `${k.label} is off. Its DSN stops working.`,
+      ),
+    onSettled: refresh,
+  })
+  const remove = useMutation({
+    mutationFn: (k: ProjectKey) => api<void>('DELETE', `${base}/${k.id}`),
+    onSuccess: async () => {
+      toast.success(`${deleting?.label} was deleted.`)
+      setDeleting(null)
+      await refresh()
+    },
+  })
+
+  return (
+    <Card className="pb-0">
+      <CardHeader>
+        <CardTitle>Client keys</CardTitle>
+        <CardDescription>
+          Each key has its own DSN, which never changes. Use separate keys to turn off one app or
+          environment without touching the others.
+        </CardDescription>
+        {editable && (
+          <CardAction>
+            <Button size="sm" variant="outline" onClick={() => setLabelling('new')}>
+              <Plus /> New key
+            </Button>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <FormError error={keys.error ?? toggle.error} />
+        {keys.data?.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No keys. SDKs can't send events to this project until you create one.
+          </p>
+        )}
+        <ul className="-mx-6 divide-y border-t">
+          {keys.data?.map((k) => (
+            <li key={k.id} className="grid gap-3 px-6 py-4">
+              <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="truncate text-sm font-medium">{k.label}</span>
+                  {!k.is_active && <Badge variant="outline">Off</Badge>}
+                </div>
+                <span className="hidden text-sm text-muted-foreground sm:block">
+                  Created {new Date(k.created_at).toLocaleDateString()}
+                </span>
+                {editable && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label={`Actions for ${k.label}`}>
+                        <MoreHorizontal />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setLabelling(k)}>Rename</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => toggle.mutate(k)}>
+                        {k.is_active ? 'Turn off' : 'Turn on'}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="text-destructive focus:text-destructive"
+                        onSelect={() => {
+                          remove.reset()
+                          setDeleting(k)
+                        }}
+                      >
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+              <CopyField
+                value={k.dsn}
+                label={`DSN of ${k.label}`}
+                copiedMessage="DSN copied."
+                className={k.is_active ? undefined : 'opacity-60'}
+              />
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+      <KeyLabelDialog
+        target={labelling}
+        base={base}
+        onClose={() => setLabelling(null)}
+        onSaved={refresh}
+      />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={`Delete ${deleting?.label}?`}
+        description="Apps using its DSN can no longer send events. A deleted key can't be restored; turn it off instead if you may need it again."
+        confirmLabel="Delete key"
+        pending={remove.isPending}
+        error={remove.error}
+        onConfirm={() => deleting && remove.mutate(deleting)}
+      />
+    </Card>
+  )
+}
+
+// KeyLabelDialog creates a key ('new') or renames an existing one.
+function KeyLabelDialog({
+  target,
+  base,
+  onClose,
+  onSaved,
+}: {
+  target: ProjectKey | 'new' | null
+  base: string
+  onClose: () => void
+  onSaved: () => Promise<unknown>
+}) {
+  const creating = target === 'new'
+  const save = useMutation({
+    mutationFn: (label: string) =>
+      creating
+        ? api<ProjectKey>('POST', base, { label })
+        : api<ProjectKey>('PATCH', `${base}/${(target as ProjectKey).id}`, { label }),
+    onSuccess: async (k) => {
+      toast.success(creating ? `Key ${k.label} created.` : `Key renamed to ${k.label}.`)
+      onClose()
+      await onSaved()
+    },
+  })
+
+  return (
+    <Dialog
+      open={target !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose()
+          save.reset()
+        }
+      }}
+    >
+      <DialogContent>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save.mutate(formValues(e.currentTarget).label)
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{creating ? 'New client key' : 'Rename key'}</DialogTitle>
+            <DialogDescription>
+              {creating
+                ? 'The new key gets its own DSN. Name it after where you use it, like "Staging".'
+                : 'Renaming does not change its DSN.'}
+            </DialogDescription>
+          </DialogHeader>
+          <FormError error={save.error} />
+          <Field
+            name="label"
+            label="Name"
+            defaultValue={creating || !target ? '' : target.label}
+            placeholder="Staging"
+            required
+            autoFocus
+            maxLength={32}
+            error={save.error}
+          />
+          <DialogFooter>
+            <Button type="submit" loading={save.isPending}>
+              {creating ? 'Create key' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function DeleteCard({ orgSlug, project }: { orgSlug: string; project: Project }) {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const [confirming, setConfirming] = useState(false)
+  const [typed, setTyped] = useState('')
+  const remove = useMutation({
+    mutationFn: () => api<void>('DELETE', `/organizations/${orgSlug}/projects/${project.slug}`),
+    onSuccess: async () => {
+      toast.success(`${project.name} was deleted.`)
+      await navigate({ to: '/o/$orgSlug/projects', params: { orgSlug } })
+      queryClient.removeQueries({ queryKey: projectQuery(orgSlug, project.slug).queryKey })
+      await queryClient.invalidateQueries({
+        queryKey: projectsQuery(orgSlug).queryKey,
+        exact: true,
+      })
+    },
+  })
+
+  return (
+    <Card className="overflow-hidden border-destructive/40 pb-0">
+      <CardHeader>
+        <CardTitle>Delete project</CardTitle>
+        <CardDescription>
+          Deletes {project.name} and all of its client keys. Apps using its DSNs can no longer send
+          events. This can't be undone.
+        </CardDescription>
+      </CardHeader>
+      <CardFooter className="justify-end border-t border-destructive/20 bg-destructive/5 py-4 [.border-t]:pt-4">
+        <Button
+          variant="destructive"
+          size="sm"
+          onClick={() => {
+            remove.reset()
+            setTyped('')
+            setConfirming(true)
+          }}
+        >
+          Delete {project.name}
+        </Button>
+      </CardFooter>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Delete ${project.name}?`}
+        description="The project and its client keys are deleted right away."
+        confirmLabel="Delete project"
+        confirmDisabled={typed !== project.slug}
+        pending={remove.isPending}
+        error={remove.error}
+        onConfirm={() => remove.mutate()}
+      >
+        <div className="grid gap-2">
+          <Label htmlFor="confirm-project-slug">
+            Type <code className="rounded bg-muted px-1 py-0.5 text-xs">{project.slug}</code> to
+            confirm
+          </Label>
+          <Input
+            id="confirm-project-slug"
+            value={typed}
+            autoComplete="off"
+            autoFocus
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </div>
+      </ConfirmDialog>
+    </Card>
+  )
+}

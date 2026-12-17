@@ -50,7 +50,14 @@ function SetupPage() {
         }}
       >
         <FormError error={setup.error} />
-        <Field name="name" label="Name" autoComplete="name" required error={setup.error} />
+        <Field
+          name="name"
+          label="Name"
+          autoComplete="name"
+          required
+          maxLength={100}
+          error={setup.error}
+        />
         <Field
           name="email"
           label="Email"

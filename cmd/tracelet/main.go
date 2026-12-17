@@ -86,6 +86,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		"version", version.Version,
 		"commit", version.Commit,
 		"public_url", cfg.PublicURL.String(),
+		"ingest_url", cfg.IngestURL.String(),
 	)
 
 	database, err := db.Open(ctx, cfg.DB)
@@ -101,6 +102,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Store:     store.New(database),
 		Auth:      cfg.Auth,
 		PublicURL: cfg.PublicURL,
+		IngestURL: cfg.IngestURL,
 		Logger:    logger,
 		Passwords: auth.DefaultPasswordParams,
 	})

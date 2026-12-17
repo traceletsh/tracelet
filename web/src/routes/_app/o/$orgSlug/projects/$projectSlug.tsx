@@ -1,0 +1,66 @@
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { PageTransition } from '@/components/page-transition'
+import { PlatformIcon } from '@/components/platform-icon'
+import { TabNav, tabLinkClass } from '@/components/tab-nav'
+import { isApiError } from '@/lib/api'
+import { preload } from '@/lib/preload'
+import { platformLabel, projectKeysQuery, projectQuery } from '@/lib/projects'
+
+export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug')({
+  loader: async ({ context, params }) => {
+    const keys = preload(context.queryClient, projectKeysQuery(params.orgSlug, params.projectSlug))
+    try {
+      await context.queryClient.ensureQueryData(projectQuery(params.orgSlug, params.projectSlug))
+      await keys
+    } catch (err) {
+      if (isApiError(err, 'not_found')) {
+        throw redirect({ to: '/o/$orgSlug/projects', params: { orgSlug: params.orgSlug } })
+      }
+      throw err
+    }
+  },
+  component: ProjectLayout,
+})
+
+// useProject returns the project in the URL; the route loader has already fetched it.
+export function useProject() {
+  const { orgSlug, projectSlug } = Route.useParams()
+  return useSuspenseQuery(projectQuery(orgSlug, projectSlug)).data
+}
+
+function ProjectLayout() {
+  const { orgSlug, projectSlug } = Route.useParams()
+  const project = useProject()
+  return (
+    <div className="mx-auto grid max-w-4xl gap-6">
+      <div className="flex items-center gap-4">
+        <PlatformIcon platform={project.platform} className="size-12 p-2" />
+        <div className="grid min-w-0 gap-0.5">
+          <h1 className="truncate text-2xl font-semibold tracking-tight">{project.name}</h1>
+          <p className="truncate text-muted-foreground">
+            {platformLabel(project.platform)} · {project.slug}
+          </p>
+        </div>
+      </div>
+      <TabNav>
+        <Link
+          to="/o/$orgSlug/projects/$projectSlug"
+          params={{ orgSlug, projectSlug }}
+          activeOptions={{ exact: true }}
+          className={tabLinkClass}
+        >
+          Setup
+        </Link>
+        <Link
+          to="/o/$orgSlug/projects/$projectSlug/settings"
+          params={{ orgSlug, projectSlug }}
+          className={tabLinkClass}
+        >
+          Settings
+        </Link>
+      </TabNav>
+      <PageTransition />
+    </div>
+  )
+}

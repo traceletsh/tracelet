@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { Check, Copy, Mail, MoreHorizontal, UserPlus } from 'lucide-react'
+import { Mail, MoreHorizontal, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { CopyField } from '@/components/copy-field'
 import { Field, FormError, formValues } from '@/components/form'
 import { NameAvatar } from '@/components/name-avatar'
+import { useOrganization } from '@/components/organization-context'
 import { RoleBadge, RoleSelect, roles } from '@/components/roles'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -32,32 +34,26 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/api'
 import { canAssign, canManage, meQuery, type Organization, type Role, useMe } from '@/lib/auth'
-import { type Member, membersQuery } from '@/lib/organizations'
-import { useOrganization } from '../../$orgSlug'
+import { type Invite, invitesQuery, type Member, membersQuery } from '@/lib/organizations'
+import { preload } from '@/lib/preload'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/members')({
+  loader: ({ context, params }) => {
+    const me = context.queryClient.getQueryData(meQuery.queryKey)
+    const role = me?.organizations.find((o) => o.slug === params.orgSlug)?.role
+    return preload(
+      context.queryClient,
+      membersQuery(params.orgSlug),
+      ...(role && canManage(role) ? [invitesQuery(params.orgSlug)] : []),
+    )
+  },
   component: MembersSettings,
 })
 
-interface Invite {
-  id: number
-  email: string
-  role: Role
-  invited_by_name: string
-  created_at: string
-  expires_at: string
-  expired: boolean
-}
-
 const allRoles = roles.map((r) => r.value)
-
-function invitesQueryKey(orgSlug: string) {
-  return ['organizations', orgSlug, 'invites']
-}
 
 function MembersSettings() {
   const org = useOrganization()
@@ -193,7 +189,7 @@ function InviteDialog({ org }: { org: Organization }) {
   const invite = useMutation({
     mutationFn: (body: Record<string, string>) =>
       api<{ invite: Invite; url: string }>('POST', `/organizations/${org.slug}/invites`, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: invitesQueryKey(org.slug) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: invitesQuery(org.slug).queryKey }),
   })
 
   function onOpenChange(next: boolean) {
@@ -222,7 +218,11 @@ function InviteDialog({ org }: { org: Organization }) {
                 now.
               </DialogDescription>
             </DialogHeader>
-            <CopyField value={invite.data.url} />
+            <CopyField
+              value={invite.data.url}
+              label="Invite link"
+              copiedMessage="Invite link copied."
+            />
             <DialogFooter>
               <Button variant="outline" onClick={() => invite.reset()}>
                 Invite someone else
@@ -275,44 +275,13 @@ function InviteDialog({ org }: { org: Organization }) {
   )
 }
 
-function CopyField({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <div className="flex gap-2">
-      <Input
-        readOnly
-        value={value}
-        aria-label="Invite link"
-        className="font-mono text-xs"
-        onFocus={(e) => e.target.select()}
-      />
-      <Button
-        type="button"
-        variant="outline"
-        className="w-24"
-        onClick={async () => {
-          await navigator.clipboard.writeText(value)
-          setCopied(true)
-          toast.success('Invite link copied.')
-          setTimeout(() => setCopied(false), 2000)
-        }}
-      >
-        {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy'}
-      </Button>
-    </div>
-  )
-}
-
 function InvitesCard({ org }: { org: Organization }) {
   const queryClient = useQueryClient()
-  const invites = useQuery({
-    queryKey: invitesQueryKey(org.slug),
-    queryFn: () => api<Invite[]>('GET', `/organizations/${org.slug}/invites`),
-  })
+  const invites = useQuery(invitesQuery(org.slug))
   const revoke = useMutation({
     mutationFn: (id: number) => api<void>('DELETE', `/organizations/${org.slug}/invites/${id}`),
     onSuccess: () => toast.success('Invite revoked. Its link no longer works.'),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: invitesQueryKey(org.slug) }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: invitesQuery(org.slug).queryKey }),
   })
 
   if (!invites.data?.length) return null

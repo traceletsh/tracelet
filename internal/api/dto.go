@@ -1,7 +1,10 @@
 package api
 
 import (
+	"fmt"
 	"net/mail"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,14 +24,21 @@ func toUser(u store.User) userJSON {
 }
 
 type organizationJSON struct {
-	ID   int64      `json:"id"`
-	Slug string     `json:"slug"`
-	Name string     `json:"name"`
-	Role store.Role `json:"role"`
+	ID             int64      `json:"id"`
+	Slug           string     `json:"slug"`
+	Name           string     `json:"name"`
+	Role           store.Role `json:"role"`
+	OnboardingDone bool       `json:"onboarding_done"`
 }
 
 func toOrganization(m store.Membership) organizationJSON {
-	return organizationJSON{ID: m.ID, Slug: m.Slug, Name: m.Name, Role: m.Role}
+	return organizationJSON{
+		ID:             m.ID,
+		Slug:           m.Slug,
+		Name:           m.Name,
+		Role:           m.Role,
+		OnboardingDone: m.OnboardingCompletedAt != nil,
+	}
 }
 
 type meJSON struct {
@@ -71,8 +81,11 @@ func toInvite(inv store.Invite, now time.Time) inviteJSON {
 }
 
 const (
-	maxNameLength  = 100
-	maxEmailLength = 254
+	maxNameLength = 100
+	// maxShortNameLength is for names shown in tight places like the sidebar and breadcrumbs:
+	// organizations, projects and client keys.
+	maxShortNameLength = 32
+	maxEmailLength     = 254
 )
 
 // fieldErrors collects validation problems per input so forms can show them next to fields.
@@ -86,12 +99,17 @@ func (f fieldErrors) err() error {
 }
 
 func (f fieldErrors) name(field, value string) string {
+	return f.text(field, value, maxNameLength)
+}
+
+// text checks a required single-line value of at most max characters.
+func (f fieldErrors) text(field, value string, max int) string {
 	value = strings.TrimSpace(value)
 	switch n := utf8.RuneCountInString(value); {
 	case n == 0:
 		f[field] = "Required."
-	case n > maxNameLength:
-		f[field] = "Must be at most 100 characters."
+	case n > max:
+		f[field] = fmt.Sprintf("Must be at most %d characters.", max)
 	}
 	return value
 }
@@ -108,8 +126,56 @@ func (f fieldErrors) email(field, value string) string {
 	return value
 }
 
+var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+func (f fieldErrors) slug(field, value string) string {
+	value = strings.TrimSpace(value)
+	switch {
+	case value == "":
+		f[field] = "Required."
+	case len(value) > store.MaxSlugLength:
+		f[field] = fmt.Sprintf("Must be at most %d characters.", store.MaxSlugLength)
+	case !slugPattern.MatchString(value):
+		f[field] = "Use lowercase letters, numbers and single dashes, not at the start or end."
+	case strings.Trim(value, "0123456789") == "":
+		f[field] = "Must contain a letter."
+	}
+	return value
+}
+
 func (f fieldErrors) role(field string, value store.Role) {
 	if !value.Valid() {
 		f[field] = "Must be owner, admin or member."
+	}
+}
+
+type projectJSON struct {
+	ID        int64     `json:"id"`
+	Slug      string    `json:"slug"`
+	Name      string    `json:"name"`
+	Platform  string    `json:"platform"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func toProject(p store.Project) projectJSON {
+	return projectJSON{ID: p.ID, Slug: p.Slug, Name: p.Name, Platform: p.Platform, CreatedAt: p.CreatedAt}
+}
+
+type projectKeyJSON struct {
+	ID        int64     `json:"id"`
+	Label     string    `json:"label"`
+	PublicKey string    `json:"public_key"`
+	DSN       string    `json:"dsn"`
+	Active    bool      `json:"is_active"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// platforms are the setup guides the UI offers. A project's platform only picks the guide;
+// ingestion accepts events from any Sentry SDK.
+var platforms = []string{"javascript", "node", "python", "go", "other"}
+
+func (f fieldErrors) platform(field, value string) {
+	if !slices.Contains(platforms, value) {
+		f[field] = "Choose a platform."
 	}
 }

@@ -21,6 +21,9 @@ const queryClient = new QueryClient({
   mutationCache: new MutationCache({ onError }),
   defaultOptions: {
     queries: {
+      // Route loaders fetch a page's data just before it renders; this keeps the page from
+      // fetching it again right away.
+      staleTime: 10_000,
       retry: (failureCount, err) => !isApiError(err) && failureCount < 2,
     },
   },
@@ -30,6 +33,8 @@ const router = createRouter({
   routeTree,
   context: { queryClient },
   defaultPreload: 'intent',
+  // React Query decides when data is stale, so loaders always run and use its cache.
+  defaultPreloadStaleTime: 0,
   scrollRestoration: true,
 })
 

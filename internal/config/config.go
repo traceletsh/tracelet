@@ -20,8 +20,11 @@ const (
 )
 
 type Config struct {
-	HTTP       HTTP
-	PublicURL  *url.URL
+	HTTP      HTTP
+	PublicURL *url.URL
+	// IngestURL is where SDKs send events, so it is the host in every DSN. It can differ from
+	// PublicURL when ingestion has its own hostname.
+	IngestURL  *url.URL
 	DataDir    string
 	DB         DB
 	Auth       Auth
@@ -80,6 +83,9 @@ func Load(getenv func(string) string) (*Config, error) {
 		WebEnabled: l.bool("TRACELET_WEB_ENABLED", true),
 	}
 	cfg.PublicURL = l.publicURL("TRACELET_PUBLIC_URL", "http://localhost:"+strconv.Itoa(cfg.HTTP.Port))
+	if cfg.PublicURL != nil {
+		cfg.IngestURL = l.publicURL("TRACELET_INGEST_URL", cfg.PublicURL.String())
+	}
 	cfg.DB = DB{
 		URL: l.string("TRACELET_DATABASE_URL",
 			"sqlite://"+filepath.ToSlash(filepath.Join(cfg.DataDir, "tracelet.db"))),
