@@ -8,7 +8,7 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
-FROM golang:1.25-alpine AS go
+FROM golang:1.27-alpine AS go
 WORKDIR /src
 COPY go.mod go.sum* ./
 RUN go mod download
