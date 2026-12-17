@@ -40,6 +40,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.LogFormat != LogFormatText {
 		t.Errorf("LogFormat = %q", cfg.LogFormat)
 	}
+	if !cfg.WebEnabled {
+		t.Error("WebEnabled = false, want true")
+	}
 }
 
 func TestLoadOverrides(t *testing.T) {
@@ -54,6 +57,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_DATABASE_URL":             "postgres://u:p@db/tracelet",
 		"TRACELET_LOG_LEVEL":                "debug",
 		"TRACELET_LOG_FORMAT":               "JSON",
+		"TRACELET_WEB_ENABLED":              "false",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -82,6 +86,9 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.LogFormat != LogFormatJSON {
 		t.Errorf("LogFormat = %q", cfg.LogFormat)
+	}
+	if cfg.WebEnabled {
+		t.Error("WebEnabled = true, want false")
 	}
 }
 
@@ -120,6 +127,7 @@ func TestLoadInvalid(t *testing.T) {
 		"bad log format":      {map[string]string{"TRACELET_LOG_FORMAT": "xml"}, "TRACELET_LOG_FORMAT"},
 		"non-numeric port":    {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},
 		"port out of range":   {map[string]string{"TRACELET_HTTP_PORT": "70000"}, "TRACELET_HTTP_PORT"},
+		"bad bool":            {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},
 		"bad duration":        {map[string]string{"TRACELET_SHUTDOWN_TIMEOUT": "soon"}, "TRACELET_SHUTDOWN_TIMEOUT"},
 		"zero duration":       {map[string]string{"TRACELET_HTTP_IDLE_TIMEOUT": "0s"}, "TRACELET_HTTP_IDLE_TIMEOUT"},
 	}

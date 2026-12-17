@@ -7,14 +7,19 @@ LDFLAGS := -s -w -X $(VPKG).Version=$(VERSION) -X $(VPKG).Commit=$(COMMIT) -X $(
 GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 PNPM ?= pnpm
 
-.PHONY: build run test fmt lint check clean web-install web-dev web-build web-check web-test web-fmt
+.PHONY: build run dev test fmt lint check clean web-install web-dev web-build web-check web-test web-fmt
 
-build:
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/tracelet ./cmd/tracelet
+build: web-build
+	CGO_ENABLED=0 go build -tags webui -trimpath -ldflags "$(LDFLAGS)" -o bin/tracelet ./cmd/tracelet
 
 # Runs the built binary rather than `go run`, which exits 1 on Ctrl-C.
 run: build
 	./bin/tracelet serve
+
+# Open the Vite dev server (TRACELET_WEB_DEV_PORT, default 5173); it proxies /api to Go.
+dev:
+	go build -o bin/tracelet-dev ./cmd/tracelet
+	@trap 'kill 0' EXIT; TRACELET_WEB_ENABLED=false ./bin/tracelet-dev serve & $(PNPM) -C web dev
 
 test: web-test
 	go test -race ./...

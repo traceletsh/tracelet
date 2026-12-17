@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,6 +14,8 @@ import (
 	"github.com/tracelet-sh/tracelet/internal/logging"
 	"github.com/tracelet-sh/tracelet/internal/server"
 	"github.com/tracelet-sh/tracelet/internal/version"
+	"github.com/tracelet-sh/tracelet/internal/webui"
+	"github.com/tracelet-sh/tracelet/web"
 )
 
 const usage = `Usage: tracelet <command>
@@ -69,5 +72,10 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		"public_url", cfg.PublicURL.String(),
 	)
 
-	return server.New(cfg.HTTP, logger).Run(ctx)
+	var ui http.Handler
+	if cfg.WebEnabled {
+		ui = webui.Handler(web.Dist())
+	}
+
+	return server.New(cfg.HTTP, logger, ui).Run(ctx)
 }

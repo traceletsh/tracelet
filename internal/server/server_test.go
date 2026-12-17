@@ -24,7 +24,7 @@ func testHTTPConfig(port int) config.HTTP {
 }
 
 func TestHealthz(t *testing.T) {
-	s := New(testHTTPConfig(0), slog.New(slog.DiscardHandler))
+	s := New(testHTTPConfig(0), slog.New(slog.DiscardHandler), nil)
 
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
@@ -40,12 +40,36 @@ func TestHealthz(t *testing.T) {
 	}
 }
 
+func TestUIIsFallbackRoute(t *testing.T) {
+	ui := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ui"))
+	})
+	h := New(testHTTPConfig(0), slog.New(slog.DiscardHandler), ui).Handler()
+
+	for target, want := range map[string]string{"/": "ui", "/issues": "ui", "/healthz": `{"status":"ok"}`} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Body.String() != want {
+			t.Errorf("GET %s = %q, want %q", target, rec.Body.String(), want)
+		}
+	}
+}
+
+func TestNoUIWhenDisabled(t *testing.T) {
+	h := New(testHTTPConfig(0), slog.New(slog.DiscardHandler), nil).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
 func TestServeShutsDownOnCancel(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(testHTTPConfig(ln.Addr().(*net.TCPAddr).Port), slog.New(slog.DiscardHandler))
+	s := New(testHTTPConfig(ln.Addr().(*net.TCPAddr).Port), slog.New(slog.DiscardHandler), nil)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

@@ -17,9 +17,13 @@ type Server struct {
 	shutdownTimeout time.Duration
 }
 
-func New(cfg config.HTTP, logger *slog.Logger) *Server {
+// New serves ui (if non-nil) for every path not matched by a more specific route.
+func New(cfg config.HTTP, logger *slog.Logger, ui http.Handler) *Server {
 	mux := http.NewServeMux()
 	registerRoutes(mux)
+	if ui != nil {
+		mux.Handle("GET /", ui)
+	}
 
 	handler := chain(mux,
 		RequestID(),

@@ -26,6 +26,7 @@ type Config struct {
 	DatabaseURL string
 	LogLevel    slog.Level
 	LogFormat   LogFormat
+	WebEnabled  bool
 }
 
 type HTTP struct {
@@ -52,9 +53,10 @@ func Load(getenv func(string) string) (*Config, error) {
 			IdleTimeout:       l.duration("TRACELET_HTTP_IDLE_TIMEOUT", 120*time.Second),
 			ShutdownTimeout:   l.duration("TRACELET_SHUTDOWN_TIMEOUT", 15*time.Second),
 		},
-		DataDir:   l.string("TRACELET_DATA_DIR", "./data"),
-		LogLevel:  l.logLevel("TRACELET_LOG_LEVEL", slog.LevelInfo),
-		LogFormat: l.logFormat("TRACELET_LOG_FORMAT", LogFormatText),
+		DataDir:    l.string("TRACELET_DATA_DIR", "./data"),
+		LogLevel:   l.logLevel("TRACELET_LOG_LEVEL", slog.LevelInfo),
+		LogFormat:  l.logFormat("TRACELET_LOG_FORMAT", LogFormatText),
+		WebEnabled: l.bool("TRACELET_WEB_ENABLED", true),
 	}
 	cfg.PublicURL = l.publicURL("TRACELET_PUBLIC_URL", "http://localhost:"+strconv.Itoa(cfg.HTTP.Port))
 	cfg.DatabaseURL = l.string("TRACELET_DATABASE_URL",
@@ -85,6 +87,19 @@ func (l *loader) string(key, def string) string {
 		return v
 	}
 	return def
+}
+
+func (l *loader) bool(key string, def bool) bool {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		l.fail(key, fmt.Errorf("must be true or false, got %q", v))
+		return def
+	}
+	return b
 }
 
 func (l *loader) port(key string, def int) int {
