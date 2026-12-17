@@ -1,0 +1,73 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/tracelet-sh/tracelet/internal/logging"
+	"github.com/tracelet-sh/tracelet/internal/server"
+	"github.com/tracelet-sh/tracelet/internal/version"
+)
+
+const usage = `Usage: tracelet <command>
+
+Commands:
+  serve     Run the Tracelet server (default)
+  version   Print version information
+  help      Show this help
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr, os.Getenv); err != nil {
+		fmt.Fprintln(os.Stderr, "tracelet:", err)
+		os.Exit(1)
+	}
+}
+
+var errUsage = errors.New("unknown command")
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) error {
+	cmd := "serve"
+	if len(args) > 0 {
+		cmd = args[0]
+	}
+
+	switch cmd {
+	case "serve":
+		return serve(ctx, stderr, getenv)
+	case "version", "--version", "-v":
+		_, err := fmt.Fprintln(stdout, version.String())
+		return err
+	case "help", "--help", "-h":
+		_, err := fmt.Fprint(stdout, usage)
+		return err
+	default:
+		fmt.Fprint(stderr, usage)
+		return fmt.Errorf("%w %q", errUsage, cmd)
+	}
+}
+
+func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) error {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return fmt.Errorf("invalid configuration:\n%w", err)
+	}
+
+	logger := logging.New(logOut, cfg.LogFormat, cfg.LogLevel)
+	logger.Info("starting tracelet",
+		"version", version.Version,
+		"commit", version.Commit,
+		"public_url", cfg.PublicURL.String(),
+	)
+
+	return server.New(cfg.Addr, logger).Run(ctx)
+}
