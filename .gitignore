@@ -1,0 +1,25 @@
+# Go
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# Local data
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Frontend
+node_modules/
+web/dist/
+web/.vite/
+
+# Env & editor
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
