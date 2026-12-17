@@ -1,16 +1,47 @@
 # Tracelet
 
-Open-source error tracking and observability for small teams and individuals.
+**Open-source error tracking and observability for small teams, solo developers and indie builders.**
 
-- **Sentry SDK compatible:** point any existing Sentry SDK at Tracelet and it works.
-- **OpenTelemetry native:** send OTLP traces and logs, and exceptions in them become issues.
-- **Easy to understand:** issues describe their impact in plain language, not just stack traces.
-- **Easy to deploy:** a single binary or container, SQLite by default, with Postgres and ClickHouse when you need them.
+Tracelet tells you what broke, who it affects and what changed. It works with the Sentry SDKs you
+already use, speaks OpenTelemetry natively, and runs anywhere from a $5 VPS to the cloud.
 
-> **Status:** early development. Not ready for production use.
+> [!WARNING]
+> Tracelet is in early development.
 
-A hosted version is coming at [tracelet.sh](https://tracelet.sh).
+## Why Tracelet
+
+- **Works with Sentry SDKs.** Point the Sentry SDK you already use at Tracelet by changing the DSN.
+- **OpenTelemetry native.** Send OTLP traces, logs and metrics.
+- **Made for humans.** "Checkout is failing for 3% of users since v1.4.2" beats a wall of stack traces. Everyone on the team gets it.
+- **Up and running in a minute.** One container, nothing else to install. SQLite, Postgres or ClickHouse: pick what fits.
+- **Open source.** AGPL-3.0. Self-host it for free, forever. A hosted version is at [tracelet.sh](https://tracelet.sh).
+
+## Quick start
+
+With Docker Compose:
+
+```sh
+git clone https://github.com/tracelet-sh/tracelet.git
+cd tracelet
+docker compose up -d
+```
+
+Then open <http://localhost:8080>.
+
+## Development
+
+You need Go 1.27+ and Node.js 22+. Then:
+
+```sh
+corepack enable pnpm
+make web-install   # install frontend dependencies
+make dev           # run the backend and the frontend dev server: http://localhost:5173
+make check         # lint and test everything
+make build         # build ./bin/tracelet with the web UI embedded
+```
 
 ## License
 
-[AGPL-3.0](LICENSE)
+Tracelet is licensed under the [GNU Affero General Public License v3.0](LICENSE). You can use,
+modify and self-host it freely; if you offer a modified version to others as a network service,
+you must share your changes under the same license.
