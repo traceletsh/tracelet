@@ -19,6 +19,9 @@ type Options struct {
 	IngestURL *url.URL
 	Logger    *slog.Logger
 	Passwords auth.PasswordParams
+	// KeysChanged is called after a client key or project changes, so that ingestion stops
+	// trusting what it cached about them.
+	KeysChanged func()
 }
 
 type API struct {
@@ -30,11 +33,15 @@ type API struct {
 	logger       *slog.Logger
 	passwords    *auth.PasswordVerifier
 	limiter      *auth.Limiter
+	keysChanged  func()
 	now          func() time.Time
 	handler      http.Handler
 }
 
 func New(o Options) (*API, error) {
+	if o.KeysChanged == nil {
+		o.KeysChanged = func() {}
+	}
 	a := &API{
 		store:        o.Store,
 		cfg:          o.Auth,
@@ -44,6 +51,7 @@ func New(o Options) (*API, error) {
 		logger:       o.Logger,
 		passwords:    &auth.PasswordVerifier{Params: o.Passwords},
 		limiter:      auth.NewLimiter(o.Auth.LoginMaxAttempts, o.Auth.LoginWindow),
+		keysChanged:  o.KeysChanged,
 		now:          time.Now,
 	}
 

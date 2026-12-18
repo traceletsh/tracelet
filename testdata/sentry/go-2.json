@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "path": "/api/42/envelope/",
+  "headers": {
+    "Content-Type": "application/x-sentry-envelope",
+    "User-Agent": "sentry.go/0.50.1",
+    "X-Sentry-Auth": "Sentry sentry_version=7, sentry_client=sentry.go/0.50.1, sentry_key=0123456789abcdef0123456789abcdef"
+  }
+}

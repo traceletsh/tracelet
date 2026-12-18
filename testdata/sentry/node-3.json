@@ -1,0 +1,8 @@
+{
+  "method": "POST",
+  "path": "/api/42/envelope/",
+  "query": "sentry_version=7\u0026sentry_key=0123456789abcdef0123456789abcdef\u0026sentry_client=sentry.javascript.node%2F11.27.0",
+  "headers": {
+    "User-Agent": "sentry.javascript.node/11.27.0"
+  }
+}

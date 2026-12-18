@@ -56,6 +56,19 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Auth != wantAuth {
 		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)
 	}
+	wantIngest := Ingest{
+		MaxCompressedSize:   20 << 20,
+		MaxDecompressedSize: 100 << 20,
+		MaxEventSize:        1 << 20,
+		BatchWindow:         10 * time.Millisecond,
+		BatchSize:           500,
+		Buffer:              10000,
+		CommitTimeout:       10 * time.Second,
+		KeyCacheTTL:         30 * time.Second,
+	}
+	if cfg.Ingest != wantIngest {
+		t.Errorf("Ingest = %+v, want %+v", cfg.Ingest, wantIngest)
+	}
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)
 	}
@@ -69,30 +82,38 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadOverrides(t *testing.T) {
 	cfg, err := Load(envFrom(map[string]string{
-		"TRACELET_HTTP_HOST":                "127.0.0.1",
-		"TRACELET_HTTP_PORT":                "9000",
-		"TRACELET_HTTP_READ_HEADER_TIMEOUT": "5s",
-		"TRACELET_HTTP_IDLE_TIMEOUT":        "1m",
-		"TRACELET_SHUTDOWN_TIMEOUT":         "30s",
-		"TRACELET_HEALTHCHECK_TIMEOUT":      "2s",
-		"TRACELET_PUBLIC_URL":               "https://errors.example.com/tracelet/",
-		"TRACELET_INGEST_URL":               "https://ingest.example.com/",
-		"TRACELET_DATA_DIR":                 "/var/lib/tracelet",
-		"TRACELET_DATABASE_URL":             "postgres://u:p@db/tracelet",
-		"TRACELET_LOG_LEVEL":                "debug",
-		"TRACELET_LOG_FORMAT":               "JSON",
-		"TRACELET_WEB_ENABLED":              "false",
-		"TRACELET_DB_MAX_OPEN_CONNS":        "3",
-		"TRACELET_DB_CONN_MAX_LIFETIME":     "1h",
-		"TRACELET_DB_CONNECT_TIMEOUT":       "3s",
-		"TRACELET_DB_BUSY_TIMEOUT":          "2s",
-		"TRACELET_DB_AUTO_MIGRATE":          "false",
-		"TRACELET_SESSION_TTL":              "12h",
-		"TRACELET_ALLOW_SIGNUP":             "true",
-		"TRACELET_PASSWORD_MIN_LENGTH":      "12",
-		"TRACELET_LOGIN_MAX_ATTEMPTS":       "3",
-		"TRACELET_LOGIN_WINDOW":             "1m",
-		"TRACELET_INVITE_TTL":               "48h",
+		"TRACELET_HTTP_HOST":                    "127.0.0.1",
+		"TRACELET_HTTP_PORT":                    "9000",
+		"TRACELET_HTTP_READ_HEADER_TIMEOUT":     "5s",
+		"TRACELET_HTTP_IDLE_TIMEOUT":            "1m",
+		"TRACELET_SHUTDOWN_TIMEOUT":             "30s",
+		"TRACELET_HEALTHCHECK_TIMEOUT":          "2s",
+		"TRACELET_PUBLIC_URL":                   "https://errors.example.com/tracelet/",
+		"TRACELET_INGEST_URL":                   "https://ingest.example.com/",
+		"TRACELET_DATA_DIR":                     "/var/lib/tracelet",
+		"TRACELET_DATABASE_URL":                 "postgres://u:p@db/tracelet",
+		"TRACELET_LOG_LEVEL":                    "debug",
+		"TRACELET_LOG_FORMAT":                   "JSON",
+		"TRACELET_WEB_ENABLED":                  "false",
+		"TRACELET_DB_MAX_OPEN_CONNS":            "3",
+		"TRACELET_DB_CONN_MAX_LIFETIME":         "1h",
+		"TRACELET_DB_CONNECT_TIMEOUT":           "3s",
+		"TRACELET_DB_BUSY_TIMEOUT":              "2s",
+		"TRACELET_DB_AUTO_MIGRATE":              "false",
+		"TRACELET_SESSION_TTL":                  "12h",
+		"TRACELET_ALLOW_SIGNUP":                 "true",
+		"TRACELET_PASSWORD_MIN_LENGTH":          "12",
+		"TRACELET_LOGIN_MAX_ATTEMPTS":           "3",
+		"TRACELET_LOGIN_WINDOW":                 "1m",
+		"TRACELET_INVITE_TTL":                   "48h",
+		"TRACELET_INGEST_MAX_COMPRESSED_SIZE":   "10MB",
+		"TRACELET_INGEST_MAX_DECOMPRESSED_SIZE": "1GiB",
+		"TRACELET_INGEST_MAX_EVENT_SIZE":        "524288",
+		"TRACELET_INGEST_BATCH_WINDOW":          "5ms",
+		"TRACELET_INGEST_BATCH_SIZE":            "100",
+		"TRACELET_INGEST_BUFFER":                "50",
+		"TRACELET_INGEST_COMMIT_TIMEOUT":        "3s",
+		"TRACELET_INGEST_KEY_CACHE_TTL":         "1m",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -138,6 +159,19 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.Auth != wantAuth {
 		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)
+	}
+	wantIngest := Ingest{
+		MaxCompressedSize:   10_000_000,
+		MaxDecompressedSize: 1 << 30,
+		MaxEventSize:        524288,
+		BatchWindow:         5 * time.Millisecond,
+		BatchSize:           100,
+		Buffer:              50,
+		CommitTimeout:       3 * time.Second,
+		KeyCacheTTL:         time.Minute,
+	}
+	if cfg.Ingest != wantIngest {
+		t.Errorf("Ingest = %+v, want %+v", cfg.Ingest, wantIngest)
 	}
 	if cfg.LogLevel != slog.LevelDebug {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)
@@ -192,6 +226,11 @@ func TestLoadInvalid(t *testing.T) {
 		"bad bool":             {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},
 		"bad duration":         {map[string]string{"TRACELET_SHUTDOWN_TIMEOUT": "soon"}, "TRACELET_SHUTDOWN_TIMEOUT"},
 		"zero duration":        {map[string]string{"TRACELET_HTTP_IDLE_TIMEOUT": "0s"}, "TRACELET_HTTP_IDLE_TIMEOUT"},
+		"bad size unit":        {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "1TB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
+		"zero size":            {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "0MiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
+		"fractional size":      {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "1.5MiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
+		"overflowing size":     {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "9999999999GiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
+		"zero batch size":      {map[string]string{"TRACELET_INGEST_BATCH_SIZE": "0"}, "TRACELET_INGEST_BATCH_SIZE"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -214,6 +253,26 @@ func TestLoadReportsAllErrors(t *testing.T) {
 	for _, key := range []string{"TRACELET_LOG_LEVEL", "TRACELET_LOG_FORMAT"} {
 		if !strings.Contains(err.Error(), key) {
 			t.Errorf("error %q does not mention %s", err, key)
+		}
+	}
+}
+
+func TestSizeUnits(t *testing.T) {
+	tests := map[string]int64{
+		"1":       1,
+		"2b":      2,
+		"3 KiB":   3 << 10,
+		"4kb":     4000,
+		"5MiB":    5 << 20,
+		"6 MB":    6_000_000,
+		"7GiB":    7 << 30,
+		"8gb":     8_000_000_000,
+		" 9MiB  ": 9 << 20,
+	}
+	for in, want := range tests {
+		l := loader{getenv: envFrom(map[string]string{"SIZE": in})}
+		if got := l.size("SIZE", 0); got != want || len(l.errs) > 0 {
+			t.Errorf("size(%q) = %d, %v; want %d", in, got, l.errs, want)
 		}
 	}
 }

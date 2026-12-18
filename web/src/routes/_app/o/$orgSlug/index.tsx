@@ -7,7 +7,6 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useOrganization } from '@/components/organization-context'
 import { ProjectCard } from '@/components/project-card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -89,7 +88,9 @@ function GettingStarted({ org }: { org: Organization }) {
   // stored, once per organization.
   const hasProject = !!projects.data?.length
   const hasTeammate = (members.data?.length ?? 0) > 1
-  const done = 1 + Number(hasProject) + Number(hasTeammate)
+  const hasEvent = !!projects.data?.some((p) => p.received_events > 0)
+  const done = 1 + Number(hasProject) + Number(hasTeammate) + Number(hasEvent)
+  const firstProject = projects.data?.[0]
 
   return (
     <Card>
@@ -151,8 +152,25 @@ function GettingStarted({ org }: { org: Organization }) {
         >
           Share issues and fix them together.
         </Step>
-        <Step icon={Send} title="Send your first event" badge="Coming soon">
-          Errors show up here as issues, grouped and counted.
+        <Step
+          icon={hasEvent ? CheckCircle2 : Send}
+          done={hasEvent}
+          title="Send your first event"
+          action={
+            !hasEvent &&
+            firstProject && (
+              <Button asChild size="sm" variant="outline">
+                <Link
+                  to="/o/$orgSlug/projects/$projectSlug"
+                  params={{ orgSlug: org.slug, projectSlug: firstProject.slug }}
+                >
+                  Set up SDK
+                </Link>
+              </Button>
+            )
+          }
+        >
+          Add the Sentry SDK to your app with your project's DSN and send an error.
         </Step>
       </CardContent>
       <ConfirmDialog
@@ -173,14 +191,12 @@ function Step({
   icon: Icon,
   title,
   done = false,
-  badge,
   action,
   children,
 }: {
   icon: LucideIcon
   title: string
   done?: boolean
-  badge?: string
   action?: React.ReactNode
   children: React.ReactNode
 }) {
@@ -198,7 +214,6 @@ function Step({
       <div className="grid flex-1 gap-0.5">
         <div className="flex items-center gap-2 text-sm font-medium">
           <span className={done ? 'text-muted-foreground line-through' : undefined}>{title}</span>
-          {badge && <Badge variant="secondary">{badge}</Badge>}
         </div>
         <p className="text-sm text-muted-foreground">{children}</p>
       </div>

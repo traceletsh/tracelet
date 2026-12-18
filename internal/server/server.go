@@ -18,10 +18,14 @@ type Server struct {
 }
 
 // New serves api (if non-nil) under /api/ and ui (if non-nil) for every path not matched by a
-// more specific route.
-func New(cfg config.HTTP, logger *slog.Logger, api, ui http.Handler) *Server {
+// more specific route. Each register function adds such routes, like the SDK ingest endpoints
+// under /api/{project_id}/.
+func New(cfg config.HTTP, logger *slog.Logger, api, ui http.Handler, register ...func(*http.ServeMux)) *Server {
 	mux := http.NewServeMux()
 	registerRoutes(mux)
+	for _, r := range register {
+		r(mux)
+	}
 	if api != nil {
 		mux.Handle("/api/", api)
 	}

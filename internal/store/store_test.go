@@ -1,7 +1,9 @@
 package store_test
 
 import (
+	"database/sql"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -568,18 +570,33 @@ func TestProjectKeys(t *testing.T) {
 		t.Fatalf("keys = %+v", keys)
 	}
 
-	if err := s.UpdateProjectKey(ctx, p.ID, k.ID, "Staging (old)", false); err != nil {
+	if k.RateLimit != nil {
+		t.Fatalf("new key rate limit = %+v", k.RateLimit)
+	}
+	k.Label, k.Active = "Staging (old)", false
+	k.RateLimit = &store.RateLimit{Count: 100, Window: time.Hour}
+	if err := s.UpdateProjectKey(ctx, k); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.ProjectKey(ctx, p.ID, k.ID)
-	if err != nil || got.Label != "Staging (old)" || got.Active || got.PublicKey != k.PublicKey {
+	if err != nil || got.Label != "Staging (old)" || got.Active || got.PublicKey != k.PublicKey ||
+		got.RateLimit == nil || *got.RateLimit != (store.RateLimit{Count: 100, Window: time.Hour}) {
 		t.Fatalf("updated key = %+v, %v", got, err)
+	}
+	got.RateLimit = nil
+	if err := s.UpdateProjectKey(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.ProjectKey(ctx, p.ID, k.ID); got.RateLimit != nil {
+		t.Fatalf("cleared rate limit = %+v", got.RateLimit)
 	}
 
 	if _, err := s.ProjectKey(ctx, q.ID, k.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("key through another project err = %v", err)
 	}
-	if err := s.UpdateProjectKey(ctx, q.ID, k.ID, "x", true); !errors.Is(err, store.ErrNotFound) {
+	moved := k
+	moved.ProjectID = q.ID
+	if err := s.UpdateProjectKey(ctx, moved); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("update through another project err = %v", err)
 	}
 	if err := s.DeleteProjectKey(ctx, q.ID, k.ID); !errors.Is(err, store.ErrNotFound) {
@@ -590,5 +607,197 @@ func TestProjectKeys(t *testing.T) {
 	}
 	if keys, _ := s.ProjectKeys(ctx, p.ID); len(keys) != 1 {
 		t.Fatalf("keys after delete = %+v", keys)
+	}
+}
+
+func TestIngestKey(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	owner := mustUser(t, s, "owner@example.com")
+	org, _ := s.CreateOrganization(ctx, "Acme", owner.ID)
+	p, err := s.CreateProject(ctx, org.ID, "API", "go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, _ := s.ProjectKeys(ctx, p.ID)
+	k := keys[0]
+
+	got, err := s.IngestKey(ctx, k.PublicKey)
+	if err != nil || got != (store.IngestKey{ID: k.ID, ProjectID: p.ID, Active: true}) {
+		t.Fatalf("IngestKey = %+v, %v", got, err)
+	}
+
+	k.Active = false
+	k.RateLimit = &store.RateLimit{Count: 10, Window: time.Minute}
+	if err := s.UpdateProjectKey(ctx, k); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.IngestKey(ctx, k.PublicKey)
+	if err != nil || got.Active || got.RateLimit == nil || *got.RateLimit != *k.RateLimit {
+		t.Fatalf("updated IngestKey = %+v, %v", got, err)
+	}
+
+	if _, err := s.IngestKey(ctx, "0000"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("unknown key err = %v", err)
+	}
+}
+
+func TestEnqueueEvents(t *testing.T) {
+	d := dbtest.Open(t)
+	s := store.New(d)
+	ctx := t.Context()
+	owner := mustUser(t, s, "owner@example.com")
+	org, _ := s.CreateOrganization(ctx, "Acme", owner.ID)
+	api, _ := s.CreateProject(ctx, org.ID, "API", "go")
+	web, _ := s.CreateProject(ctx, org.ID, "Web", "javascript")
+	gone, _ := s.CreateProject(ctx, org.ID, "Gone", "go")
+	if err := s.DeleteProject(ctx, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if p, _ := s.ProjectBySlug(ctx, org.ID, api.Slug); p.ReceivedEvents != 0 || p.FirstEventAt != nil || p.LastEventAt != nil {
+		t.Fatalf("new project stats = %+v", p)
+	}
+	if err := s.EnqueueEvents(ctx, nil); err != nil {
+		t.Fatalf("empty batch: %v", err)
+	}
+
+	t0 := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	event := func(projectID int64, n int, at time.Time) store.QueuedEvent {
+		return store.QueuedEvent{
+			ProjectID:  projectID,
+			Kind:       store.KindSentryEvent,
+			EventID:    fmt.Sprintf("%032x", n),
+			Payload:    []byte(fmt.Sprintf(`{"n":%d,"bytes":"é\u0000"}`, n)),
+			ReceivedAt: at,
+		}
+	}
+	// More events than fit in one INSERT, from several projects, one of them deleted.
+	var batch []store.QueuedEvent
+	for i := range 250 {
+		batch = append(batch, event(api.ID, i, t0.Add(time.Duration(i)*time.Millisecond)))
+	}
+	batch = append(batch, event(web.ID, 1000, t0.Add(time.Second)), event(gone.ID, 1001, t0))
+	if err := s.EnqueueEvents(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := d.Read.QueryContext(ctx, `SELECT project_id, kind, event_id, payload, received_at, available_at, attempts, claimed_by FROM ingest_queue ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	n := 0
+	for rows.Next() {
+		var (
+			projectID, received, available int64
+			attempts                       int
+			kind, id                       string
+			payload                        []byte
+			claimedBy                      sql.NullString
+		)
+		if err := rows.Scan(&projectID, &kind, &id, &payload, &received, &available, &attempts, &claimedBy); err != nil {
+			t.Fatal(err)
+		}
+		want := batch[n]
+		if projectID != want.ProjectID || kind != store.KindSentryEvent || id != want.EventID || string(payload) != string(want.Payload) ||
+			received != want.ReceivedAt.UnixMilli() || available != received || attempts != 0 || claimedBy.Valid {
+			t.Fatalf("row %d = %d %s %s %q %d", n, projectID, kind, id, payload, received)
+		}
+		n++
+	}
+	if n != 251 {
+		t.Fatalf("queued %d rows, want 251 (the deleted project's event dropped)", n)
+	}
+
+	p, _ := s.ProjectBySlug(ctx, org.ID, api.Slug)
+	if p.ReceivedEvents != 250 || !p.FirstEventAt.Equal(t0) || !p.LastEventAt.Equal(t0.Add(249*time.Millisecond)) {
+		t.Fatalf("api stats = %d, %v, %v", p.ReceivedEvents, p.FirstEventAt, p.LastEventAt)
+	}
+
+	// Later batches add to the count, keep the first time and only move the last time forward.
+	if err := s.EnqueueEvents(ctx, []store.QueuedEvent{event(api.ID, 2000, t0.Add(-time.Hour))}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = s.ProjectBySlug(ctx, org.ID, api.Slug)
+	if p.ReceivedEvents != 251 || !p.FirstEventAt.Equal(t0) || !p.LastEventAt.Equal(t0.Add(249*time.Millisecond)) {
+		t.Fatalf("api stats after an older event = %d, %v, %v", p.ReceivedEvents, p.FirstEventAt, p.LastEventAt)
+	}
+	if err := s.EnqueueEvents(ctx, []store.QueuedEvent{event(web.ID, 3000, t0.Add(time.Hour))}); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := s.ProjectBySlug(ctx, org.ID, web.Slug)
+	if w.ReceivedEvents != 2 || !w.FirstEventAt.Equal(t0.Add(time.Second)) || !w.LastEventAt.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("web stats = %d, %v, %v", w.ReceivedEvents, w.FirstEventAt, w.LastEventAt)
+	}
+
+	// Deleting a project removes its queued events.
+	if err := s.DeleteProject(ctx, web.ID); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := d.Read.QueryRowContext(ctx, d.Rebind(`SELECT count(*) FROM ingest_queue WHERE project_id = ?`), web.ID).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("queued events of a deleted project = %d, %v", left, err)
+	}
+}
+
+// Several instances saving batches for the same projects at once must queue behind each other,
+// not deadlock.
+func TestEnqueueEventsConcurrently(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	owner := mustUser(t, s, "owner@example.com")
+	org, _ := s.CreateOrganization(ctx, "Acme", owner.ID)
+	a, _ := s.CreateProject(ctx, org.ID, "A", "go")
+	b, _ := s.CreateProject(ctx, org.ID, "B", "go")
+
+	const writers, batches = 4, 25
+	errs := make(chan error, writers*batches)
+	var wg sync.WaitGroup
+	for w := range writers {
+		wg.Go(func() {
+			// Half the writers list the projects in the opposite order.
+			first, second := a.ID, b.ID
+			if w%2 == 1 {
+				first, second = second, first
+			}
+			for i := range batches {
+				errs <- s.EnqueueEvents(ctx, []store.QueuedEvent{
+					{ProjectID: first, Kind: store.KindSentryEvent, EventID: fmt.Sprintf("%d-%d-1", w, i), Payload: []byte("{}"), ReceivedAt: time.Now()},
+					{ProjectID: second, Kind: store.KindSentryEvent, EventID: fmt.Sprintf("%d-%d-2", w, i), Payload: []byte("{}"), ReceivedAt: time.Now()},
+				})
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range []store.Project{a, b} {
+		got, err := s.ProjectBySlug(ctx, org.ID, p.Slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ReceivedEvents != writers*batches {
+			t.Errorf("%s received_events = %d, want %d", p.Name, got.ReceivedEvents, writers*batches)
+		}
+	}
+}
+
+func TestEnqueueEventsOnlyDeletedProjects(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	owner := mustUser(t, s, "owner@example.com")
+	org, _ := s.CreateOrganization(ctx, "Acme", owner.ID)
+	p, _ := s.CreateProject(ctx, org.ID, "API", "go")
+	if err := s.DeleteProject(ctx, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	err := s.EnqueueEvents(ctx, []store.QueuedEvent{{ProjectID: p.ID, Kind: store.KindSentryEvent, EventID: "x", Payload: []byte("{}"), ReceivedAt: time.Now()}})
+	if err != nil {
+		t.Fatalf("events of a deleted project must be dropped quietly: %v", err)
 	}
 }

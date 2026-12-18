@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"time"
 
@@ -16,6 +17,11 @@ type Project struct {
 	Name           string
 	Platform       string
 	CreatedAt      time.Time
+	// ReceivedEvents counts error events accepted for processing; FirstEventAt and LastEventAt
+	// are nil until the first one arrives.
+	ReceivedEvents int64
+	FirstEventAt   *time.Time
+	LastEventAt    *time.Time
 }
 
 // ProjectKey is a client key. Its public key goes into the DSN that SDKs send events with.
@@ -25,7 +31,29 @@ type ProjectKey struct {
 	Label     string
 	PublicKey string
 	Active    bool
+	RateLimit *RateLimit
 	CreatedAt time.Time
+}
+
+// RateLimit caps how many events a client key may send per window; nil means unlimited.
+type RateLimit struct {
+	Count  int
+	Window time.Duration
+}
+
+func (r *RateLimit) columns() (count, windowSeconds sql.NullInt64) {
+	if r == nil {
+		return count, windowSeconds
+	}
+	return sql.NullInt64{Int64: int64(r.Count), Valid: true},
+		sql.NullInt64{Int64: int64(r.Window / time.Second), Valid: true}
+}
+
+func rateLimitFrom(count, windowSeconds sql.NullInt64) *RateLimit {
+	if !count.Valid || !windowSeconds.Valid {
+		return nil
+	}
+	return &RateLimit{Count: int(count.Int64), Window: time.Duration(windowSeconds.Int64) * time.Second}
 }
 
 const DefaultProjectKeyLabel = "Default"
@@ -57,17 +85,22 @@ func (s *Store) CreateProject(ctx context.Context, orgID int64, name, platform s
 	return p, nil
 }
 
-const projectSelect = `SELECT id, organization_id, slug, name, platform, created_at FROM projects`
+const projectSelect = `
+	SELECT id, organization_id, slug, name, platform, created_at, received_events, first_event_at, last_event_at
+	FROM projects`
 
 func scanProject(row interface{ Scan(...any) error }) (Project, error) {
 	var (
-		p       Project
-		created int64
+		p           Project
+		created     int64
+		first, last sql.NullInt64
 	)
-	if err := row.Scan(&p.ID, &p.OrganizationID, &p.Slug, &p.Name, &p.Platform, &created); err != nil {
+	if err := row.Scan(&p.ID, &p.OrganizationID, &p.Slug, &p.Name, &p.Platform, &created,
+		&p.ReceivedEvents, &first, &last); err != nil {
 		return Project{}, err
 	}
 	p.CreatedAt = db.FromMillis(created)
+	p.FirstEventAt, p.LastEventAt = nullMillis(first), nullMillis(last)
 	return p, nil
 }
 
@@ -128,16 +161,20 @@ func (q *queries) CreateProjectKey(ctx context.Context, projectID int64, label s
 	return k, nil
 }
 
-const projectKeySelect = `SELECT id, project_id, label, public_key, is_active, created_at FROM project_keys`
+const projectKeySelect = `
+	SELECT id, project_id, label, public_key, is_active, rate_limit_count, rate_limit_window_seconds, created_at
+	FROM project_keys`
 
 func scanProjectKey(row interface{ Scan(...any) error }) (ProjectKey, error) {
 	var (
-		k       ProjectKey
-		created int64
+		k             ProjectKey
+		count, window sql.NullInt64
+		created       int64
 	)
-	if err := row.Scan(&k.ID, &k.ProjectID, &k.Label, &k.PublicKey, &k.Active, &created); err != nil {
+	if err := row.Scan(&k.ID, &k.ProjectID, &k.Label, &k.PublicKey, &k.Active, &count, &window, &created); err != nil {
 		return ProjectKey{}, err
 	}
+	k.RateLimit = rateLimitFrom(count, window)
 	k.CreatedAt = db.FromMillis(created)
 	return k, nil
 }
@@ -167,12 +204,15 @@ func (q *queries) ProjectKey(ctx context.Context, projectID, keyID int64) (Proje
 	return k, nil
 }
 
-// UpdateProjectKey renames a key or turns it off and on. The public key itself never changes,
-// so a DSN stays valid for as long as its key exists.
-func (q *queries) UpdateProjectKey(ctx context.Context, projectID, keyID int64, label string, active bool) error {
+// UpdateProjectKey saves a key's label, active flag and rate limit. The public key itself never
+// changes, so a DSN stays valid for as long as its key exists.
+func (q *queries) UpdateProjectKey(ctx context.Context, k ProjectKey) error {
+	count, window := k.RateLimit.columns()
 	return affectedOne(q.exec(ctx, `
-		UPDATE project_keys SET label = ?, is_active = ?, updated_at = ? WHERE project_id = ? AND id = ?`,
-		label, active, q.nowMillis(), projectID, keyID))
+		UPDATE project_keys
+		SET label = ?, is_active = ?, rate_limit_count = ?, rate_limit_window_seconds = ?, updated_at = ?
+		WHERE project_id = ? AND id = ?`,
+		k.Label, k.Active, count, window, q.nowMillis(), k.ProjectID, k.ID))
 }
 
 func (q *queries) DeleteProjectKey(ctx context.Context, projectID, keyID int64) error {

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ type env struct {
 
 	mu  sync.Mutex
 	now time.Time
+	// keyChanges counts KeysChanged calls.
+	keyChanges *atomic.Int64
 }
 
 func testAuthConfig() config.Auth {
@@ -48,18 +51,20 @@ func newEnv(t *testing.T, modify ...func(*config.Auth)) *env {
 		m(&cfg)
 	}
 	st := store.New(dbtest.Open(t))
+	keyChanges := &atomic.Int64{}
 	a, err := New(Options{
-		Store:     st,
-		Auth:      cfg,
-		PublicURL: &url.URL{Scheme: "http", Host: "tracelet.test"},
-		IngestURL: &url.URL{Scheme: "https", Host: "ingest.tracelet.test"},
-		Logger:    slog.New(slog.DiscardHandler),
-		Passwords: auth.PasswordParams{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
+		Store:       st,
+		Auth:        cfg,
+		PublicURL:   &url.URL{Scheme: "http", Host: "tracelet.test"},
+		IngestURL:   &url.URL{Scheme: "https", Host: "ingest.tracelet.test"},
+		Logger:      slog.New(slog.DiscardHandler),
+		Passwords:   auth.PasswordParams{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
+		KeysChanged: func() { keyChanges.Add(1) },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, api: a, store: st, now: time.Now()}
+	e := &env{t: t, api: a, store: st, now: time.Now(), keyChanges: keyChanges}
 	a.now = e.clock
 	st.SetClock(e.clock)
 	e.srv = httptest.NewServer(a)
@@ -683,10 +688,111 @@ func TestProjectKeys(t *testing.T) {
 		t.Fatalf("renamed key = %+v", k)
 	}
 	owner.expect(http.StatusNotFound, "PATCH", keysPath+"/abc", map[string]bool{"is_active": true})
+	if n := e.keyChanges.Load(); n != 2 {
+		t.Errorf("KeysChanged called %d times after 2 key updates", n)
+	}
 
 	member.expect(http.StatusForbidden, "DELETE", keyPath, nil)
 	owner.expect(http.StatusNoContent, "DELETE", keyPath, nil)
 	owner.expect(http.StatusNotFound, "DELETE", keyPath, nil)
+	if n := e.keyChanges.Load(); n != 3 {
+		t.Errorf("KeysChanged called %d times after a delete", n)
+	}
+}
+
+func TestProjectKeyRateLimit(t *testing.T) {
+	e := newEnv(t)
+	owner := e.setUp()
+	member := e.joinViaInvite(owner, "default", "member@acme.test", store.RoleMember)
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects",
+		createProjectRequest{Name: "API", Platform: "go"})
+	keysPath := "/api/v1/organizations/default/projects/api/keys"
+	var keys []projectKeyJSON
+	owner.expect(http.StatusOK, "GET", keysPath, nil).decode(t, &keys)
+	if keys[0].RateLimit != nil {
+		t.Fatalf("new key rate limit = %+v", keys[0].RateLimit)
+	}
+	keyPath := keysPath + "/" + itoa(keys[0].ID)
+
+	limit := map[string]any{"rate_limit": map[string]int{"count": 1000, "window_seconds": 3600}}
+	member.expect(http.StatusForbidden, "PATCH", keyPath, limit)
+	var k projectKeyJSON
+	owner.expect(http.StatusOK, "PATCH", keyPath, limit).decode(t, &k)
+	if k.RateLimit == nil || *k.RateLimit != (rateLimitJSON{Count: 1000, WindowSeconds: 3600}) {
+		t.Fatalf("rate limit = %+v", k.RateLimit)
+	}
+
+	// Fields left out keep their value; null clears the limit.
+	owner.expect(http.StatusOK, "PATCH", keyPath, map[string]string{"label": "Main"}).decode(t, &k)
+	if k.RateLimit == nil || k.Label != "Main" {
+		t.Fatalf("label-only update = %+v", k)
+	}
+	owner.expect(http.StatusOK, "PATCH", keyPath, map[string]any{"rate_limit": nil}).decode(t, &k)
+	if k.RateLimit != nil {
+		t.Fatalf("cleared rate limit = %+v", k.RateLimit)
+	}
+
+	for name, body := range map[string]map[string]any{
+		"zero count":      {"rate_limit": map[string]int{"count": 0, "window_seconds": 60}},
+		"huge count":      {"rate_limit": map[string]int{"count": 2_000_000_000, "window_seconds": 60}},
+		"zero window":     {"rate_limit": map[string]int{"count": 10, "window_seconds": 0}},
+		"window too long": {"rate_limit": map[string]int{"count": 10, "window_seconds": 86401}},
+		"not an object":   {"rate_limit": "lots"},
+	} {
+		if r := owner.do("PATCH", keyPath, body); r.status != http.StatusBadRequest {
+			t.Errorf("%s: status %d %s", name, r.status, r.body)
+		}
+	}
+	var fields struct {
+		Error Error `json:"error"`
+	}
+	owner.do("PATCH", keyPath, map[string]any{"rate_limit": map[string]int{"count": 0, "window_seconds": 0}}).decode(t, &fields)
+	if fields.Error.Fields["rate_limit.count"] == "" || fields.Error.Fields["rate_limit.window_seconds"] == "" {
+		t.Errorf("field errors = %+v", fields.Error.Fields)
+	}
+	owner.expect(http.StatusOK, "GET", keysPath, nil).decode(t, &keys)
+	if keys[0].RateLimit != nil {
+		t.Errorf("rejected updates changed the key: %+v", keys[0].RateLimit)
+	}
+}
+
+func TestProjectEventStats(t *testing.T) {
+	e := newEnv(t)
+	owner := e.setUp()
+	var p projectJSON
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects",
+		createProjectRequest{Name: "API", Platform: "go"}).decode(t, &p)
+	if p.ReceivedEvents != 0 || p.FirstEventAt != nil || p.LastEventAt != nil {
+		t.Fatalf("new project = %+v", p)
+	}
+	raw := owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/projects/api", nil)
+	if !bytes.Contains(raw.body, []byte(`"first_event_at":null`)) {
+		t.Errorf("first_event_at should be null before any event: %s", raw.body)
+	}
+
+	at := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	err := e.store.EnqueueEvents(t.Context(), []store.QueuedEvent{
+		{ProjectID: p.ID, Kind: store.KindSentryEvent, EventID: "a", Payload: []byte("{}"), ReceivedAt: at},
+		{ProjectID: p.ID, Kind: store.KindSentryEvent, EventID: "b", Payload: []byte("{}"), ReceivedAt: at.Add(time.Minute)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/projects/api", nil).decode(t, &p)
+	if p.ReceivedEvents != 2 || !p.FirstEventAt.Equal(at) || !p.LastEventAt.Equal(at.Add(time.Minute)) {
+		t.Fatalf("project after events = %+v", p)
+	}
+	var list []projectJSON
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/projects", nil).decode(t, &list)
+	if list[0].ReceivedEvents != 2 {
+		t.Errorf("list = %+v", list)
+	}
+
+	before := e.keyChanges.Load()
+	owner.expect(http.StatusNoContent, "DELETE", "/api/v1/organizations/default/projects/api", nil)
+	if e.keyChanges.Load() != before+1 {
+		t.Error("deleting a project must drop its cached keys")
+	}
 }
 
 func TestProjectsStayInTheirOrganization(t *testing.T) {

@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { PlatformIcon } from '@/components/platform-icon'
 import { Card, CardContent } from '@/components/ui/card'
-import { type Project, platformLabel } from '@/lib/projects'
+import { describeEventCount, type Project, platformLabel } from '@/lib/projects'
 
 export function ProjectCard({ orgSlug, project }: { orgSlug: string; project: Project }) {
   return (
@@ -16,7 +16,7 @@ export function ProjectCard({ orgSlug, project }: { orgSlug: string; project: Pr
           <div className="grid min-w-0 flex-1">
             <span className="truncate font-medium">{project.name}</span>
             <span className="truncate text-sm text-muted-foreground">
-              {platformLabel(project.platform)} · {project.slug}
+              {platformLabel(project.platform)} · {describeEventCount(project.received_events)}
             </span>
           </div>
         </CardContent>

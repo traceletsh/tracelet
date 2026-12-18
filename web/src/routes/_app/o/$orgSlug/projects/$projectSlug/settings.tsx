@@ -46,6 +46,7 @@ import {
 import { api } from '@/lib/api'
 import { canManage } from '@/lib/auth'
 import {
+  describeRateLimit,
   type Platform,
   type Project,
   type ProjectKey,
@@ -53,6 +54,8 @@ import {
   projectKeysQuery,
   projectQuery,
   projectsQuery,
+  type RateLimit,
+  rateLimitWindows,
 } from '@/lib/projects'
 import { useProject } from '../$projectSlug'
 
@@ -209,6 +212,7 @@ function KeysCard({
   const keysQuery = projectKeysQuery(orgSlug, project.slug)
   const keys = useQuery(keysQuery)
   const [labelling, setLabelling] = useState<ProjectKey | 'new' | null>(null)
+  const [limiting, setLimiting] = useState<ProjectKey | null>(null)
   const [deleting, setDeleting] = useState<ProjectKey | null>(null)
   const base = `/organizations/${orgSlug}/projects/${project.slug}/keys`
   const refresh = () => queryClient.invalidateQueries({ queryKey: keysQuery.queryKey })
@@ -261,6 +265,11 @@ function KeysCard({
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <span className="truncate text-sm font-medium">{k.label}</span>
                   {!k.is_active && <Badge variant="outline">Off</Badge>}
+                  {k.rate_limit && (
+                    <Badge variant="secondary" className="hidden sm:inline-flex">
+                      {describeRateLimit(k.rate_limit)}
+                    </Badge>
+                  )}
                 </div>
                 <span className="hidden text-sm text-muted-foreground sm:block">
                   Created {new Date(k.created_at).toLocaleDateString()}
@@ -274,6 +283,9 @@ function KeysCard({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => setLabelling(k)}>Rename</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setLimiting(k)}>
+                        Rate limit…
+                      </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => toggle.mutate(k)}>
                         {k.is_active ? 'Turn off' : 'Turn on'}
                       </DropdownMenuItem>
@@ -305,6 +317,12 @@ function KeysCard({
         target={labelling}
         base={base}
         onClose={() => setLabelling(null)}
+        onSaved={refresh}
+      />
+      <RateLimitDialog
+        target={limiting}
+        base={base}
+        onClose={() => setLimiting(null)}
         onSaved={refresh}
       />
       <ConfirmDialog
@@ -391,6 +409,136 @@ function KeyLabelDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function RateLimitDialog({
+  target,
+  base,
+  onClose,
+  onSaved,
+}: {
+  target: ProjectKey | null
+  base: string
+  onClose: () => void
+  onSaved: () => Promise<unknown>
+}) {
+  return (
+    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        {target && (
+          <RateLimitForm
+            key={target.id}
+            target={target}
+            base={base}
+            onClose={onClose}
+            onSaved={onSaved}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function RateLimitForm({
+  target,
+  base,
+  onClose,
+  onSaved,
+}: {
+  target: ProjectKey
+  base: string
+  onClose: () => void
+  onSaved: () => Promise<unknown>
+}) {
+  const current = target.rate_limit
+  const [windowSeconds, setWindowSeconds] = useState(String(current?.window_seconds ?? 3600))
+  const windows = rateLimitWindows.some((w) => w.seconds === current?.window_seconds)
+    ? rateLimitWindows
+    : current
+      ? [
+          ...rateLimitWindows,
+          { seconds: current.window_seconds, label: `${current.window_seconds} seconds` },
+        ]
+      : rateLimitWindows
+  const save = useMutation({
+    mutationFn: (rateLimit: RateLimit | null) =>
+      api<ProjectKey>('PATCH', `${base}/${target.id}`, { rate_limit: rateLimit }),
+    onSuccess: async (k) => {
+      toast.success(
+        k.rate_limit
+          ? `${k.label} now accepts ${describeRateLimit(k.rate_limit).toLowerCase()}.`
+          : `${k.label} has no rate limit now.`,
+      )
+      onClose()
+      await onSaved()
+    },
+  })
+
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const count = Number(formValues(e.currentTarget)['rate_limit.count'])
+        save.mutate({ count, window_seconds: Number(windowSeconds) })
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Rate limit for {target.label}</DialogTitle>
+        <DialogDescription>
+          Caps how many errors apps using this key can send. Past the limit, Tracelet tells the SDK
+          to wait until the window resets, and the SDK drops errors until then. Other data, like
+          sessions, is not limited.
+        </DialogDescription>
+      </DialogHeader>
+      <FormError error={save.error} />
+      <div className="grid grid-cols-[1fr_auto] items-start gap-3">
+        <Field
+          name="rate_limit.count"
+          label="Events"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step={1}
+          defaultValue={current?.count ?? ''}
+          placeholder="1000"
+          required
+          autoFocus
+          error={save.error}
+        />
+        <div className="grid gap-2">
+          <Label htmlFor="rate-limit-window">Per</Label>
+          <Select value={windowSeconds} onValueChange={setWindowSeconds}>
+            <SelectTrigger id="rate-limit-window" className="w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {windows.map((w) => (
+                <SelectItem key={w.seconds} value={String(w.seconds)}>
+                  {w.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <DialogFooter>
+        {current && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={save.isPending}
+            onClick={() => save.mutate(null)}
+          >
+            Remove limit
+          </Button>
+        )}
+        <Button type="submit" loading={save.isPending}>
+          Save
+        </Button>
+      </DialogFooter>
+    </form>
   )
 }
 

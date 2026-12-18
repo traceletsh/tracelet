@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ExternalLink, Info, KeyRound } from 'lucide-react'
+import { CheckCircle2, ExternalLink, KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { CodeBlock } from '@/components/code-block'
 import { CopyField } from '@/components/copy-field'
@@ -10,8 +10,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { type Platform, platforms, projectKeysQuery } from '@/lib/projects'
+import { type Platform, platforms, projectKeysQuery, projectQuery } from '@/lib/projects'
 import { guide } from '@/lib/snippets'
+import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useProject } from '../$projectSlug'
 
@@ -131,14 +132,55 @@ function Setup() {
         </CardContent>
       </Card>
 
-      <Alert>
-        <Info />
-        <AlertTitle>Receiving events is coming soon</AlertTitle>
-        <AlertDescription>
-          This Tracelet version doesn't store events yet. You can set up your SDK now; errors will
-          show up once ingestion ships.
-        </AlertDescription>
-      </Alert>
+      <EventStatus orgSlug={orgSlug} projectSlug={projectSlug} />
     </div>
+  )
+}
+
+const waitingPollMs = 3000
+
+// EventStatus checks for the first event while none has arrived, so the page updates by itself
+// once the SDK is set up.
+function EventStatus({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
+  const { data: project } = useQuery({
+    ...projectQuery(orgSlug, projectSlug),
+    refetchInterval: (q) => (q.state.data?.received_events ? false : waitingPollMs),
+  })
+  if (!project) return null
+
+  if (!project.received_events || !project.last_event_at) {
+    return (
+      <Card>
+        <CardContent className="flex items-center gap-4">
+          <span className="relative flex size-3 shrink-0" aria-hidden>
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
+            <span className="relative inline-flex size-3 rounded-full bg-primary" />
+          </span>
+          <div className="grid gap-0.5" role="status">
+            <p className="text-sm font-medium">Waiting for your first event…</p>
+            <p className="text-sm text-muted-foreground">
+              Send an error from your app with the setup above. This page updates when it arrives.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <Card>
+      <CardContent className="flex items-center gap-4">
+        <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-500" />
+        <div className="grid gap-0.5" role="status">
+          <p className="text-sm font-medium">
+            Event received ({project.received_events.toLocaleString()})
+          </p>
+          <p className="text-sm text-muted-foreground">
+            The last one arrived {timeAgo(project.last_event_at)}. Events are stored and waiting to
+            be processed; browsing them as issues is coming soon.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

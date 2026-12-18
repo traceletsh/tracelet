@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/url"
 	"path/filepath"
@@ -28,6 +29,7 @@ type Config struct {
 	DataDir    string
 	DB         DB
 	Auth       Auth
+	Ingest     Ingest
 	LogLevel   slog.Level
 	LogFormat  LogFormat
 	WebEnabled bool
@@ -58,6 +60,20 @@ type Auth struct {
 	LoginMaxAttempts  int
 	LoginWindow       time.Duration
 	InviteTTL         time.Duration
+}
+
+// Ingest tunes event intake. Accepted events are handed to a single writer that commits them in
+// batches (group commit); a request is answered once its batch is committed.
+type Ingest struct {
+	MaxCompressedSize   int64
+	MaxDecompressedSize int64
+	MaxEventSize        int64
+	BatchWindow         time.Duration
+	BatchSize           int
+	// Buffer is how many requests may wait for the writer; beyond it SDKs are told to retry later.
+	Buffer        int
+	CommitTimeout time.Duration
+	KeyCacheTTL   time.Duration
 }
 
 func (h HTTP) Addr() string {
@@ -102,6 +118,16 @@ func Load(getenv func(string) string) (*Config, error) {
 		LoginMaxAttempts:  l.positiveInt("TRACELET_LOGIN_MAX_ATTEMPTS", 10),
 		LoginWindow:       l.duration("TRACELET_LOGIN_WINDOW", 15*time.Minute),
 		InviteTTL:         l.duration("TRACELET_INVITE_TTL", 7*24*time.Hour),
+	}
+	cfg.Ingest = Ingest{
+		MaxCompressedSize:   l.size("TRACELET_INGEST_MAX_COMPRESSED_SIZE", 20*mib),
+		MaxDecompressedSize: l.size("TRACELET_INGEST_MAX_DECOMPRESSED_SIZE", 100*mib),
+		MaxEventSize:        l.size("TRACELET_INGEST_MAX_EVENT_SIZE", 1*mib),
+		BatchWindow:         l.duration("TRACELET_INGEST_BATCH_WINDOW", 10*time.Millisecond),
+		BatchSize:           l.positiveInt("TRACELET_INGEST_BATCH_SIZE", 500),
+		Buffer:              l.positiveInt("TRACELET_INGEST_BUFFER", 10000),
+		CommitTimeout:       l.duration("TRACELET_INGEST_COMMIT_TIMEOUT", 10*time.Second),
+		KeyCacheTTL:         l.duration("TRACELET_INGEST_KEY_CACHE_TTL", 30*time.Second),
 	}
 
 	if err := errors.Join(l.errs...); err != nil {
@@ -185,6 +211,43 @@ func (l *loader) duration(key string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+const (
+	kib = 1 << 10
+	mib = 1 << 20
+	gib = 1 << 30
+)
+
+var sizeUnits = []struct {
+	suffix string
+	bytes  int64
+}{
+	// Longest suffixes first, so "MiB" is not read as "B".
+	{"kib", kib}, {"mib", mib}, {"gib", gib},
+	{"kb", 1e3}, {"mb", 1e6}, {"gb", 1e9},
+	{"b", 1},
+}
+
+// size reads a byte count such as 1048576, 512KiB, 20MiB or 1GB.
+func (l *loader) size(key string, def int64) int64 {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	num, unit := strings.ToLower(v), int64(1)
+	for _, u := range sizeUnits {
+		if n, found := strings.CutSuffix(num, u.suffix); found {
+			num, unit = strings.TrimSpace(n), u.bytes
+			break
+		}
+	}
+	n, err := strconv.ParseInt(num, 10, 64)
+	if err != nil || n < 1 || n > math.MaxInt64/unit {
+		l.fail(key, fmt.Errorf("must be a positive size like 1048576, 512KiB or 20MiB, got %q", v))
+		return def
+	}
+	return n * unit
 }
 
 func (l *loader) logLevel(key string, def slog.Level) slog.Level {

@@ -9,6 +9,14 @@ export interface Project {
   name: string
   platform: Platform
   created_at: string
+  received_events: number
+  first_event_at: string | null
+  last_event_at: string | null
+}
+
+export interface RateLimit {
+  count: number
+  window_seconds: number
 }
 
 export interface ProjectKey {
@@ -17,7 +25,31 @@ export interface ProjectKey {
   public_key: string
   dsn: string
   is_active: boolean
+  rate_limit: RateLimit | null
   created_at: string
+}
+
+export const rateLimitWindows: { seconds: number; label: string }[] = [
+  { seconds: 60, label: 'minute' },
+  { seconds: 300, label: '5 minutes' },
+  { seconds: 900, label: '15 minutes' },
+  { seconds: 3600, label: 'hour' },
+  { seconds: 86400, label: 'day' },
+]
+
+// describeRateLimit reads like "1,000 events per hour".
+export function describeRateLimit(limit: RateLimit | null): string {
+  if (!limit) return 'No rate limit'
+  const window =
+    rateLimitWindows.find((w) => w.seconds === limit.window_seconds)?.label ??
+    `${limit.window_seconds.toLocaleString()} seconds`
+  const events = limit.count === 1 ? 'event' : 'events'
+  return `${limit.count.toLocaleString()} ${events} per ${window}`
+}
+
+export function describeEventCount(n: number): string {
+  if (n === 0) return 'No events yet'
+  return `${n.toLocaleString()} ${n === 1 ? 'event' : 'events'}`
 }
 
 export const platforms: { value: Platform; label: string; description: string }[] = [

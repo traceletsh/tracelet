@@ -14,7 +14,10 @@ import (
 	"github.com/tracelet-sh/tracelet/internal/auth"
 	"github.com/tracelet-sh/tracelet/internal/config"
 	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/tracelet-sh/tracelet/internal/ingest"
+	"github.com/tracelet-sh/tracelet/internal/ingest/sentry"
 	"github.com/tracelet-sh/tracelet/internal/logging"
+	"github.com/tracelet-sh/tracelet/internal/queue"
 	"github.com/tracelet-sh/tracelet/internal/server"
 	"github.com/tracelet-sh/tracelet/internal/store"
 	"github.com/tracelet-sh/tracelet/internal/version"
@@ -98,22 +101,42 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		return err
 	}
 
+	st := store.New(database)
+	keys := ingest.NewKeyCache(st.IngestKey, cfg.Ingest.KeyCacheTTL)
+	events := queue.NewWriter(st.EnqueueEvents, queue.Options{
+		Window:        cfg.Ingest.BatchWindow,
+		BatchSize:     cfg.Ingest.BatchSize,
+		Buffer:        cfg.Ingest.Buffer,
+		CommitTimeout: cfg.Ingest.CommitTimeout,
+		Logger:        logger,
+	})
+	// Runs before the database closes, after the HTTP server has answered its last request.
+	defer events.Close()
+
 	apiHandler, err := api.New(api.Options{
-		Store:     store.New(database),
-		Auth:      cfg.Auth,
-		PublicURL: cfg.PublicURL,
-		IngestURL: cfg.IngestURL,
-		Logger:    logger,
-		Passwords: auth.DefaultPasswordParams,
+		Store:       st,
+		Auth:        cfg.Auth,
+		PublicURL:   cfg.PublicURL,
+		IngestURL:   cfg.IngestURL,
+		Logger:      logger,
+		Passwords:   auth.DefaultPasswordParams,
+		KeysChanged: keys.Invalidate,
 	})
 	if err != nil {
 		return err
 	}
+	sentryIngest := sentry.New(sentry.Options{
+		Keys:    keys,
+		Limiter: ingest.NewRateLimiter(),
+		Queue:   events,
+		Limits:  cfg.Ingest,
+		Logger:  logger,
+	})
 
 	var ui http.Handler
 	if cfg.WebEnabled {
 		ui = webui.Handler(web.Dist())
 	}
 
-	return server.New(cfg.HTTP, logger, apiHandler, ui).Run(ctx)
+	return server.New(cfg.HTTP, logger, apiHandler, ui, sentryIngest.Register).Run(ctx)
 }

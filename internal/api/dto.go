@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/mail"
 	"regexp"
@@ -150,24 +151,83 @@ func (f fieldErrors) role(field string, value store.Role) {
 }
 
 type projectJSON struct {
-	ID        int64     `json:"id"`
-	Slug      string    `json:"slug"`
-	Name      string    `json:"name"`
-	Platform  string    `json:"platform"`
-	CreatedAt time.Time `json:"created_at"`
+	ID             int64      `json:"id"`
+	Slug           string     `json:"slug"`
+	Name           string     `json:"name"`
+	Platform       string     `json:"platform"`
+	CreatedAt      time.Time  `json:"created_at"`
+	ReceivedEvents int64      `json:"received_events"`
+	FirstEventAt   *time.Time `json:"first_event_at"`
+	LastEventAt    *time.Time `json:"last_event_at"`
 }
 
 func toProject(p store.Project) projectJSON {
-	return projectJSON{ID: p.ID, Slug: p.Slug, Name: p.Name, Platform: p.Platform, CreatedAt: p.CreatedAt}
+	return projectJSON{
+		ID:             p.ID,
+		Slug:           p.Slug,
+		Name:           p.Name,
+		Platform:       p.Platform,
+		CreatedAt:      p.CreatedAt,
+		ReceivedEvents: p.ReceivedEvents,
+		FirstEventAt:   p.FirstEventAt,
+		LastEventAt:    p.LastEventAt,
+	}
 }
 
 type projectKeyJSON struct {
-	ID        int64     `json:"id"`
-	Label     string    `json:"label"`
-	PublicKey string    `json:"public_key"`
-	DSN       string    `json:"dsn"`
-	Active    bool      `json:"is_active"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        int64          `json:"id"`
+	Label     string         `json:"label"`
+	PublicKey string         `json:"public_key"`
+	DSN       string         `json:"dsn"`
+	Active    bool           `json:"is_active"`
+	RateLimit *rateLimitJSON `json:"rate_limit"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+type rateLimitJSON struct {
+	Count         int `json:"count"`
+	WindowSeconds int `json:"window_seconds"`
+}
+
+func toRateLimit(r *store.RateLimit) *rateLimitJSON {
+	if r == nil {
+		return nil
+	}
+	return &rateLimitJSON{Count: r.Count, WindowSeconds: int(r.Window / time.Second)}
+}
+
+const (
+	maxRateLimitCount  = 1_000_000_000
+	maxRateLimitWindow = 24 * 60 * 60
+)
+
+func (f fieldErrors) rateLimit(field string, v *rateLimitJSON) *store.RateLimit {
+	if v == nil {
+		return nil
+	}
+	if v.Count < 1 || v.Count > maxRateLimitCount {
+		f[field+".count"] = fmt.Sprintf("Must be between 1 and %d.", maxRateLimitCount)
+	}
+	if v.WindowSeconds < 1 || v.WindowSeconds > maxRateLimitWindow {
+		f[field+".window_seconds"] = "Must be between 1 second and 1 day."
+	}
+	return &store.RateLimit{Count: v.Count, Window: time.Duration(v.WindowSeconds) * time.Second}
+}
+
+// nullable tells a JSON null (clear the value) apart from a missing field (keep it).
+type nullable[T any] struct {
+	Set   bool
+	Value *T
+}
+
+func (n *nullable[T]) UnmarshalJSON(b []byte) error {
+	n.Set = true
+	if string(b) == "null" {
+		n.Value = nil
+		return nil
+	}
+	n.Value = new(T)
+	return json.Unmarshal(b, n.Value)
 }
 
 // platforms are the setup guides the UI offers. A project's platform only picks the guide;
