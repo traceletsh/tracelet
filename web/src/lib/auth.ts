@@ -16,6 +16,8 @@ export interface Organization {
   name: string
   role: Role
   onboarding_done: boolean
+  /** Days events are kept; null uses the server's default. */
+  retention_days: number | null
 }
 
 export interface Me {

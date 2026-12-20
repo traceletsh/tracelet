@@ -36,8 +36,9 @@ type organizationRequest struct {
 // Changing the slug changes the organization's URLs, so old links stop working. Nothing outside
 // the UI uses it: invite links carry a token and DSNs a project id.
 type updateOrganizationRequest struct {
-	Name *string `json:"name"`
-	Slug *string `json:"slug"`
+	Name          *string       `json:"name"`
+	Slug          *string       `json:"slug"`
+	RetentionDays nullable[int] `json:"retention_days"`
 }
 
 func (a *API) createOrganization(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -75,10 +76,13 @@ func (a *API) updateOrganization(w http.ResponseWriter, r *http.Request, _ store
 	if req.Slug != nil && strings.TrimSpace(*req.Slug) != m.Slug {
 		m.Slug = f.slug("slug", *req.Slug)
 	}
+	if req.RetentionDays.Set {
+		m.RetentionDays = f.retentionDays("retention_days", req.RetentionDays.Value)
+	}
 	if err := f.err(); err != nil {
 		return err
 	}
-	err := a.store.UpdateOrganization(r.Context(), m.ID, m.Name, m.Slug)
+	err := a.store.UpdateOrganization(r.Context(), m.Organization)
 	if errors.Is(err, store.ErrConflict) {
 		return invalid(fieldErrors{"slug": "Another organization already uses this URL."})
 	}

@@ -55,7 +55,11 @@ func TestServeIngest(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("server did not start: %v", err)
 		}
-		time.Sleep(20 * time.Millisecond)
+		select {
+		case err := <-done:
+			t.Fatalf("server stopped: %v", err)
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
 
 	d, err := db.Open(t.Context(), dbtest.Config(dbURL))
@@ -94,12 +98,24 @@ func TestServeIngest(t *testing.T) {
 		t.Fatalf("status = %d, headers %v", resp.StatusCode, resp.Header)
 	}
 
+	// The running server's workers turn the queued event into an issue.
+	var issues []store.Issue
+	for deadline := time.Now().Add(10 * time.Second); len(issues) == 0 && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+		if issues, err = st.Issues(t.Context(), p.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(issues) != 1 || issues[0].Title != "hi" || issues[0].TimesSeen != 1 {
+		t.Fatalf("issues = %+v", issues)
+	}
+
 	stop()
 	if err := <-done; err != nil {
 		t.Fatalf("serve: %v", err)
 	}
 	var n int
-	if err := d.Read.QueryRowContext(t.Context(), `SELECT count(*) FROM ingest_queue`).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("queued events = %d, %v", n, err)
+	if err := d.Read.QueryRowContext(t.Context(), `SELECT count(*) FROM ingest_queue`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("queued events left = %d, %v", n, err)
 	}
 }

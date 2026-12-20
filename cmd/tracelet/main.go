@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 
 	"github.com/tracelet-sh/tracelet/internal/api"
 	"github.com/tracelet-sh/tracelet/internal/auth"
 	"github.com/tracelet-sh/tracelet/internal/config"
 	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/tracelet-sh/tracelet/internal/digest"
 	"github.com/tracelet-sh/tracelet/internal/ingest"
 	"github.com/tracelet-sh/tracelet/internal/ingest/sentry"
 	"github.com/tracelet-sh/tracelet/internal/logging"
@@ -102,8 +104,37 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	}
 
 	st := store.New(database)
+	digester := digest.New(digest.Options{
+		Store:    st,
+		Decoders: map[string]digest.Decoder{store.KindSentryEvent: sentry.Normalize},
+		Config:   cfg.Digest,
+		Logger:   logger,
+	})
+	janitor := &digest.Janitor{
+		Store:           st,
+		Retention:       cfg.Retention,
+		FailedRetention: cfg.Digest.FailedRetention,
+		Logger:          logger,
+	}
+	background, stopBackground := context.WithCancel(context.WithoutCancel(ctx))
+	var workers sync.WaitGroup
+	workers.Go(func() { digester.Run(background) })
+	workers.Go(func() { janitor.Run(background) })
+	// Runs after the queue writer has flushed and before the database closes.
+	defer func() {
+		stopBackground()
+		workers.Wait()
+	}()
+
 	keys := ingest.NewKeyCache(st.IngestKey, cfg.Ingest.KeyCacheTTL)
-	events := queue.NewWriter(st.EnqueueEvents, queue.Options{
+	enqueue := func(ctx context.Context, events []store.QueuedEvent) error {
+		err := st.EnqueueEvents(ctx, events)
+		if err == nil {
+			digester.Notify()
+		}
+		return err
+	}
+	events := queue.NewWriter(enqueue, queue.Options{
 		Window:        cfg.Ingest.BatchWindow,
 		BatchSize:     cfg.Ingest.BatchSize,
 		Buffer:        cfg.Ingest.Buffer,

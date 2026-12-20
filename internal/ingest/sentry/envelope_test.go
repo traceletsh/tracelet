@@ -11,11 +11,11 @@ import (
 func TestParseEnvelopeFixtures(t *testing.T) {
 	types := map[string]bool{}
 	for _, f := range loadFixtures(t) {
-		if !f.isEnvelope() {
+		if !f.IsEnvelope() {
 			continue
 		}
 		t.Run(f.Name, func(t *testing.T) {
-			env, err := ParseEnvelope(f.decoded(t))
+			env, err := ParseEnvelope(f.Decoded(t))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -110,8 +110,8 @@ func TestParseEnvelopeMalformed(t *testing.T) {
 
 func FuzzParseEnvelope(f *testing.F) {
 	for _, fx := range loadFixtures(f) {
-		if fx.isEnvelope() {
-			f.Add(fx.decoded(f))
+		if fx.IsEnvelope() {
+			f.Add(fx.Decoded(f))
 		}
 	}
 	f.Add([]byte("{}\n{\"type\":\"attachment\",\"length\":3}\nabc"))

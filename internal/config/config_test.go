@@ -69,6 +69,24 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Ingest != wantIngest {
 		t.Errorf("Ingest = %+v, want %+v", cfg.Ingest, wantIngest)
 	}
+	wantDigest := Digest{
+		Workers:         1,
+		BatchSize:       100,
+		PollInterval:    time.Second,
+		Lease:           5 * time.Minute,
+		MaxAttempts:     5,
+		RetryDelay:      10 * time.Second,
+		FailedRetention: 7 * 24 * time.Hour,
+		MaxClockSkew:    time.Minute,
+		MaxEventAge:     30 * 24 * time.Hour,
+	}
+	if cfg.Digest != wantDigest {
+		t.Errorf("Digest = %+v, want %+v", cfg.Digest, wantDigest)
+	}
+	wantRetention := Retention{Days: 90, MaxEventsPerIssue: 10000, Interval: time.Hour}
+	if cfg.Retention != wantRetention {
+		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
+	}
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)
 	}
@@ -82,38 +100,50 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadOverrides(t *testing.T) {
 	cfg, err := Load(envFrom(map[string]string{
-		"TRACELET_HTTP_HOST":                    "127.0.0.1",
-		"TRACELET_HTTP_PORT":                    "9000",
-		"TRACELET_HTTP_READ_HEADER_TIMEOUT":     "5s",
-		"TRACELET_HTTP_IDLE_TIMEOUT":            "1m",
-		"TRACELET_SHUTDOWN_TIMEOUT":             "30s",
-		"TRACELET_HEALTHCHECK_TIMEOUT":          "2s",
-		"TRACELET_PUBLIC_URL":                   "https://errors.example.com/tracelet/",
-		"TRACELET_INGEST_URL":                   "https://ingest.example.com/",
-		"TRACELET_DATA_DIR":                     "/var/lib/tracelet",
-		"TRACELET_DATABASE_URL":                 "postgres://u:p@db/tracelet",
-		"TRACELET_LOG_LEVEL":                    "debug",
-		"TRACELET_LOG_FORMAT":                   "JSON",
-		"TRACELET_WEB_ENABLED":                  "false",
-		"TRACELET_DB_MAX_OPEN_CONNS":            "3",
-		"TRACELET_DB_CONN_MAX_LIFETIME":         "1h",
-		"TRACELET_DB_CONNECT_TIMEOUT":           "3s",
-		"TRACELET_DB_BUSY_TIMEOUT":              "2s",
-		"TRACELET_DB_AUTO_MIGRATE":              "false",
-		"TRACELET_SESSION_TTL":                  "12h",
-		"TRACELET_ALLOW_SIGNUP":                 "true",
-		"TRACELET_PASSWORD_MIN_LENGTH":          "12",
-		"TRACELET_LOGIN_MAX_ATTEMPTS":           "3",
-		"TRACELET_LOGIN_WINDOW":                 "1m",
-		"TRACELET_INVITE_TTL":                   "48h",
-		"TRACELET_INGEST_MAX_COMPRESSED_SIZE":   "10MB",
-		"TRACELET_INGEST_MAX_DECOMPRESSED_SIZE": "1GiB",
-		"TRACELET_INGEST_MAX_EVENT_SIZE":        "524288",
-		"TRACELET_INGEST_BATCH_WINDOW":          "5ms",
-		"TRACELET_INGEST_BATCH_SIZE":            "100",
-		"TRACELET_INGEST_BUFFER":                "50",
-		"TRACELET_INGEST_COMMIT_TIMEOUT":        "3s",
-		"TRACELET_INGEST_KEY_CACHE_TTL":         "1m",
+		"TRACELET_HTTP_HOST":                      "127.0.0.1",
+		"TRACELET_HTTP_PORT":                      "9000",
+		"TRACELET_HTTP_READ_HEADER_TIMEOUT":       "5s",
+		"TRACELET_HTTP_IDLE_TIMEOUT":              "1m",
+		"TRACELET_SHUTDOWN_TIMEOUT":               "30s",
+		"TRACELET_HEALTHCHECK_TIMEOUT":            "2s",
+		"TRACELET_PUBLIC_URL":                     "https://errors.example.com/tracelet/",
+		"TRACELET_INGEST_URL":                     "https://ingest.example.com/",
+		"TRACELET_DATA_DIR":                       "/var/lib/tracelet",
+		"TRACELET_DATABASE_URL":                   "postgres://u:p@db/tracelet",
+		"TRACELET_LOG_LEVEL":                      "debug",
+		"TRACELET_LOG_FORMAT":                     "JSON",
+		"TRACELET_WEB_ENABLED":                    "false",
+		"TRACELET_DB_MAX_OPEN_CONNS":              "3",
+		"TRACELET_DB_CONN_MAX_LIFETIME":           "1h",
+		"TRACELET_DB_CONNECT_TIMEOUT":             "3s",
+		"TRACELET_DB_BUSY_TIMEOUT":                "2s",
+		"TRACELET_DB_AUTO_MIGRATE":                "false",
+		"TRACELET_SESSION_TTL":                    "12h",
+		"TRACELET_ALLOW_SIGNUP":                   "true",
+		"TRACELET_PASSWORD_MIN_LENGTH":            "12",
+		"TRACELET_LOGIN_MAX_ATTEMPTS":             "3",
+		"TRACELET_LOGIN_WINDOW":                   "1m",
+		"TRACELET_INVITE_TTL":                     "48h",
+		"TRACELET_INGEST_MAX_COMPRESSED_SIZE":     "10MB",
+		"TRACELET_INGEST_MAX_DECOMPRESSED_SIZE":   "1GiB",
+		"TRACELET_INGEST_MAX_EVENT_SIZE":          "524288",
+		"TRACELET_INGEST_BATCH_WINDOW":            "5ms",
+		"TRACELET_INGEST_BATCH_SIZE":              "100",
+		"TRACELET_INGEST_BUFFER":                  "50",
+		"TRACELET_INGEST_COMMIT_TIMEOUT":          "3s",
+		"TRACELET_INGEST_KEY_CACHE_TTL":           "1m",
+		"TRACELET_DIGEST_WORKERS":                 "4",
+		"TRACELET_DIGEST_BATCH_SIZE":              "20",
+		"TRACELET_DIGEST_POLL_INTERVAL":           "250ms",
+		"TRACELET_DIGEST_LEASE":                   "30s",
+		"TRACELET_DIGEST_MAX_ATTEMPTS":            "2",
+		"TRACELET_DIGEST_RETRY_DELAY":             "1m",
+		"TRACELET_DIGEST_FAILED_RETENTION":        "30d",
+		"TRACELET_DIGEST_MAX_CLOCK_SKEW":          "5m",
+		"TRACELET_DIGEST_MAX_EVENT_AGE":           "14d",
+		"TRACELET_RETENTION_DAYS":                 "14",
+		"TRACELET_RETENTION_MAX_EVENTS_PER_ISSUE": "500",
+		"TRACELET_RETENTION_INTERVAL":             "15m",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -173,6 +203,24 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.Ingest != wantIngest {
 		t.Errorf("Ingest = %+v, want %+v", cfg.Ingest, wantIngest)
 	}
+	wantDigest := Digest{
+		Workers:         4,
+		BatchSize:       20,
+		PollInterval:    250 * time.Millisecond,
+		Lease:           30 * time.Second,
+		MaxAttempts:     2,
+		RetryDelay:      time.Minute,
+		FailedRetention: 30 * 24 * time.Hour,
+		MaxClockSkew:    5 * time.Minute,
+		MaxEventAge:     14 * 24 * time.Hour,
+	}
+	if cfg.Digest != wantDigest {
+		t.Errorf("Digest = %+v, want %+v", cfg.Digest, wantDigest)
+	}
+	wantRetention := Retention{Days: 14, MaxEventsPerIssue: 500, Interval: 15 * time.Minute}
+	if cfg.Retention != wantRetention {
+		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
+	}
 	if cfg.LogLevel != slog.LevelDebug {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)
 	}
@@ -231,6 +279,10 @@ func TestLoadInvalid(t *testing.T) {
 		"fractional size":      {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "1.5MiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
 		"overflowing size":     {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "9999999999GiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
 		"zero batch size":      {map[string]string{"TRACELET_INGEST_BATCH_SIZE": "0"}, "TRACELET_INGEST_BATCH_SIZE"},
+		"fractional days":      {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "1.5d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
+		"zero days":            {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "0d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
+		"overflowing days":     {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "999999999d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
+		"zero retention days":  {map[string]string{"TRACELET_RETENTION_DAYS": "0"}, "TRACELET_RETENTION_DAYS"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

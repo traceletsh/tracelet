@@ -30,6 +30,8 @@ type organizationJSON struct {
 	Name           string     `json:"name"`
 	Role           store.Role `json:"role"`
 	OnboardingDone bool       `json:"onboarding_done"`
+	// RetentionDays is how many days events are kept; null uses the server's default.
+	RetentionDays *int `json:"retention_days"`
 }
 
 func toOrganization(m store.Membership) organizationJSON {
@@ -39,6 +41,7 @@ func toOrganization(m store.Membership) organizationJSON {
 		Name:           m.Name,
 		Role:           m.Role,
 		OnboardingDone: m.OnboardingCompletedAt != nil,
+		RetentionDays:  m.RetentionDays,
 	}
 }
 
@@ -212,6 +215,15 @@ func (f fieldErrors) rateLimit(field string, v *rateLimitJSON) *store.RateLimit 
 		f[field+".window_seconds"] = "Must be between 1 second and 1 day."
 	}
 	return &store.RateLimit{Count: v.Count, Window: time.Duration(v.WindowSeconds) * time.Second}
+}
+
+const maxRetentionDays = 3650
+
+func (f fieldErrors) retentionDays(field string, v *int) *int {
+	if v != nil && (*v < 1 || *v > maxRetentionDays) {
+		f[field] = fmt.Sprintf("Must be between 1 and %d days.", maxRetentionDays)
+	}
+	return v
 }
 
 // nullable tells a JSON null (clear the value) apart from a missing field (keep it).

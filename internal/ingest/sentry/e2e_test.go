@@ -126,11 +126,11 @@ func TestEndToEndFixtures(t *testing.T) {
 		if status != http.StatusOK {
 			t.Fatalf("%s: status %d (%s)", f.Name, status, header.Get("X-Sentry-Error"))
 		}
-		if !f.isEnvelope() {
+		if !f.IsEnvelope() {
 			wantEvents++
 			continue
 		}
-		env, _ := ParseEnvelope(f.decoded(t))
+		env, _ := ParseEnvelope(f.Decoded(t))
 		for _, it := range env.Items {
 			if it.Type == "event" {
 				wantEvents++
@@ -201,10 +201,10 @@ func TestEndToEndDeletedProject(t *testing.T) {
 func firstEventFixture(t *testing.T) fixture {
 	t.Helper()
 	for _, f := range loadFixtures(t) {
-		if !f.isEnvelope() {
+		if !f.IsEnvelope() {
 			continue
 		}
-		env, _ := ParseEnvelope(f.decoded(t))
+		env, _ := ParseEnvelope(f.Decoded(t))
 		if len(env.Items) > 0 && env.Items[0].Type == "event" {
 			return f
 		}

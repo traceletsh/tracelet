@@ -168,7 +168,7 @@ func TestOrganizationsGetUniqueSlugs(t *testing.T) {
 		t.Fatalf("memberships = %+v, %v", ms, err)
 	}
 
-	if err := s.UpdateOrganization(ctx, first.ID, "Acme Corp", "acme-corp"); err != nil {
+	if err := s.UpdateOrganization(ctx, store.Organization{ID: first.ID, Name: "Acme Corp", Slug: "acme-corp"}); err != nil {
 		t.Fatal(err)
 	}
 	m, err := s.Membership(ctx, "acme-corp", u.ID)
@@ -196,7 +196,7 @@ func TestOrganizationsGetUniqueSlugs(t *testing.T) {
 	if _, err := s.Membership(ctx, "acme", u.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("old slug err = %v", err)
 	}
-	if err := s.UpdateOrganization(ctx, second.ID, "ACME", "acme-corp"); !errors.Is(err, store.ErrConflict) {
+	if err := s.UpdateOrganization(ctx, store.Organization{ID: second.ID, Name: "ACME", Slug: "acme-corp"}); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("taken slug err = %v", err)
 	}
 }

@@ -30,6 +30,8 @@ type Config struct {
 	DB         DB
 	Auth       Auth
 	Ingest     Ingest
+	Digest     Digest
+	Retention  Retention
 	LogLevel   slog.Level
 	LogFormat  LogFormat
 	WebEnabled bool
@@ -74,6 +76,34 @@ type Ingest struct {
 	Buffer        int
 	CommitTimeout time.Duration
 	KeyCacheTTL   time.Duration
+}
+
+// Digest tunes the workers that turn queued events into issues.
+type Digest struct {
+	Workers   int
+	BatchSize int
+	// PollInterval is how often idle workers look for work; new events also wake them at once.
+	PollInterval time.Duration
+	// Lease is how long a claimed batch stays reserved; a worker that dies holding one is
+	// replaced after it.
+	Lease time.Duration
+	// MaxAttempts is how often an event is tried before it is set aside as failed.
+	MaxAttempts int
+	// RetryDelay is the wait before the first retry; it doubles with each attempt.
+	RetryDelay      time.Duration
+	FailedRetention time.Duration
+	// Event timestamps further ahead of the receive time than MaxClockSkew, or older than
+	// MaxEventAge, come from a wrong clock; the receive time is used instead.
+	MaxClockSkew time.Duration
+	MaxEventAge  time.Duration
+}
+
+// Retention decides how long stored events are kept.
+type Retention struct {
+	// Days is the default for organizations that do not set their own.
+	Days              int
+	MaxEventsPerIssue int
+	Interval          time.Duration
 }
 
 func (h HTTP) Addr() string {
@@ -128,6 +158,22 @@ func Load(getenv func(string) string) (*Config, error) {
 		Buffer:              l.positiveInt("TRACELET_INGEST_BUFFER", 10000),
 		CommitTimeout:       l.duration("TRACELET_INGEST_COMMIT_TIMEOUT", 10*time.Second),
 		KeyCacheTTL:         l.duration("TRACELET_INGEST_KEY_CACHE_TTL", 30*time.Second),
+	}
+	cfg.Digest = Digest{
+		Workers:         l.positiveInt("TRACELET_DIGEST_WORKERS", 1),
+		BatchSize:       l.positiveInt("TRACELET_DIGEST_BATCH_SIZE", 100),
+		PollInterval:    l.duration("TRACELET_DIGEST_POLL_INTERVAL", time.Second),
+		Lease:           l.duration("TRACELET_DIGEST_LEASE", 5*time.Minute),
+		MaxAttempts:     l.positiveInt("TRACELET_DIGEST_MAX_ATTEMPTS", 5),
+		RetryDelay:      l.duration("TRACELET_DIGEST_RETRY_DELAY", 10*time.Second),
+		FailedRetention: l.duration("TRACELET_DIGEST_FAILED_RETENTION", 7*day),
+		MaxClockSkew:    l.duration("TRACELET_DIGEST_MAX_CLOCK_SKEW", time.Minute),
+		MaxEventAge:     l.duration("TRACELET_DIGEST_MAX_EVENT_AGE", 30*day),
+	}
+	cfg.Retention = Retention{
+		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),
+		MaxEventsPerIssue: l.positiveInt("TRACELET_RETENTION_MAX_EVENTS_PER_ISSUE", 10000),
+		Interval:          l.duration("TRACELET_RETENTION_INTERVAL", time.Hour),
 	}
 
 	if err := errors.Join(l.errs...); err != nil {
@@ -196,12 +242,15 @@ func (l *loader) port(key string, def int) int {
 	return p
 }
 
+const day = 24 * time.Hour
+
+// duration reads a Go duration such as 90s or 1h30m, or a whole number of days such as 7d.
 func (l *loader) duration(key string, def time.Duration) time.Duration {
 	v, ok := l.lookup(key)
 	if !ok {
 		return def
 	}
-	d, err := time.ParseDuration(v)
+	d, err := parseDuration(v)
 	if err != nil {
 		l.fail(key, err)
 		return def
@@ -211,6 +260,17 @@ func (l *loader) duration(key string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+func parseDuration(v string) (time.Duration, error) {
+	if days, ok := strings.CutSuffix(v, "d"); ok {
+		n, err := strconv.ParseInt(days, 10, 64)
+		if err != nil || n < 0 || n > math.MaxInt64/int64(day) {
+			return 0, fmt.Errorf("invalid duration %q", v)
+		}
+		return time.Duration(n) * day, nil
+	}
+	return time.ParseDuration(v)
 }
 
 const (

@@ -1,0 +1,57 @@
+package digest
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/tracelet-sh/tracelet/internal/store"
+)
+
+type RetentionStore interface {
+	ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int) (store.RetentionResult, error)
+	PurgeFailedEvents(ctx context.Context, before time.Time) (int64, error)
+}
+
+// Janitor deletes stored data past its retention, once at start and then periodically. Running
+// it on several instances at once is harmless: each delete only removes what is still there.
+type Janitor struct {
+	Store           RetentionStore
+	Retention       config.Retention
+	FailedRetention time.Duration
+	Logger          *slog.Logger
+	now             func() time.Time
+}
+
+func (j *Janitor) Run(ctx context.Context) {
+	tick := time.NewTicker(j.Retention.Interval)
+	defer tick.Stop()
+	for {
+		j.RunOnce(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func (j *Janitor) RunOnce(ctx context.Context) {
+	now := time.Now
+	if j.now != nil {
+		now = j.now
+	}
+	res, err := j.Store.ApplyRetention(ctx, j.Retention.Days, j.Retention.MaxEventsPerIssue)
+	if err != nil && ctx.Err() == nil {
+		j.Logger.Error("delete expired events", slog.Any("error", err))
+	}
+	failed, err := j.Store.PurgeFailedEvents(ctx, now().Add(-j.FailedRetention))
+	if err != nil && ctx.Err() == nil {
+		j.Logger.Error("delete expired failed events", slog.Any("error", err))
+	}
+	if res.Events > 0 || res.Issues > 0 || failed > 0 {
+		j.Logger.Info("deleted expired data", slog.Int64("events", res.Events), slog.Int64("issues", res.Issues),
+			slog.Int64("failed_events", failed))
+	}
+}

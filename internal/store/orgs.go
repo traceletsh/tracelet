@@ -31,6 +31,8 @@ type Organization struct {
 	// OnboardingCompletedAt is when the getting-started checklist was finished or hidden. It
 	// is not reset, so the checklist shows only once per organization.
 	OnboardingCompletedAt *time.Time
+	// RetentionDays is how long events are kept; nil uses the server's default.
+	RetentionDays *int
 }
 
 // Membership is an organization seen from one of its members.
@@ -135,11 +137,24 @@ func (s *Store) CreateOrganization(ctx context.Context, name string, ownerID int
 	return o, err
 }
 
-// UpdateOrganization changes the name and slug. A slug another organization uses is ErrConflict.
-func (q *queries) UpdateOrganization(ctx context.Context, orgID int64, name, slug string) error {
-	res, err := q.exec(ctx, `UPDATE organizations SET name = ?, slug = ?, updated_at = ? WHERE id = ?`,
-		name, slug, q.nowMillis(), orgID)
+// UpdateOrganization saves the name, slug and retention. A slug another organization uses is
+// ErrConflict.
+func (q *queries) UpdateOrganization(ctx context.Context, o Organization) error {
+	var days sql.NullInt64
+	if o.RetentionDays != nil {
+		days = sql.NullInt64{Int64: int64(*o.RetentionDays), Valid: true}
+	}
+	res, err := q.exec(ctx, `UPDATE organizations SET name = ?, slug = ?, retention_days = ?, updated_at = ? WHERE id = ?`,
+		o.Name, o.Slug, days, q.nowMillis(), o.ID)
 	return affectedOne(res, conflict(err))
+}
+
+func intPtr(v sql.NullInt64) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int64)
+	return &n
 }
 
 // CompleteOnboarding hides the getting-started checklist for the organization. Completing it
@@ -152,7 +167,7 @@ func (q *queries) CompleteOnboarding(ctx context.Context, orgID int64) error {
 
 func (q *queries) Memberships(ctx context.Context, userID int64) ([]Membership, error) {
 	rows, err := q.query(ctx, `
-		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, m.role
+		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, o.retention_days, m.role
 		FROM organization_members m JOIN organizations o ON o.id = m.organization_id
 		WHERE m.user_id = ?
 		ORDER BY lower(o.name), o.id`, userID)
@@ -163,14 +178,14 @@ func (q *queries) Memberships(ctx context.Context, userID int64) ([]Membership, 
 	out := []Membership{}
 	for rows.Next() {
 		var (
-			m          Membership
-			created    int64
-			onboarding sql.NullInt64
+			m                Membership
+			created          int64
+			onboarding, days sql.NullInt64
 		)
-		if err := rows.Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &m.Role); err != nil {
+		if err := rows.Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &days, &m.Role); err != nil {
 			return nil, err
 		}
-		m.CreatedAt, m.OnboardingCompletedAt = db.FromMillis(created), nullMillis(onboarding)
+		m.CreatedAt, m.OnboardingCompletedAt, m.RetentionDays = db.FromMillis(created), nullMillis(onboarding), intPtr(days)
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -180,19 +195,19 @@ func (q *queries) Memberships(ctx context.Context, userID int64) ([]Membership, 
 // is not a member, so callers cannot tell the two apart.
 func (q *queries) Membership(ctx context.Context, orgSlug string, userID int64) (Membership, error) {
 	var (
-		m          Membership
-		created    int64
-		onboarding sql.NullInt64
+		m                Membership
+		created          int64
+		onboarding, days sql.NullInt64
 	)
 	err := q.queryRow(ctx, `
-		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, m.role
+		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, o.retention_days, m.role
 		FROM organizations o JOIN organization_members m ON m.organization_id = o.id
 		WHERE o.slug = ? AND m.user_id = ?`, orgSlug, userID).
-		Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &m.Role)
+		Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &days, &m.Role)
 	if err != nil {
 		return Membership{}, notFound(err)
 	}
-	m.CreatedAt, m.OnboardingCompletedAt = db.FromMillis(created), nullMillis(onboarding)
+	m.CreatedAt, m.OnboardingCompletedAt, m.RetentionDays = db.FromMillis(created), nullMillis(onboarding), intPtr(days)
 	return m, nil
 }
 

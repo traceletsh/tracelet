@@ -380,6 +380,38 @@ func TestOrganizations(t *testing.T) {
 	member.expect(http.StatusNotFound, "GET", "/api/v1/organizations/missing/members", nil)
 }
 
+func TestOrganizationRetention(t *testing.T) {
+	e := newEnv(t)
+	admin := e.setUp()
+	path := "/api/v1/organizations/default"
+	if org := admin.me().Organizations[0]; org.RetentionDays != nil {
+		t.Fatalf("new organization retention = %v, want the server default (null)", *org.RetentionDays)
+	}
+
+	var org organizationJSON
+	admin.expect(http.StatusOK, "PATCH", path, map[string]any{"retention_days": 30}).decode(t, &org)
+	if org.RetentionDays == nil || *org.RetentionDays != 30 {
+		t.Fatalf("org = %+v", org)
+	}
+	// Other changes leave it alone; null goes back to the default.
+	admin.expect(http.StatusOK, "PATCH", path, map[string]any{"name": "Renamed"}).decode(t, &org)
+	if org.RetentionDays == nil || *org.RetentionDays != 30 || *admin.me().Organizations[0].RetentionDays != 30 {
+		t.Fatalf("after rename = %+v", org)
+	}
+	admin.expect(http.StatusOK, "PATCH", path, map[string]any{"retention_days": nil}).decode(t, &org)
+	if org.RetentionDays != nil || admin.me().Organizations[0].RetentionDays != nil {
+		t.Fatalf("after reset = %+v", org)
+	}
+	for _, bad := range []any{0, -1, 3651, "30", 1.5} {
+		if r := admin.do("PATCH", path, map[string]any{"retention_days": bad}); r.status != http.StatusBadRequest {
+			t.Errorf("retention_days %v = %d %s", bad, r.status, r.body)
+		}
+	}
+
+	member := e.joinViaInvite(admin, "default", "member@example.com", store.RoleMember)
+	member.expect(http.StatusForbidden, "PATCH", path, map[string]any{"retention_days": 7})
+}
+
 func TestMemberRoles(t *testing.T) {
 	e := newEnv(t)
 	owner := e.setUp()

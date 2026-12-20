@@ -488,8 +488,8 @@ func TestFixtures(t *testing.T) {
 			}
 
 			var wantIDs []string
-			if f.isEnvelope() {
-				env, err := ParseEnvelope(f.decoded(t))
+			if f.IsEnvelope() {
+				env, err := ParseEnvelope(f.Decoded(t))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -499,7 +499,7 @@ func TestFixtures(t *testing.T) {
 					}
 				}
 			} else {
-				wantIDs = append(wantIDs, payloadEventID(t, f.decoded(t)))
+				wantIDs = append(wantIDs, payloadEventID(t, f.Decoded(t)))
 			}
 			if len(h.queue.events) != len(wantIDs) {
 				t.Fatalf("queued %d events, want %d", len(h.queue.events), len(wantIDs))
