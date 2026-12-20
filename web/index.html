@@ -6,10 +6,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tracelet</title>
     <script>
-      // Runs before first paint to avoid a light flash for dark-mode users.
-      if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        document.documentElement.classList.add('dark')
-      }
+      // Runs before first paint, so a dark page never flashes light. Keep in step with
+      // src/lib/theme.ts: a saved light or dark choice wins, else the browser's setting.
+      ;(() => {
+        let theme = null
+        try {
+          theme = localStorage.getItem('tracelet-theme')
+        } catch {}
+        const dark =
+          theme === 'dark' ||
+          (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', dark)
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+      })()
     </script>
   </head>
   <body>

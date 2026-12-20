@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { isApiError } from './lib/api'
 import { meQuery } from './lib/auth'
+import { watchTheme } from './lib/theme'
 import { routeTree } from './routeTree.gen'
 import './index.css'
 
@@ -43,6 +44,8 @@ declare module '@tanstack/react-router' {
     router: typeof router
   }
 }
+
+watchTheme()
 
 const root = document.getElementById('root')
 if (!root) throw new Error('missing #root element')

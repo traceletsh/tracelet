@@ -12,7 +12,9 @@ function SettingsLayout() {
     <div className="mx-auto grid max-w-4xl gap-6">
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground">Manage your organization and who has access to it.</p>
+        <p className="text-muted-foreground">
+          Manage your organization, who has access to it, and how Tracelet looks for you.
+        </p>
       </div>
       <TabNav>
         <Link
@@ -25,6 +27,9 @@ function SettingsLayout() {
         </Link>
         <Link to="/o/$orgSlug/settings/members" params={{ orgSlug }} className={tabLinkClass}>
           Members
+        </Link>
+        <Link to="/o/$orgSlug/settings/appearance" params={{ orgSlug }} className={tabLinkClass}>
+          Appearance
         </Link>
       </TabNav>
       <PageTransition />

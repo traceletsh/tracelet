@@ -6,10 +6,11 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
+import { useTheme } from '@/lib/theme'
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  // Follows the app's dark class rather than the OS, so toasts match the rest of the UI.
-  const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  // Follows the app's theme rather than the OS, so toasts match the rest of the UI.
+  const theme = useTheme().dark ? 'dark' : 'light'
 
   return (
     <Sonner

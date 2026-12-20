@@ -135,6 +135,7 @@ function Breadcrumb() {
   } else if (section === 'settings') {
     crumbs.push('Settings')
     if (slug === 'members') crumbs.push('Members')
+    if (slug === 'appearance') crumbs.push('Appearance')
   } else {
     crumbs.push('Overview')
   }
