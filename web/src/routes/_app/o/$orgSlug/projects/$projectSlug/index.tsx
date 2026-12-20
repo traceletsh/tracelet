@@ -176,10 +176,14 @@ function EventStatus({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: s
             Event received ({project.received_events.toLocaleString()})
           </p>
           <p className="text-sm text-muted-foreground">
-            The last one arrived {timeAgo(project.last_event_at)}. Events are stored and waiting to
-            be processed; browsing them as issues is coming soon.
+            The last one arrived {timeAgo(project.last_event_at)}.
           </p>
         </div>
+        <Button asChild variant="outline" size="sm" className="ml-auto">
+          <Link to="/o/$orgSlug/issues" params={{ orgSlug }} search={{ project: projectSlug }}>
+            View issues
+          </Link>
+        </Button>
       </CardContent>
     </Card>
   )

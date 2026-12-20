@@ -106,6 +106,15 @@ func (a *API) routes(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/v1/organizations/{org}/projects/{project}/keys/{key}", a.handle(a.requireProject(a.updateProjectKey)))
 	mux.Handle("DELETE /api/v1/organizations/{org}/projects/{project}/keys/{key}", a.handle(a.requireProject(a.deleteProjectKey)))
 
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/releases", a.handle(a.requireProject(a.listReleases)))
+
+	mux.Handle("GET /api/v1/organizations/{org}/issues", a.handle(a.requireMember(a.listIssues)))
+	mux.Handle("PATCH /api/v1/organizations/{org}/issues", a.handle(a.requireMember(a.updateIssues)))
+	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}", a.handle(a.requireIssue(a.getIssue)))
+	mux.Handle("PATCH /api/v1/organizations/{org}/issues/{issue}", a.handle(a.requireIssue(a.updateIssue)))
+	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}/events", a.handle(a.requireIssue(a.listIssueEvents)))
+	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}/events/{event}", a.handle(a.requireIssue(a.getIssueEvent)))
+
 	mux.Handle("GET /api/v1/invites/{token}", a.handle(a.getInvite))
 	mux.Handle("POST /api/v1/invites/{token}/accept", a.handle(a.acceptInvite))
 

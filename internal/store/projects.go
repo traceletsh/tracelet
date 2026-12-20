@@ -129,6 +129,11 @@ func (q *queries) ProjectBySlug(ctx context.Context, orgID int64, slug string) (
 	return p, nil
 }
 
+func (q *queries) ProjectByID(ctx context.Context, id int64) (Project, error) {
+	p, err := scanProject(q.queryRow(ctx, projectSelect+` WHERE id = ?`, id))
+	return p, notFound(err)
+}
+
 // UpdateProject changes the name, slug and platform. DSNs use the project id, so they keep
 // working when the slug changes. A slug another project in the organization uses is ErrConflict.
 func (q *queries) UpdateProject(ctx context.Context, projectID int64, name, slug, platform string) error {

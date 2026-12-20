@@ -33,6 +33,7 @@ CREATE TABLE issues (
     title               TEXT NOT NULL,
     culprit             TEXT NOT NULL,
     level               TEXT NOT NULL,
+    priority            TEXT NOT NULL CHECK (priority IN ('high', 'medium', 'low')),
     platform            TEXT NOT NULL,
     metadata            TEXT NOT NULL,
     status              TEXT NOT NULL DEFAULT 'unresolved' CHECK (status IN ('unresolved', 'resolved', 'ignored')),

@@ -20,6 +20,27 @@ const (
 	IssueIgnored    IssueStatus = "ignored"
 )
 
+// IssuePriority is how urgent an issue is. A new issue takes it from its level; after that it
+// is the team's call and later events leave it alone.
+type IssuePriority string
+
+const (
+	PriorityHigh   IssuePriority = "high"
+	PriorityMedium IssuePriority = "medium"
+	PriorityLow    IssuePriority = "low"
+)
+
+func PriorityForLevel(level string) IssuePriority {
+	switch level {
+	case "fatal", "error":
+		return PriorityHigh
+	case "warning":
+		return PriorityMedium
+	default:
+		return PriorityLow
+	}
+}
+
 // NewEvent is a processed event ready to be stored under the issue its Hash names.
 type NewEvent struct {
 	// QueueID is the ingest_queue row the event came from; saving removes it.
@@ -482,11 +503,11 @@ func (q *queries) findOrCreateIssue(ctx context.Context, e NewEvent, counters *i
 	now, ts := q.nowMillis(), db.Millis(e.Timestamp)
 	issue = issueState{status: IssueUnresolved, lastSeen: ts}
 	err = q.writeRow(ctx, `
-		INSERT INTO issues (project_id, number, type, title, culprit, level, platform, metadata,
+		INSERT INTO issues (project_id, number, type, title, culprit, level, priority, platform, metadata,
 			first_seen_at, last_seen_at, first_release, last_release, grouping_version, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		RETURNING id`,
-		e.ProjectID, number, e.Type, e.Title, e.Culprit, e.Level, e.Platform, e.Metadata,
+		e.ProjectID, number, e.Type, e.Title, e.Culprit, e.Level, PriorityForLevel(e.Level), e.Platform, e.Metadata,
 		ts, ts, nullString(e.Release), nullString(e.Release), e.GroupingVersion, now, now).Scan(&issue.id)
 	if err != nil {
 		return issueState{}, false, err
@@ -610,6 +631,7 @@ type Issue struct {
 	Title             string
 	Culprit           string
 	Level             string
+	Priority          IssuePriority
 	Platform          string
 	Metadata          string
 	Status            IssueStatus
@@ -625,7 +647,7 @@ type Issue struct {
 	GroupingVersion   int
 }
 
-const issueColumns = `id, project_id, number, type, title, culprit, level, platform, metadata, status,
+const issueColumns = `id, project_id, number, type, title, culprit, level, priority, platform, metadata, status,
 	resolved_at, resolved_in_release, regressed_at, first_seen_at, last_seen_at, times_seen, users_seen,
 	first_release, last_release, grouping_version`
 
@@ -636,7 +658,7 @@ func scanIssue(row interface{ Scan(...any) error }) (Issue, error) {
 		firstSeen, lastSeen                   int64
 		resolvedIn, firstRelease, lastRelease sql.NullString
 	)
-	err := row.Scan(&i.ID, &i.ProjectID, &i.Number, &i.Type, &i.Title, &i.Culprit, &i.Level, &i.Platform, &i.Metadata,
+	err := row.Scan(&i.ID, &i.ProjectID, &i.Number, &i.Type, &i.Title, &i.Culprit, &i.Level, &i.Priority, &i.Platform, &i.Metadata,
 		&i.Status, &resolvedAt, &resolvedIn, &regressedAt, &firstSeen, &lastSeen, &i.TimesSeen, &i.UsersSeen,
 		&firstRelease, &lastRelease, &i.GroupingVersion)
 	if err != nil {
@@ -669,21 +691,6 @@ func (q *queries) Issues(ctx context.Context, projectID int64) ([]Issue, error) 
 func (q *queries) IssueByID(ctx context.Context, id int64) (Issue, error) {
 	i, err := scanIssue(q.queryRow(ctx, `SELECT `+issueColumns+` FROM issues WHERE id = ?`, id))
 	return i, notFound(err)
-}
-
-// SetIssueStatus changes an issue's status. resolvedInRelease applies only to resolving: events
-// from releases older than it do not reopen the issue.
-func (q *queries) SetIssueStatus(ctx context.Context, id int64, status IssueStatus, resolvedInRelease string) error {
-	now := q.nowMillis()
-	var resolvedAt sql.NullInt64
-	if status == IssueResolved {
-		resolvedAt = sql.NullInt64{Int64: now, Valid: true}
-	} else {
-		resolvedInRelease = ""
-	}
-	return affectedOne(q.exec(ctx, `
-		UPDATE issues SET status = ?, resolved_at = ?, resolved_in_release = ?, regressed_at = NULL, updated_at = ?
-		WHERE id = ?`, status, resolvedAt, nullString(resolvedInRelease), now, id))
 }
 
 // StoredEvent is an event row; Payload is the encoded event.

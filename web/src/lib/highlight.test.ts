@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { highlight } from './highlight'
+import { highlight, highlightLines } from './highlight'
 
 describe('highlight', () => {
   it('colors tokens', async () => {
@@ -24,5 +24,18 @@ describe('highlight', () => {
       expect(html).not.toContain('<img')
       expect(html).toMatch(/&(lt|#60|#x3C);img/i)
     }
+  })
+})
+
+describe('highlightLines', () => {
+  it('returns one colored line per line, blank ones included', async () => {
+    const lines = await highlightLines(['def f():', '', '    return "<b>"'], 'python')
+    expect(lines).toHaveLength(3)
+    expect(lines[0]).toContain('<span style="color:')
+    expect(lines[2]).not.toContain('<b>')
+  })
+
+  it('escapes lines of languages without a grammar', async () => {
+    expect(await highlightLines(['a <b>', 'c'], 'text')).toEqual(['a &#60;b&#62;', 'c'])
   })
 })

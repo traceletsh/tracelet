@@ -299,7 +299,7 @@ func TestRegressions(t *testing.T) {
 
 	// Plain resolve: only events after the resolution reopen it.
 	send("plain", "", now())
-	if err := e.s.SetIssueStatus(ctx, issue("plain").ID, store.IssueResolved, ""); err != nil {
+	if _, err := e.s.UpdateIssues(ctx, e.org.ID, []int64{issue("plain").ID}, store.IssueChange{Status: store.IssueResolved}); err != nil {
 		t.Fatal(err)
 	}
 	if res := send("plain", "", now().Add(-time.Minute)); res.Regressed != 0 || issue("plain").Status != store.IssueResolved {
@@ -315,7 +315,7 @@ func TestRegressions(t *testing.T) {
 
 	// Resolved in a release: old releases do not reopen it, the fixed one and newer do.
 	send("rel", "1.0", now())
-	if err := e.s.SetIssueStatus(ctx, issue("rel").ID, store.IssueResolved, "2.0"); err != nil {
+	if _, err := e.s.UpdateIssues(ctx, e.org.ID, []int64{issue("rel").ID}, store.IssueChange{Status: store.IssueResolved, ResolvedInRelease: "2.0"}); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.advance(time.Second)
@@ -335,7 +335,7 @@ func TestRegressions(t *testing.T) {
 
 	// Events without a release cannot show they ran old code.
 	send("norel", "1.0", now())
-	if err := e.s.SetIssueStatus(ctx, issue("norel").ID, store.IssueResolved, "9.0"); err != nil {
+	if _, err := e.s.UpdateIssues(ctx, e.org.ID, []int64{issue("norel").ID}, store.IssueChange{Status: store.IssueResolved, ResolvedInRelease: "9.0"}); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.advance(time.Second)
@@ -345,7 +345,7 @@ func TestRegressions(t *testing.T) {
 
 	// Ignored issues stay ignored but keep counting.
 	send("ignored", "", now())
-	if err := e.s.SetIssueStatus(ctx, issue("ignored").ID, store.IssueIgnored, "1.0"); err != nil {
+	if _, err := e.s.UpdateIssues(ctx, e.org.ID, []int64{issue("ignored").ID}, store.IssueChange{Status: store.IssueIgnored, ResolvedInRelease: "1.0"}); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.advance(time.Second)
@@ -355,8 +355,8 @@ func TestRegressions(t *testing.T) {
 	if i := issue("ignored"); i.Status != store.IssueIgnored || i.TimesSeen != 2 || i.ResolvedInRelease != "" {
 		t.Errorf("ignored = %+v", i)
 	}
-	if err := e.s.SetIssueStatus(ctx, 999999, store.IssueResolved, ""); err == nil {
-		t.Error("unknown issue accepted")
+	if n, err := e.s.UpdateIssues(ctx, e.org.ID, []int64{999999}, store.IssueChange{Status: store.IssueResolved}); n != 0 || err != nil {
+		t.Errorf("unknown issue: changed %d, %v", n, err)
 	}
 }
 

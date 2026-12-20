@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useRouterState } from '@tanstack/react-router'
 import {
+  Bug,
   Check,
   ChevronsUpDown,
   FolderKanban,
@@ -42,6 +43,7 @@ import {
 } from '@/components/ui/sidebar'
 import { useLogout } from '@/components/use-logout'
 import { type Me, meQuery, type Organization, useMe } from '@/lib/auth'
+import { issueQuery } from '@/lib/issues'
 import { projectQuery } from '@/lib/projects'
 
 export const Route = createFileRoute('/_app/o/$orgSlug')({
@@ -99,7 +101,22 @@ function Breadcrumb() {
   const [section, slug, sub] = pathname.slice(base.length + 1).split('/')
 
   const crumbs: ReactNode[] = []
-  if (section === 'projects') {
+  if (section === 'issues') {
+    crumbs.push(
+      slug ? (
+        <Link
+          to="/o/$orgSlug/issues"
+          params={{ orgSlug: org.slug }}
+          className="hover:text-foreground"
+        >
+          Issues
+        </Link>
+      ) : (
+        'Issues'
+      ),
+    )
+    if (slug) crumbs.push(<IssueName orgSlug={org.slug} id={slug} />)
+  } else if (section === 'projects') {
     crumbs.push(
       slug ? (
         <Link
@@ -147,12 +164,18 @@ function ProjectName({ orgSlug, slug }: { orgSlug: string; slug: string }) {
   return project.data?.name ?? slug
 }
 
+function IssueName({ orgSlug, id }: { orgSlug: string; id: string }) {
+  const issue = useQuery({ ...issueQuery(orgSlug, id), enabled: false })
+  return issue.data?.short_id ?? id
+}
+
 function AppSidebar() {
   const org = useOrganization()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const base = `/o/${org.slug}`
   const inSettings = pathname.startsWith(`${base}/settings`)
   const inProjects = pathname.startsWith(`${base}/projects`)
+  const inIssues = pathname.startsWith(`${base}/issues`)
 
   return (
     <Sidebar collapsible="icon">
@@ -172,6 +195,14 @@ function AppSidebar() {
                   <Link to="/o/$orgSlug" params={{ orgSlug: org.slug }}>
                     <LayoutDashboard />
                     <span>Overview</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Issues" isActive={inIssues}>
+                  <Link to="/o/$orgSlug/issues" params={{ orgSlug: org.slug }}>
+                    <Bug />
+                    <span>Issues</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

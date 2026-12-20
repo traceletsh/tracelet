@@ -1,0 +1,429 @@
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import { api } from './api'
+import { timeAgo } from './time'
+
+export type IssueStatus = 'unresolved' | 'resolved' | 'ignored'
+export type IssueSort = 'last_seen' | 'first_seen' | 'events' | 'users'
+export type Level = 'fatal' | 'error' | 'warning' | 'info' | 'debug'
+export type IssuePriority = 'high' | 'medium' | 'low'
+
+export interface Issue {
+  id: number
+  short_id: string
+  number: number
+  project: { id: number; slug: string; name: string; platform: string }
+  type: 'error' | 'default'
+  title: string
+  culprit: string
+  level: Level
+  priority: IssuePriority
+  platform: string
+  metadata: { type?: string; value?: string; filename?: string; function?: string }
+  status: IssueStatus
+  resolved_at: string | null
+  resolved_in_release: string | null
+  regressed_at: string | null
+  first_seen_at: string
+  last_seen_at: string
+  events: number
+  users: number
+  first_release: string | null
+  last_release: string | null
+  stats_24h: number[]
+  // Only on a single issue: events per hour over the last 30 days, oldest first, ending with
+  // the current hour.
+  hourly_30d?: number[]
+}
+
+export interface IssuePage {
+  issues: Issue[]
+  next_cursor: string | null
+  // Only on the first page: how many issues each status tab holds under the other filters.
+  counts?: Record<IssueStatus, number>
+}
+
+export interface IssueFilters {
+  status: IssueStatus | 'all'
+  // priorities is empty when no priority filter applies.
+  priorities: IssuePriority[]
+  sort: IssueSort
+  project?: string
+  query?: string
+}
+
+export const statusFilters: { value: IssueFilters['status']; label: string }[] = [
+  { value: 'unresolved', label: 'Unresolved' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'ignored', label: 'Ignored' },
+  { value: 'all', label: 'All' },
+]
+
+export const priorities: { value: IssuePriority; label: string }[] = [
+  { value: 'high', label: 'High' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'low', label: 'Low' },
+]
+
+const priorityOrder = priorities.map((p) => p.value)
+
+// New issues take their priority from their level, so low priority is mostly info and debug
+// messages: rarely problems to fix, and the list starts without them.
+export const defaultPriorities: IssuePriority[] = ['high', 'medium']
+
+// In the URL, priorities are one comma-separated value ("high,medium"), "all" once cleared, or
+// absent for the default.
+export function parsePriorities(value: unknown): IssuePriority[] {
+  if (value === 'all') return []
+  if (typeof value !== 'string') return defaultPriorities
+  const picked = priorityOrder.filter((p) => value.split(',').includes(p))
+  return picked.length ? picked : defaultPriorities
+}
+
+export function prioritiesParam(picked: IssuePriority[]): string | undefined {
+  if (picked.join() === defaultPriorities.join()) return undefined
+  return picked.length ? picked.join(',') : 'all'
+}
+
+export function togglePriority(picked: IssuePriority[], p: IssuePriority): IssuePriority[] {
+  return priorityOrder.filter((o) => (o === p ? !picked.includes(o) : picked.includes(o)))
+}
+
+export function prioritiesLabel(picked: IssuePriority[]): string {
+  if (!picked.length || picked.length === priorityOrder.length) return 'All priorities'
+  const names = picked.join(', ')
+  return names.charAt(0).toUpperCase() + names.slice(1)
+}
+
+export const sorts: { value: IssueSort; label: string }[] = [
+  { value: 'last_seen', label: 'Last seen' },
+  { value: 'first_seen', label: 'First seen' },
+  { value: 'events', label: 'Events' },
+  { value: 'users', label: 'Users' },
+]
+
+// parseIssueFilters reads the list's filters from the URL, falling back to defaults for
+// anything missing or unknown, so an old or hand-edited link still opens.
+export function parseIssueFilters(search: Record<string, unknown>): IssueFilters {
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+  const status = statusFilters.find((s) => s.value === search.status)?.value ?? 'unresolved'
+  const sort = sorts.find((s) => s.value === search.sort)?.value ?? 'last_seen'
+  return {
+    status,
+    priorities: parsePriorities(search.priority),
+    sort,
+    project: text(search.project),
+    query: text(search.query),
+  }
+}
+
+export function issuesQuery(orgSlug: string, filters: IssueFilters) {
+  return infiniteQueryOptions({
+    queryKey: ['organizations', orgSlug, 'issues', 'list', filters],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ status: filters.status, sort: filters.sort })
+      for (const p of filters.priorities) {
+        params.append('priority', p)
+      }
+      if (filters.project) params.set('project', filters.project)
+      if (filters.query) params.set('query', filters.query)
+      if (pageParam) params.set('cursor', pageParam)
+      return api<IssuePage>('GET', `/organizations/${orgSlug}/issues?${params}`)
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_cursor,
+  })
+}
+
+export function issueQuery(orgSlug: string, issueId: string) {
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'issues', 'detail', issueId],
+    queryFn: () => api<Issue>('GET', `/organizations/${orgSlug}/issues/${issueId}`),
+  })
+}
+
+export interface Frame {
+  filename?: string
+  abs_path?: string
+  module?: string
+  function?: string
+  package?: string
+  lineno?: number
+  colno?: number
+  in_app?: boolean
+  context_line?: string
+  pre_context?: string[]
+  post_context?: string[]
+  vars?: Record<string, unknown>
+}
+
+export interface Exception {
+  type?: string
+  value?: string
+  module?: string
+  mechanism?: { type?: string; handled?: boolean; synthetic?: boolean }
+  stacktrace?: { frames: Frame[] }
+}
+
+export interface Breadcrumb {
+  timestamp: string
+  type?: string
+  category?: string
+  message?: string
+  level?: Level
+  data?: Record<string, unknown>
+}
+
+export interface EventData {
+  event_id: string
+  timestamp: string
+  received: string
+  platform: string
+  level: Level
+  logger?: string
+  message?: string
+  exceptions?: Exception[]
+  stacktrace?: { frames: Frame[] }
+  release?: string
+  environment?: string
+  server_name?: string
+  transaction?: string
+  user?: {
+    id?: string
+    email?: string
+    username?: string
+    name?: string
+    ip_address?: string
+    segment?: string
+    data?: Record<string, unknown>
+  }
+  tags?: Record<string, string>
+  contexts?: Record<string, unknown>
+  request?: {
+    url?: string
+    method?: string
+    query_string?: string
+    headers?: Record<string, string>
+    cookies?: string
+    data?: unknown
+    env?: Record<string, string>
+  }
+  breadcrumbs?: Breadcrumb[]
+  fingerprint?: string[]
+  trace_id?: string
+  span_id?: string
+  sdk?: { name?: string; version?: string }
+  extra?: Record<string, unknown>
+}
+
+export interface IssueEvent {
+  id: string
+  issue_id: number
+  received_at: string
+  older_id: string | null
+  newer_id: string | null
+  position: number
+  total: number
+  event: EventData
+}
+
+export function issueEventQuery(orgSlug: string, issueId: string, eventId: string) {
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'issues', 'detail', issueId, 'events', eventId],
+    queryFn: () =>
+      api<IssueEvent>('GET', `/organizations/${orgSlug}/issues/${issueId}/events/${eventId}`),
+  })
+}
+
+export interface Release {
+  version: string
+  first_seen_at: string
+  last_seen_at: string
+}
+
+export function releasesQuery(orgSlug: string, projectSlug: string) {
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'projects', projectSlug, 'releases'],
+    queryFn: () =>
+      api<Release[]>('GET', `/organizations/${orgSlug}/projects/${projectSlug}/releases`),
+  })
+}
+
+// IssueChange changes status, priority or both; what is left out stays as it is.
+export interface IssueChange {
+  status?: IssueStatus
+  resolved_in_release?: string
+  priority?: IssuePriority
+}
+
+export function updateIssue(orgSlug: string, issueId: number, change: IssueChange) {
+  return api<Issue>('PATCH', `/organizations/${orgSlug}/issues/${issueId}`, change)
+}
+
+export function updateIssues(orgSlug: string, ids: number[], change: IssueChange) {
+  return api<{ updated: number }>('PATCH', `/organizations/${orgSlug}/issues`, {
+    ids,
+    ...change,
+  })
+}
+
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+
+// formatCount keeps counts short in lists: 999, 1.2K, 3.4M.
+export function formatCount(n: number): string {
+  return n < 1000 ? String(n) : compact.format(n)
+}
+
+function times(n: number): string {
+  if (n === 1) return 'once'
+  if (n === 2) return 'twice'
+  return `${n.toLocaleString()} times`
+}
+
+// impactSummary says in one sentence how much an issue matters, e.g. "Happened 42 times to 7
+// users, first 3 days ago and most recently 5 minutes ago."
+export function impactSummary(issue: Issue, now: Date = new Date()): string {
+  const users = issue.users
+    ? ` to ${issue.users.toLocaleString()} ${issue.users === 1 ? 'user' : 'users'}`
+    : ''
+  const last = timeAgo(issue.last_seen_at, now)
+  if (issue.events === 1) return `Happened once${users}, ${last}.`
+  const first = timeAgo(issue.first_seen_at, now)
+  return `Happened ${times(issue.events)}${users}, first ${first} and most recently ${last}.`
+}
+
+// splitTitle separates an error title into its type and message, "TypeError" and "x is not a
+// function", so the type can stand out.
+export function splitTitle(issue: Pick<Issue, 'type' | 'title' | 'metadata'>): {
+  type: string
+  message: string
+} {
+  const type = issue.metadata.type
+  if (issue.type === 'error' && type && issue.title.startsWith(`${type}: `)) {
+    return { type, message: issue.title.slice(type.length + 2) }
+  }
+  if (issue.type === 'error' && type && issue.title === type) return { type, message: '' }
+  return { type: '', message: issue.title }
+}
+
+export type FrameRow =
+  | { kind: 'frame'; frame: Frame; index: number }
+  | { kind: 'library'; frames: { frame: Frame; index: number }[] }
+
+// stackRows lists frames most recent call first, the way people read a stack trace. When the
+// trace has frames of the app's own code, runs of library frames fold into one row each;
+// without any, every frame shows, since library code is then all there is to see.
+export function stackRows(frames: Frame[], showAll = false): FrameRow[] {
+  const ordered = frames.map((frame, index) => ({ frame, index })).reverse()
+  const hasInApp = frames.some((f) => f.in_app)
+  if (showAll || !hasInApp) return ordered.map((f) => ({ kind: 'frame', ...f }))
+  const rows: FrameRow[] = []
+  for (const f of ordered) {
+    const prev = rows[rows.length - 1]
+    if (f.frame.in_app) rows.push({ kind: 'frame', ...f })
+    else if (prev?.kind === 'library') prev.frames.push(f)
+    else rows.push({ kind: 'library', frames: [f] })
+  }
+  return rows
+}
+
+// frameLocation names where a frame is: its file, or its module when there is no file.
+export function frameLocation(frame: Frame): string {
+  return frame.filename || frame.abs_path || frame.module || frame.package || '<unknown>'
+}
+
+export function hasContext(frame: Frame): boolean {
+  return !!frame.context_line || !!frame.vars
+}
+
+// contextLines numbers a frame's source lines around the one that ran.
+export function contextLines(
+  frame: Frame,
+): { number: number | null; text: string; current: boolean }[] {
+  if (frame.context_line === undefined) return []
+  const pre = frame.pre_context ?? []
+  const post = frame.post_context ?? []
+  const at = frame.lineno ?? null
+  const number = (offset: number) => (at === null ? null : at + offset)
+  return [
+    ...pre.map((text, i) => ({ number: number(i - pre.length), text, current: false })),
+    { number: at, text: frame.context_line, current: true },
+    ...post.map((text, i) => ({ number: number(i + 1), text, current: false })),
+  ]
+}
+
+// formatValue shows any JSON value in one line: strings as they are, the rest as JSON.
+export function formatValue(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value === null || value === undefined) return ''
+  return JSON.stringify(value)
+}
+
+export interface DayCount {
+  day: Date
+  count: number
+}
+
+// localDays adds up hourly counts, the last of them for the hour containing now, into the
+// viewer's calendar days, oldest first and ending today. The first day may be partly covered.
+export function localDays(hourly: number[], days: number, now: Date = new Date()): DayCount[] {
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const today = startOfDay(now)
+  const out: DayCount[] = []
+  for (let i = days - 1; i >= 0; i--) {
+    out.push({
+      day: new Date(today.getFullYear(), today.getMonth(), today.getDate() - i),
+      count: 0,
+    })
+  }
+  const currentHour = new Date(now)
+  currentHour.setMinutes(0, 0, 0)
+  hourly.forEach((count, i) => {
+    if (!count) return
+    const at = new Date(currentHour.getTime() - (hourly.length - 1 - i) * 3600_000)
+    const day = startOfDay(at).getTime()
+    const bucket = out.find((d) => d.day.getTime() === day)
+    if (bucket) bucket.count += count
+  })
+  return out
+}
+
+// beforeEvent says how long before the event something happened, e.g. "2.1s before", or after
+// it for breadcrumbs an SDK recorded late.
+export function beforeEvent(at: string, event: string): string {
+  const ms = new Date(event).getTime() - new Date(at).getTime()
+  const abs = Math.abs(ms)
+  let span: string
+  if (abs < 1000) span = `${abs}ms`
+  else if (abs < 60_000) span = `${(abs / 1000).toFixed(abs < 10_000 ? 1 : 0)}s`
+  else if (abs < 3600_000)
+    span = `${Math.floor(abs / 60_000)}m ${Math.floor((abs % 60_000) / 1000)}s`
+  else span = `${Math.floor(abs / 3600_000)}h ${Math.floor((abs % 3600_000) / 60_000)}m`
+  if (ms === 0) return 'at the event'
+  return `${span} ${ms > 0 ? 'before' : 'after'}`
+}
+
+const extensionLanguages: Record<string, string> = {
+  py: 'python',
+  go: 'go',
+  js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  jsx: 'javascript',
+  ts: 'javascript',
+  tsx: 'javascript',
+}
+
+const platformLanguages: Record<string, string> = {
+  python: 'python',
+  go: 'go',
+  javascript: 'javascript',
+  node: 'javascript',
+}
+
+// frameLanguage picks the grammar to color a frame's source with: from its file's extension,
+// else from the event's platform.
+export function frameLanguage(frame: Frame, platform: string): string {
+  const file = frame.filename || frame.abs_path || ''
+  const ext = file.includes('.') ? file.slice(file.lastIndexOf('.') + 1).toLowerCase() : ''
+  return extensionLanguages[ext] ?? platformLanguages[platform] ?? 'text'
+}

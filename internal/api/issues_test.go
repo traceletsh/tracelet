@@ -1,0 +1,226 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/tracelet-sh/tracelet/internal/event"
+	"github.com/tracelet-sh/tracelet/internal/store"
+)
+
+// saveIssueEvent stores an event under the issue for hash, as the digest would; its level is
+// error unless given.
+func (e *env) saveIssueEvent(projectID int64, eventID, hash, title, release string, at time.Time, level ...event.Level) {
+	lvl := event.LevelError
+	if len(level) > 0 {
+		lvl = level[0]
+	}
+	e.t.Helper()
+	ctx := e.t.Context()
+	err := e.store.EnqueueEvents(ctx, []store.QueuedEvent{{ProjectID: projectID, Kind: store.KindSentryEvent, EventID: eventID, Payload: []byte("{}"), ReceivedAt: at}})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	claimed, err := e.store.ClaimEvents(ctx, store.KindSentryEvent, "test", 10, time.Minute)
+	if err != nil || len(claimed) != 1 {
+		e.t.Fatalf("claimed %d: %v", len(claimed), err)
+	}
+	payload, err := event.Encode(&event.Event{
+		EventID: eventID, ProjectID: projectID, Timestamp: at, Received: at, Level: lvl,
+		Platform: "python", Message: title, Release: release,
+		Exceptions: []event.Exception{{Type: "ValueError", Value: title, Stacktrace: &event.Stacktrace{
+			Frames: []event.Frame{{Filename: "app.py", Function: "checkout", Lineno: 12}},
+		}}},
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	_, err = e.store.SaveEvents(ctx, []store.NewEvent{{
+		QueueID: claimed[0].ID, ProjectID: projectID, EventID: eventID, Hash: hash, GroupingVersion: 1,
+		Type: "error", Title: "ValueError: " + title, Culprit: "app in checkout", Metadata: `{"type":"ValueError"}`,
+		Level: string(lvl), Platform: "python", Timestamp: at, ReceivedAt: at, Release: release, Payload: payload,
+	}})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestIssues(t *testing.T) {
+	e := newEnv(t, func(c *config.Auth) { c.AllowSignup = true })
+	owner := e.setUp()
+	var shop, worker projectJSON
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects",
+		createProjectRequest{Name: "Shop", Platform: "python"}).decode(t, &shop)
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects",
+		createProjectRequest{Name: "Worker", Platform: "go"}).decode(t, &worker)
+
+	now := e.clock().Truncate(time.Hour).Add(30 * time.Minute)
+	e.mu.Lock()
+	e.now = now
+	e.mu.Unlock()
+	e.saveIssueEvent(shop.ID, "a1", "cart", "cart is empty", "1.0", now.Add(-50*time.Hour))
+	e.saveIssueEvent(shop.ID, "a2", "cart", "cart is empty", "1.1", now.Add(-2*time.Hour))
+	e.saveIssueEvent(shop.ID, "a3", "cart", "cart is empty", "1.1", now)
+	e.saveIssueEvent(worker.ID, "b1", "queue", "queue full", "", now.Add(-time.Minute))
+
+	const base = "/api/v1/organizations/default/issues"
+	list := func(query string) issuePageJSON {
+		t.Helper()
+		var page issuePageJSON
+		owner.expect(http.StatusOK, "GET", base+query, nil).decode(t, &page)
+		return page
+	}
+	page := list("")
+	if len(page.Issues) != 2 || page.NextCursor != nil || page.Counts[store.IssueUnresolved] != 2 || page.Counts[store.IssueIgnored] != 0 {
+		t.Fatalf("issues = %+v", page)
+	}
+	cart := page.Issues[0]
+	if cart.ShortID != "SHOP-1" || cart.Project.Slug != "shop" || cart.Events != 3 || cart.Title != "ValueError: cart is empty" ||
+		*cart.FirstRelease != "1.0" || *cart.LastRelease != "1.1" || string(cart.Metadata) != `{"type":"ValueError"}` {
+		t.Errorf("cart = %+v", cart)
+	}
+	if cart.Stats24h[23] != 1 || cart.Stats24h[21] != 1 || sum(cart.Stats24h) != 2 || cart.Hourly30d != nil {
+		t.Errorf("stats_24h = %v", cart.Stats24h)
+	}
+	if p := list("?project=worker"); len(p.Issues) != 1 || p.Issues[0].ShortID != "WORKER-1" {
+		t.Errorf("project filter = %+v", p.Issues)
+	}
+	if p := list("?query=" + url.QueryEscape("QUEUE")); len(p.Issues) != 1 || p.Issues[0].Title != "ValueError: queue full" {
+		t.Errorf("query = %+v", p.Issues)
+	}
+	first := list("?limit=1&sort=events")
+	if len(first.Issues) != 1 || first.Issues[0].ID != cart.ID || first.NextCursor == nil {
+		t.Fatalf("first page = %+v", first)
+	}
+	if next := list("?limit=1&sort=events&cursor=" + *first.NextCursor); len(next.Issues) != 1 || next.Issues[0].ShortID != "WORKER-1" || next.NextCursor != nil || next.Counts != nil {
+		t.Errorf("second page = %+v", next)
+	}
+	for _, bad := range []string{"?status=open", "?sort=title", "?limit=0", "?limit=101", "?project=nope", "?cursor=zzz"} {
+		if code := owner.do("GET", base+bad, nil).errorCode(t); code != "invalid" {
+			t.Errorf("%s: %s", bad, code)
+		}
+	}
+
+	issuePath := base + "/" + itoa(cart.ID)
+	var detail issueJSON
+	owner.expect(http.StatusOK, "GET", issuePath, nil).decode(t, &detail)
+	if h := detail.Hourly30d; len(h) != 720 || h[719] != 1 || h[717] != 1 || h[669] != 1 || sum(h) != 3 {
+		t.Errorf("hourly_30d = %v", detail.Hourly30d)
+	}
+
+	var latest issueEventJSON
+	owner.expect(http.StatusOK, "GET", issuePath+"/events/latest", nil).decode(t, &latest)
+	if latest.ID != "a3" || latest.Position != 3 || latest.Total != 3 || latest.NewerID != nil || *latest.OlderID != "a2" || latest.Event.Exceptions[0].Stacktrace.Frames[0].Function != "checkout" {
+		t.Errorf("latest = %+v", latest)
+	}
+	var middle issueEventJSON
+	owner.expect(http.StatusOK, "GET", issuePath+"/events/a2", nil).decode(t, &middle)
+	if middle.Position != 2 || *middle.OlderID != "a1" || *middle.NewerID != "a3" || middle.Event.Release != "1.1" {
+		t.Errorf("a2 = %+v", middle)
+	}
+	owner.expect(http.StatusNotFound, "GET", issuePath+"/events/b1", nil)
+	var events eventPageJSON
+	owner.expect(http.StatusOK, "GET", issuePath+"/events", nil).decode(t, &events)
+	if len(events.Events) != 3 || events.Events[0].ID != "a3" || *events.Events[2].Release != "1.0" || events.NextCursor != nil {
+		t.Errorf("events = %+v", events)
+	}
+
+	var releases []releaseJSON
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/projects/shop/releases", nil).decode(t, &releases)
+	if len(releases) != 2 || releases[0].Version != "1.1" {
+		t.Errorf("releases = %+v", releases)
+	}
+
+	owner.expect(http.StatusOK, "PATCH", issuePath, map[string]string{"status": "resolved", "resolved_in_release": "1.2"}).decode(t, &detail)
+	if detail.Status != "resolved" || *detail.ResolvedInRelease != "1.2" || detail.ResolvedAt == nil {
+		t.Errorf("resolved = %+v", detail)
+	}
+	if p := list(""); len(p.Issues) != 1 || p.Issues[0].ShortID != "WORKER-1" {
+		t.Errorf("unresolved after resolving = %+v", p.Issues)
+	}
+	if p := list("?status=resolved&project=shop"); len(p.Issues) != 1 || p.Issues[0].ID != cart.ID || p.Counts[store.IssueResolved] != 1 || p.Counts[store.IssueUnresolved] != 0 {
+		t.Errorf("resolved list = %+v", p.Issues)
+	}
+	for _, bad := range []map[string]string{{"status": "fixed"}, {"status": "ignored", "resolved_in_release": "1.2"}} {
+		if code := owner.do("PATCH", issuePath, bad).errorCode(t); code != "invalid" {
+			t.Errorf("%v: %s", bad, code)
+		}
+	}
+
+	var bulk map[string]int64
+	owner.expect(http.StatusOK, "PATCH", base, map[string]any{"ids": []int64{cart.ID, page.Issues[1].ID}, "status": "ignored"}).decode(t, &bulk)
+	if bulk["updated"] != 2 || len(list("?status=ignored").Issues) != 2 {
+		t.Errorf("bulk = %v", bulk)
+	}
+	if code := owner.do("PATCH", base, map[string]any{"ids": []int64{}, "status": "ignored"}).errorCode(t); code != "invalid" {
+		t.Errorf("empty bulk: %s", code)
+	}
+
+	// Levels narrow the list, and its tab counts with it.
+	e.saveIssueEvent(worker.ID, "c1", "cache", "cache warmed", "", now, event.LevelDebug)
+	if p := list("?status=all&level=debug"); len(p.Issues) != 1 || p.Issues[0].Level != "debug" ||
+		p.Counts[store.IssueUnresolved] != 1 || p.Counts[store.IssueIgnored] != 0 {
+		t.Errorf("debug only = %+v", p)
+	}
+	if p := list("?status=all&level=fatal&level=error&level=warning"); len(p.Issues) != 2 ||
+		p.Counts[store.IssueIgnored] != 2 || p.Counts[store.IssueUnresolved] != 0 {
+		t.Errorf("errors and warnings = %+v", p)
+	}
+	if code := owner.do("GET", base+"?level=critical", nil).errorCode(t); code != "invalid" {
+		t.Errorf("unknown level: %s", code)
+	}
+
+	// Priority starts from the level and changes on its own, leaving the status alone.
+	if p := list("?priority=low"); len(p.Issues) != 1 || p.Issues[0].Priority != "low" || p.Issues[0].Level != "debug" {
+		t.Errorf("low priority = %+v", p.Issues)
+	}
+	owner.expect(http.StatusOK, "PATCH", issuePath, map[string]string{"priority": "low"}).decode(t, &detail)
+	if detail.Priority != "low" || detail.Status != "ignored" {
+		t.Errorf("lowered = %+v", detail)
+	}
+	owner.expect(http.StatusOK, "PATCH", base, map[string]any{"ids": []int64{page.Issues[1].ID}, "priority": "medium", "status": "unresolved"}).decode(t, &bulk)
+	if p := list("?priority=high&priority=medium"); bulk["updated"] != 1 || len(p.Issues) != 1 || p.Issues[0].Priority != "medium" {
+		t.Errorf("high and medium = %+v", p.Issues)
+	}
+	if p := list("?status=all&priority=low"); len(p.Issues) != 2 {
+		t.Errorf("low = %+v", p.Issues)
+	}
+	for _, bad := range []map[string]string{{}, {"priority": "urgent"}} {
+		if code := owner.do("PATCH", issuePath, bad).errorCode(t); code != "invalid" {
+			t.Errorf("%v: %s", bad, code)
+		}
+	}
+	if code := owner.do("GET", base+"?priority=urgent", nil).errorCode(t); code != "invalid" {
+		t.Errorf("unknown priority: %s", code)
+	}
+
+	// Another organization can neither see nor change these issues.
+	outsider := e.client()
+	outsider.expect(http.StatusCreated, "POST", "/api/v1/auth/signup", account("Eve", "eve@example.com"))
+	eveOrg := outsider.me().Organizations[0].Slug
+	outsider.expect(http.StatusNotFound, "GET", base, nil)
+	outsider.expect(http.StatusNotFound, "GET", "/api/v1/organizations/"+eveOrg+"/issues/"+itoa(cart.ID), nil)
+	var eveBulk map[string]int64
+	outsider.expect(http.StatusOK, "PATCH", "/api/v1/organizations/"+eveOrg+"/issues",
+		map[string]any{"ids": []int64{cart.ID}, "status": "unresolved"}).decode(t, &eveBulk)
+	if eveBulk["updated"] != 0 {
+		t.Error("another organization changed an issue")
+	}
+	if p := outsider.do("GET", "/api/v1/organizations/"+eveOrg+"/issues", nil); p.status != http.StatusOK {
+		t.Errorf("own empty list = %d", p.status)
+	}
+	owner.expect(http.StatusNotFound, "GET", base+"/abc", nil)
+	owner.expect(http.StatusNotFound, "GET", base+"/"+fmt.Sprint(cart.ID+1000), nil)
+}
+
+func sum(values []int64) int64 {
+	var n int64
+	for _, v := range values {
+		n += v
+	}
+	return n
+}
