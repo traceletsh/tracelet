@@ -57,19 +57,25 @@ function Overview() {
         <StatLink
           label="Unresolved"
           value={o?.unresolved}
-          to={{ project: projectSlug, priority: 'all' }}
+          to={{ project: projectSlug, period: 'all', priority: 'all' }}
         />
         <StatLink
           label="High priority"
           value={o?.high_priority}
-          to={{ project: projectSlug, priority: 'high' }}
+          to={{ project: projectSlug, period: 'all', priority: 'high' }}
           icon={<PriorityIcon priority="high" />}
         />
         <StatLink label="Regressed" value={o?.regressed} hint="Resolved, then seen again" />
         <StatLink
           label="New in 7 days"
           value={o?.new_7d}
-          to={{ project: projectSlug, priority: 'all', status: 'all', sort: 'first_seen' }}
+          to={{
+            project: projectSlug,
+            period: '7d',
+            priority: 'all',
+            status: 'all',
+            sort: 'first_seen',
+          }}
         />
       </div>
 
@@ -83,8 +89,10 @@ function Overview() {
   )
 }
 
+// The counts cover all time, except new issues, so their links say which period to show.
 type IssueSearch = {
   project: string
+  period: 'all' | '7d'
   priority?: string
   status?: 'all'
   sort?: 'first_seen'

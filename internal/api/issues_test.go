@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,6 +142,40 @@ func TestIssues(t *testing.T) {
 	if overview.Unresolved != 1 || overview.HighPriority != 1 || overview.Regressed != 0 || overview.New7d != 1 ||
 		len(h) != 14*24 || sum(h) != 3 || h[len(h)-1] != 1 || h[len(h)-3] != 1 || h[len(h)-51] != 1 {
 		t.Errorf("overview = %+v", overview)
+	}
+
+	// A period keeps issues seen within it and counts within it.
+	p := list("?period=24h&sort=events")
+	if len(p.Issues) != 2 || p.Issues[0].ShortID != "SHOP-1" || *p.Issues[0].PeriodEvents != 2 ||
+		p.Issues[0].Events != 3 || len(p.Issues[0].PeriodHourly) != 24 || sum(p.Issues[0].PeriodHourly) != 2 {
+		t.Errorf("last 24 hours = %+v", p.Issues)
+	}
+	if p := list(""); p.Issues[0].PeriodEvents != nil || p.Issues[0].PeriodHourly != nil {
+		t.Errorf("without a period = %+v", p.Issues[0])
+	}
+	if p := list("?release=1.0&period=7d"); len(p.Issues) != 1 || p.Issues[0].ShortID != "SHOP-1" {
+		t.Errorf("release 1.0 = %+v", p.Issues)
+	}
+	if p := list("?environment=production"); len(p.Issues) != 0 {
+		t.Errorf("no environments yet = %+v", p.Issues)
+	}
+	for _, bad := range []string{"?period=1y", "?release=", "?environment=" + strings.Repeat("x", 201)} {
+		if code := owner.do("GET", base+bad, nil).errorCode(t); code != "invalid" {
+			t.Errorf("%s: %s", bad, code)
+		}
+	}
+	var orgReleases []releaseJSON
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/releases?project=shop&query=1.", nil).decode(t, &orgReleases)
+	if len(orgReleases) != 2 || orgReleases[0].Version != "1.1" {
+		t.Errorf("organization releases = %+v", orgReleases)
+	}
+	var envs []string
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/environments", nil).decode(t, &envs)
+	if envs == nil || len(envs) != 0 {
+		t.Errorf("environments = %v", envs)
+	}
+	if code := owner.do("GET", "/api/v1/organizations/default/environments?project=nope", nil).errorCode(t); code != "invalid" {
+		t.Errorf("unknown project: %s", code)
 	}
 
 	owner.expect(http.StatusOK, "PATCH", issuePath, map[string]string{"status": "resolved", "resolved_in_release": "1.2"}).decode(t, &detail)

@@ -655,6 +655,10 @@ type Issue struct {
 	FirstRelease      string
 	LastRelease       string
 	GroupingVersion   int
+	// PeriodEvents and PeriodUsers count from a list's IssueFilter.Since on; without one, and
+	// outside lists, they are TimesSeen and UsersSeen.
+	PeriodEvents int64
+	PeriodUsers  int64
 }
 
 const issueColumns = `id, project_id, number, type, title, culprit, level, priority, platform, metadata, status,
@@ -677,6 +681,7 @@ func scanIssue(row interface{ Scan(...any) error }) (Issue, error) {
 	i.ResolvedAt, i.RegressedAt = nullMillis(resolvedAt), nullMillis(regressedAt)
 	i.FirstSeenAt, i.LastSeenAt = db.FromMillis(firstSeen), db.FromMillis(lastSeen)
 	i.ResolvedInRelease, i.FirstRelease, i.LastRelease = resolvedIn.String, firstRelease.String, lastRelease.String
+	i.PeriodEvents, i.PeriodUsers = i.TimesSeen, i.UsersSeen
 	return i, nil
 }
 

@@ -30,6 +30,11 @@ export interface Issue {
   first_release: string | null
   last_release: string | null
   stats_24h: number[]
+  // With a list's period other than all time: events and users within it, and events per hour
+  // over it, oldest first, ending with the current hour.
+  period_events?: number
+  period_users?: number
+  period_hourly?: number[]
   // Only on a single issue: events per hour over the last 30 days, oldest first, ending with
   // the current hour.
   hourly_30d?: number[]
@@ -42,13 +47,51 @@ export interface IssuePage {
   counts?: Record<IssueStatus, number>
 }
 
+export type Period = '24h' | '7d' | '14d' | '30d' | '90d' | 'all'
+
+export const periods: { value: Period; label: string; days: number }[] = [
+  { value: '24h', label: 'Last 24 hours', days: 1 },
+  { value: '7d', label: 'Last 7 days', days: 7 },
+  { value: '14d', label: 'Last 14 days', days: 14 },
+  { value: '30d', label: 'Last 30 days', days: 30 },
+  { value: '90d', label: 'Last 90 days', days: 90 },
+  { value: 'all', label: 'All time', days: 0 },
+]
+
+export const defaultPeriod: Period = '14d'
+
+// IssueFilters are a list's filters. The scope (projects, environments, releases and period)
+// says where and when to look and is shared by pages; the rest picks issues within it.
+// Empty lists mean no filter.
 export interface IssueFilters {
+  projects: string[]
+  environments: string[]
+  releases: string[]
+  period: Period
   status: IssueStatus | 'all'
-  // priorities is empty when no priority filter applies.
   priorities: IssuePriority[]
   sort: IssueSort
-  project?: string
   query?: string
+}
+
+export const scopeKeys = ['project', 'environment', 'release', 'period'] as const
+
+// In the URL, lists are one comma-separated value, as in project=shop,worker.
+export function parseList(value: unknown): string[] {
+  if (typeof value === 'number') return [String(value)]
+  if (typeof value !== 'string') return []
+  return [
+    ...new Set(
+      value
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean),
+    ),
+  ]
+}
+
+export function listParam(values: string[]): string | undefined {
+  return values.length ? values.join(',') : undefined
 }
 
 export const statusFilters: { value: IssueFilters['status']; label: string }[] = [
@@ -84,16 +127,6 @@ export function prioritiesParam(picked: IssuePriority[]): string | undefined {
   return picked.length ? picked.join(',') : 'all'
 }
 
-export function togglePriority(picked: IssuePriority[], p: IssuePriority): IssuePriority[] {
-  return priorityOrder.filter((o) => (o === p ? !picked.includes(o) : picked.includes(o)))
-}
-
-export function prioritiesLabel(picked: IssuePriority[]): string {
-  if (!picked.length || picked.length === priorityOrder.length) return 'All priorities'
-  const names = picked.join(', ')
-  return names.charAt(0).toUpperCase() + names.slice(1)
-}
-
 export const sorts: { value: IssueSort; label: string }[] = [
   { value: 'last_seen', label: 'Last seen' },
   { value: 'first_seen', label: 'First seen' },
@@ -108,10 +141,13 @@ export function parseIssueFilters(search: Record<string, unknown>): IssueFilters
   const status = statusFilters.find((s) => s.value === search.status)?.value ?? 'unresolved'
   const sort = sorts.find((s) => s.value === search.sort)?.value ?? 'last_seen'
   return {
+    projects: parseList(search.project),
+    environments: parseList(search.environment),
+    releases: parseList(search.release),
+    period: periods.find((p) => p.value === search.period)?.value ?? defaultPeriod,
     status,
     priorities: parsePriorities(search.priority),
     sort,
-    project: text(search.project),
     query: text(search.query),
   }
 }
@@ -121,10 +157,15 @@ export function issuesQuery(orgSlug: string, filters: IssueFilters) {
     queryKey: ['organizations', orgSlug, 'issues', 'list', filters],
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ status: filters.status, sort: filters.sort })
-      for (const p of filters.priorities) {
-        params.append('priority', p)
+      for (const [name, values] of [
+        ['project', filters.projects],
+        ['environment', filters.environments],
+        ['release', filters.releases],
+        ['priority', filters.priorities],
+      ] as const) {
+        for (const v of values) params.append(name, v)
       }
-      if (filters.project) params.set('project', filters.project)
+      if (filters.period !== 'all') params.set('period', filters.period)
       if (filters.query) params.set('query', filters.query)
       if (pageParam) params.set('cursor', pageParam)
       return api<IssuePage>('GET', `/organizations/${orgSlug}/issues?${params}`)
@@ -245,6 +286,24 @@ export function releasesQuery(orgSlug: string, projectSlug: string) {
     queryKey: ['organizations', orgSlug, 'projects', projectSlug, 'releases'],
     queryFn: () =>
       api<Release[]>('GET', `/organizations/${orgSlug}/projects/${projectSlug}/releases`),
+  })
+}
+
+export function environmentsQuery(orgSlug: string, projects: string[]) {
+  const params = new URLSearchParams()
+  for (const p of projects) params.append('project', p)
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'environments', projects],
+    queryFn: () => api<string[]>('GET', `/organizations/${orgSlug}/environments?${params}`),
+  })
+}
+
+export function organizationReleasesQuery(orgSlug: string, projects: string[], query: string) {
+  const params = new URLSearchParams({ query })
+  for (const p of projects) params.append('project', p)
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'releases', projects, query],
+    queryFn: () => api<Release[]>('GET', `/organizations/${orgSlug}/releases?${params}`),
   })
 }
 

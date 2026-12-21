@@ -61,6 +61,11 @@ type issueJSON struct {
 	// Hourly30d counts events per hour over the last 30 days, oldest first, only on a single
 	// issue. Hours rather than days let the browser draw days in the viewer's time zone.
 	Hourly30d []int64 `json:"hourly_30d,omitempty"`
+	// With a list's period: events and users within it, and events per hour over it, oldest
+	// first, ending with the current hour.
+	PeriodEvents *int64  `json:"period_events,omitempty"`
+	PeriodUsers  *int64  `json:"period_users,omitempty"`
+	PeriodHourly []int64 `json:"period_hourly,omitempty"`
 }
 
 func optional(s string) *string {
@@ -148,6 +153,15 @@ type issuePageJSON struct {
 	Counts map[store.IssueStatus]int64 `json:"counts,omitempty"`
 }
 
+// issuePeriods are the time ranges a list can cover, in hours.
+var issuePeriods = map[string]int{"24h": 24, "7d": 7 * 24, "14d": 14 * 24, "30d": 30 * 24, "90d": 90 * 24}
+
+const (
+	maxScopeValues = 50
+	maxValueLength = 200
+	releasesListed = 100
+)
+
 var issueLevels = []string{"fatal", "error", "warning", "info", "debug"}
 
 var issuePriorities = []store.IssuePriority{store.PriorityHigh, store.PriorityMedium, store.PriorityLow}
@@ -159,7 +173,9 @@ var issueStatuses = []store.IssueStatus{store.IssueUnresolved, store.IssueResolv
 func validStatus(s string) bool { return slices.Contains(issueStatuses, store.IssueStatus(s)) }
 
 // listIssues serves a page of the organization's issues. Query parameters: project (a slug,
-// repeatable), status (unresolved by default, or resolved, ignored or all), priority (high,
+// repeatable), environment and release (repeatable; issues seen in any), period (24h, 7d,
+// 14d, 30d or 90d: issues seen within it, with their events and users counted within it),
+// status (unresolved by default, or resolved, ignored or all), priority (high,
 // medium or low, repeatable; any by default), level (fatal, error, warning, info or debug,
 // repeatable; any by default), query (text in the title or
 // culprit), sort (last_seen, first_seen, events or users), cursor and limit.
@@ -201,6 +217,18 @@ func (a *API) listIssues(w http.ResponseWriter, r *http.Request, _ store.User, m
 		}
 		filter.Levels = append(filter.Levels, level)
 	}
+	filter.Environments = scopeValues(params["environment"], "environment", f)
+	filter.Releases = scopeValues(params["release"], "release", f)
+	hours := 0
+	if p := params.Get("period"); p != "" {
+		var ok bool
+		if hours, ok = issuePeriods[p]; !ok {
+			f["period"] = "Must be 24h, 7d, 14d, 30d or 90d."
+		}
+	}
+	if hours > 0 {
+		filter.Since = a.now().UTC().Truncate(time.Hour).Add(-time.Duration(hours-1) * time.Hour)
+	}
 	if len([]rune(filter.Query)) > maxQueryLength {
 		f["query"] = "Must be at most " + strconv.Itoa(maxQueryLength) + " characters."
 	}
@@ -211,24 +239,17 @@ func (a *API) listIssues(w http.ResponseWriter, r *http.Request, _ store.User, m
 		}
 		filter.Limit = n
 	}
-	projects, err := a.store.Projects(r.Context(), m.ID)
+	projects, ids, err := a.projectsNamed(r, m, params["project"], f)
 	if err != nil {
+		return err
+	}
+	filter.ProjectIDs = ids
+	if err := f.err(); err != nil {
 		return err
 	}
 	byID := map[int64]store.Project{}
 	for _, p := range projects {
 		byID[p.ID] = p
-	}
-	for _, slug := range params["project"] {
-		i := slices.IndexFunc(projects, func(p store.Project) bool { return p.Slug == slug })
-		if i < 0 {
-			f["project"] = "No project with this URL in the organization."
-			continue
-		}
-		filter.ProjectIDs = append(filter.ProjectIDs, projects[i].ID)
-	}
-	if err := f.err(); err != nil {
-		return err
 	}
 
 	page, err := a.store.ListIssues(r.Context(), filter)
@@ -250,10 +271,122 @@ func (a *API) listIssues(w http.ResponseWriter, r *http.Request, _ store.User, m
 		}
 	}
 	for _, i := range page.Issues {
-		out.Issues = append(out.Issues, toIssue(i, byID[i.ProjectID]))
+		issue := toIssue(i, byID[i.ProjectID])
+		if hours > 0 {
+			issue.PeriodEvents, issue.PeriodUsers = &i.PeriodEvents, &i.PeriodUsers
+		}
+		out.Issues = append(out.Issues, issue)
 	}
 	if err := a.addStats(r, out.Issues, false); err != nil {
 		return err
+	}
+	if err := a.addPeriodStats(r, out.Issues, hours); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// scopeValues checks a repeatable filter such as environment or release.
+func scopeValues(values []string, name string, f fieldErrors) []string {
+	if len(values) > maxScopeValues {
+		f[name] = "Choose at most " + strconv.Itoa(maxScopeValues) + "."
+	}
+	for _, v := range values {
+		if v == "" || len([]rune(v)) > maxValueLength {
+			f[name] = "Each must be 1 to " + strconv.Itoa(maxValueLength) + " characters."
+		}
+	}
+	return values
+}
+
+// projectsNamed returns the organization's projects and the ids of those the slugs name; an
+// unknown slug is a field error.
+func (a *API) projectsNamed(r *http.Request, m store.Membership, slugs []string, f fieldErrors) ([]store.Project, []int64, error) {
+	projects, err := a.store.Projects(r.Context(), m.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var ids []int64
+	for _, slug := range slugs {
+		i := slices.IndexFunc(projects, func(p store.Project) bool { return p.Slug == slug })
+		if i < 0 {
+			f["project"] = "No project with this URL in the organization."
+			continue
+		}
+		ids = append(ids, projects[i].ID)
+	}
+	return projects, ids, nil
+}
+
+// addPeriodStats fills the issues' hourly counts over the last hours, if any.
+func (a *API) addPeriodStats(r *http.Request, issues []issueJSON, hours int) error {
+	if hours == 0 || len(issues) == 0 {
+		return nil
+	}
+	hour := a.now().UTC().Truncate(time.Hour)
+	ids := make([]int64, 0, len(issues))
+	for _, i := range issues {
+		ids = append(ids, i.ID)
+	}
+	hourly, err := a.store.IssuesHourly(r.Context(), ids, hour.Add(-time.Duration(hours-1)*time.Hour))
+	if err != nil {
+		return err
+	}
+	for n := range issues {
+		i := &issues[n]
+		i.PeriodHourly = make([]int64, hours)
+		for _, h := range hourly[i.ID] {
+			if back := int(hour.Sub(h.Hour) / time.Hour); back >= 0 && back < hours {
+				i.PeriodHourly[hours-1-back] += h.Count
+			}
+		}
+	}
+	return nil
+}
+
+// listEnvironments names the environments of the organization's projects, or of the projects
+// named by the repeatable project parameter, most recently seen first.
+func (a *API) listEnvironments(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {
+	f := fieldErrors{}
+	_, ids, err := a.projectsNamed(r, m, r.URL.Query()["project"], f)
+	if err != nil {
+		return err
+	}
+	if err := f.err(); err != nil {
+		return err
+	}
+	names, err := a.store.Environments(r.Context(), m.ID, ids)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, append([]string{}, names...))
+	return nil
+}
+
+// listOrganizationReleases lists the releases of the organization's projects, or of those the
+// repeatable project parameter names, newest first; query narrows them to versions containing
+// it.
+func (a *API) listOrganizationReleases(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {
+	params := r.URL.Query()
+	f := fieldErrors{}
+	_, ids, err := a.projectsNamed(r, m, params["project"], f)
+	if err != nil {
+		return err
+	}
+	if len([]rune(params.Get("query"))) > maxValueLength {
+		f["query"] = "Must be at most " + strconv.Itoa(maxValueLength) + " characters."
+	}
+	if err := f.err(); err != nil {
+		return err
+	}
+	releases, err := a.store.OrganizationReleases(r.Context(), m.ID, ids, params.Get("query"), releasesListed)
+	if err != nil {
+		return err
+	}
+	out := make([]releaseJSON, 0, len(releases))
+	for _, rel := range releases {
+		out = append(out, releaseJSON{Version: rel.Version, FirstSeenAt: rel.FirstSeenAt, LastSeenAt: rel.LastSeenAt})
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil

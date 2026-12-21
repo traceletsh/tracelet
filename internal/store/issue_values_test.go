@@ -1,8 +1,11 @@
 package store_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
+
+	"github.com/tracelet-sh/tracelet/internal/store"
 )
 
 func TestIssueValues(t *testing.T) {
@@ -80,5 +83,100 @@ func TestIssueValues(t *testing.T) {
 	}
 	if got := tag("browser", "Firefox"); got.n != 2 {
 		t.Errorf("Firefox = %+v", got)
+	}
+}
+
+func TestListIssuesInScope(t *testing.T) {
+	e := newIssueEnv(t)
+	ctx := t.Context()
+	now := e.clock.now().Truncate(time.Hour).Add(30 * time.Minute)
+	n := 0
+	send := func(hash, env, release, user string, at time.Time) {
+		n++
+		c := e.enqueue(e.project.ID, fmt.Sprint(hash, n))
+		ev := e.event(c[0], hash, at)
+		ev.Title, ev.Environment, ev.Release, ev.UserKey = hash, env, release, user
+		e.save(ev)
+	}
+	for _, u := range []string{"u1", "u2", "u3"} {
+		send("old-and-new", "production", "1.0", u, now.Add(-48*time.Hour))
+	}
+	send("old-and-new", "staging", "1.1", "u3", now)
+	send("fresh", "staging", "2.0", "u1", now)
+	send("fresh", "staging", "2.0", "u2", now.Add(-time.Hour))
+	send("stale", "production", "1.0", "", now.Add(-72*time.Hour))
+
+	since := now.Truncate(time.Hour).Add(-23 * time.Hour)
+	list := func(f store.IssueFilter) store.IssuePage {
+		t.Helper()
+		f.OrganizationID = e.org.ID
+		if f.Limit == 0 {
+			f.Limit = 10
+		}
+		page, err := e.s.ListIssues(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	for name, tc := range map[string]struct {
+		filter store.IssueFilter
+		want   []string
+	}{
+		"all time by events":  {store.IssueFilter{Sort: store.SortEvents}, []string{"old-and-new", "fresh", "stale"}},
+		"last day by events":  {store.IssueFilter{Sort: store.SortEvents, Since: since}, []string{"fresh", "old-and-new"}},
+		"last day by users":   {store.IssueFilter{Sort: store.SortUsers, Since: since}, []string{"fresh", "old-and-new"}},
+		"production":          {store.IssueFilter{Environments: []string{"production"}}, []string{"old-and-new", "stale"}},
+		"production last day": {store.IssueFilter{Environments: []string{"production"}, Since: since}, nil},
+		"either environment":  {store.IssueFilter{Environments: []string{"staging", "nowhere"}}, []string{"fresh", "old-and-new"}},
+		"seen there lately":   {store.IssueFilter{Environments: []string{"staging"}, Releases: []string{"1.0"}, Since: since}, nil},
+		"release last day":    {store.IssueFilter{Releases: []string{"1.0", "1.1"}, Since: since}, []string{"old-and-new"}},
+		"release":             {store.IssueFilter{Releases: []string{"2.0"}}, []string{"fresh"}},
+		"unknown release":     {store.IssueFilter{Releases: []string{"9.9"}}, nil},
+	} {
+		if got := titles(list(tc.filter).Issues); fmt.Sprint(got) != fmt.Sprint(tc.want) {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+
+	page := list(store.IssueFilter{Since: since, Sort: store.SortEvents})
+	counts := map[string][2]int64{}
+	for _, i := range page.Issues {
+		counts[i.Title] = [2]int64{i.PeriodEvents, i.PeriodUsers}
+	}
+	if counts["old-and-new"] != [2]int64{1, 1} || counts["fresh"] != [2]int64{2, 2} {
+		t.Errorf("counts in the last day = %v", counts)
+	}
+	if all := list(store.IssueFilter{}); all.Issues[0].PeriodEvents != all.Issues[0].TimesSeen {
+		t.Errorf("without a period, counts are totals: %+v", all.Issues[0])
+	}
+
+	// Paging follows the counts within the period.
+	var seen []string
+	cursor := ""
+	for range 5 {
+		p := list(store.IssueFilter{Since: since, Sort: store.SortEvents, Cursor: cursor, Limit: 1})
+		seen = append(seen, titles(p.Issues)...)
+		if cursor = p.NextCursor; cursor == "" {
+			break
+		}
+	}
+	if fmt.Sprint(seen) != "[fresh old-and-new]" {
+		t.Errorf("paged %q", seen)
+	}
+
+	if c, err := e.s.CountIssues(ctx, store.IssueFilter{OrganizationID: e.org.ID, Since: since}); err != nil || c[store.IssueUnresolved] != 2 {
+		t.Errorf("counts = %v, %v", c, err)
+	}
+	if envs, err := e.s.Environments(ctx, e.org.ID, nil); err != nil || fmt.Sprint(envs) != "[staging production]" {
+		t.Errorf("environments = %v, %v", envs, err)
+	}
+	other, _ := e.s.CreateProject(ctx, e.org.ID, "Worker", "go")
+	if envs, _ := e.s.Environments(ctx, e.org.ID, []int64{other.ID}); len(envs) != 0 {
+		t.Errorf("worker environments = %v", envs)
+	}
+	rels, err := e.s.OrganizationReleases(ctx, e.org.ID, nil, "2", 10)
+	if err != nil || len(rels) != 1 || rels[0].Version != "2.0" {
+		t.Errorf("releases = %+v, %v", rels, err)
 	}
 }

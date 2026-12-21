@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,6 +45,12 @@ type IssueFilter struct {
 	Priorities []IssuePriority
 	// Levels limits the list to issues at these levels; empty means any.
 	Levels []string
+	// Environments and Releases limit the list to issues seen in any of them; empty means any.
+	Environments []string
+	Releases     []string
+	// Since, when set, limits the list to issues seen from then on, and counts their events
+	// and users from then on. It should fall on an hour, as events are counted by the hour.
+	Since time.Time
 	// Query matches title or culprit, ignoring case.
 	Query string
 	Sort  IssueSort
@@ -67,35 +74,47 @@ func (q *queries) ListIssues(ctx context.Context, f IssueFilter) (IssuePage, err
 	if !ok {
 		return IssuePage{}, fmt.Errorf("unknown sort %q", f.Sort)
 	}
-	where, args := issueConditions(f)
+	events, users, countArgs := periodCounts(f.Since)
+	sortExpr, sortArgs := "i."+column, []any(nil)
+	switch f.Sort {
+	case SortEvents:
+		sortExpr, sortArgs = events, slices.Clone(countArgs[:len(countArgs)/2])
+	case SortUsers:
+		sortExpr, sortArgs = users, slices.Clone(countArgs[len(countArgs)/2:])
+	}
+	where, whereArgs := issueConditions(f)
 	if f.Status != "" {
 		where = append(where, "i.status = ?")
-		args = append(args, f.Status)
+		whereArgs = append(whereArgs, f.Status)
 	}
 	if f.Cursor != "" {
 		value, id, err := decodeCursor(f.Sort, f.Cursor)
 		if err != nil {
 			return IssuePage{}, err
 		}
-		where = append(where, "(i."+column+" < ? OR (i."+column+" = ? AND i.id < ?))")
-		args = append(args, value, value, id)
+		where = append(where, "("+sortExpr+" < ? OR ("+sortExpr+" = ? AND i.id < ?))")
+		whereArgs = slices.Concat(whereArgs, sortArgs, []any{value}, sortArgs, []any{value, id})
 	}
+	// Arguments follow the placeholders: the counted columns, the conditions, the order.
+	args := slices.Concat(countArgs, whereArgs, sortArgs, []any{f.Limit + 1})
 	rows, err := q.query(ctx, `
-		SELECT `+prefixColumns("i.", issueColumns)+`
+		SELECT `+prefixColumns("i.", issueColumns)+`, `+events+`, `+users+`
 		FROM issues i JOIN projects p ON p.id = i.project_id
 		WHERE `+strings.Join(where, " AND ")+`
-		ORDER BY i.`+column+` DESC, i.id DESC
-		LIMIT ?`, append(args, f.Limit+1)...)
+		ORDER BY `+sortExpr+` DESC, i.id DESC
+		LIMIT ?`, args...)
 	if err != nil {
 		return IssuePage{}, err
 	}
 	defer func() { _ = rows.Close() }()
 	var page IssuePage
 	for rows.Next() {
-		i, err := scanIssue(rows)
+		var periodEvents, periodUsers int64
+		i, err := scanIssue(withExtra{rows, []any{&periodEvents, &periodUsers}})
 		if err != nil {
 			return IssuePage{}, err
 		}
+		i.PeriodEvents, i.PeriodUsers = periodEvents, periodUsers
 		page.Issues = append(page.Issues, i)
 	}
 	if err := rows.Err(); err != nil {
@@ -109,8 +128,28 @@ func (q *queries) ListIssues(ctx context.Context, f IssueFilter) (IssuePage, err
 	return page, nil
 }
 
-// issueConditions selects the filter's issues by organization, project, priority, level and text,
-// leaving the status and paging to the caller.
+// periodCounts are expressions counting an issue's events and users from since on, with their
+// arguments in order; without since, they are the issue's totals.
+func periodCounts(since time.Time) (events, users string, args []any) {
+	if since.IsZero() {
+		return "i.times_seen", "i.users_seen", nil
+	}
+	return "(SELECT COALESCE(SUM(h.count), 0) FROM issue_hourly h WHERE h.issue_id = i.id AND h.hour >= ?)",
+		// A user last seen since then was seen since then, so this count is exact.
+		"(SELECT count(*) FROM issue_users u WHERE u.issue_id = i.id AND u.last_seen_at >= ?)",
+		[]any{db.Millis(since), db.Millis(since)}
+}
+
+// withExtra scans a row's columns past those of an issue into extra.
+type withExtra struct {
+	row   interface{ Scan(...any) error }
+	extra []any
+}
+
+func (w withExtra) Scan(dest ...any) error { return w.row.Scan(append(dest, w.extra...)...) }
+
+// issueConditions selects the filter's issues by organization, project, priority, level,
+// environment, release, time and text, leaving the status and paging to the caller.
 func issueConditions(f IssueFilter) ([]string, []any) {
 	where := []string{"p.organization_id = ?"}
 	args := []any{f.OrganizationID}
@@ -131,6 +170,28 @@ func issueConditions(f IssueFilter) ([]string, []any) {
 		for _, l := range f.Levels {
 			args = append(args, l)
 		}
+	}
+	for _, values := range []struct {
+		table, column string
+		in            []string
+	}{{"issue_environments", "environment", f.Environments}, {"issue_releases", "release", f.Releases}} {
+		if len(values.in) == 0 {
+			continue
+		}
+		// With a period, the issue must have been seen there within it, not just at some time.
+		cond := values.column + " IN (" + placeholders(len(values.in)) + ")"
+		for _, v := range values.in {
+			args = append(args, v)
+		}
+		if !f.Since.IsZero() {
+			cond += " AND last_seen_at >= ?"
+			args = append(args, db.Millis(f.Since))
+		}
+		where = append(where, "i.id IN (SELECT issue_id FROM "+values.table+" WHERE "+cond+")")
+	}
+	if !f.Since.IsZero() {
+		where = append(where, "i.last_seen_at >= ?")
+		args = append(args, db.Millis(f.Since))
 	}
 	if text := strings.TrimSpace(f.Query); text != "" {
 		pattern := "%" + likeEscaper.Replace(strings.ToLower(text)) + "%"
@@ -180,9 +241,9 @@ func sortValue(i Issue, s IssueSort) int64 {
 	case SortFirstSeen:
 		return db.Millis(i.FirstSeenAt)
 	case SortEvents:
-		return i.TimesSeen
+		return i.PeriodEvents
 	case SortUsers:
-		return i.UsersSeen
+		return i.PeriodUsers
 	}
 	return db.Millis(i.LastSeenAt)
 }
@@ -413,4 +474,71 @@ func (q *queries) Releases(ctx context.Context, projectID int64, limit int) ([]R
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// Environments names the environments of the organization's projects among projectIDs (all
+// of them if empty), most recently seen first.
+func (q *queries) Environments(ctx context.Context, orgID int64, projectIDs []int64) ([]string, error) {
+	where, args := projectScope(orgID, projectIDs)
+	rows, err := q.query(ctx, `
+		SELECT e.name FROM environments e JOIN projects p ON p.id = e.project_id
+		WHERE `+where+`
+		GROUP BY e.name ORDER BY MAX(e.last_seen_at) DESC, e.name`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
+// OrganizationReleases lists the releases of the organization's projects among projectIDs
+// (all of them if empty), newest first; query, if given, must appear in the version. A
+// version several projects share is listed once.
+func (q *queries) OrganizationReleases(ctx context.Context, orgID int64, projectIDs []int64, query string, limit int) ([]Release, error) {
+	where, args := projectScope(orgID, projectIDs)
+	if text := strings.TrimSpace(query); text != "" {
+		where += ` AND lower(r.version) LIKE ? ESCAPE '\'`
+		args = append(args, "%"+likeEscaper.Replace(strings.ToLower(text))+"%")
+	}
+	rows, err := q.query(ctx, `
+		SELECT r.version, MIN(r.first_seen_at), MAX(r.last_seen_at)
+		FROM releases r JOIN projects p ON p.id = r.project_id
+		WHERE `+where+`
+		GROUP BY r.version ORDER BY MIN(r.first_seen_at) DESC, r.version LIMIT ?`, append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Release
+	for rows.Next() {
+		var (
+			r           Release
+			first, last int64
+		)
+		if err := rows.Scan(&r.Version, &first, &last); err != nil {
+			return nil, err
+		}
+		r.FirstSeenAt, r.LastSeenAt = db.FromMillis(first), db.FromMillis(last)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func projectScope(orgID int64, projectIDs []int64) (string, []any) {
+	where, args := "p.organization_id = ?", []any{orgID}
+	if len(projectIDs) > 0 {
+		where += " AND p.id IN (" + placeholders(len(projectIDs)) + ")"
+		for _, id := range projectIDs {
+			args = append(args, id)
+		}
+	}
+	return where, args
 }

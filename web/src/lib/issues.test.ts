@@ -8,14 +8,14 @@ import {
   frameLanguage,
   type Issue,
   impactSummary,
+  listParam,
   localDays,
   parseIssueFilters,
+  parseList,
   parsePriorities,
-  prioritiesLabel,
   prioritiesParam,
   splitTitle,
   stackRows,
-  togglePriority,
 } from './issues'
 
 const now = new Date('2026-12-20T12:00:00Z')
@@ -97,50 +97,66 @@ describe('priority filter', () => {
     expect(prioritiesParam(['medium'])).toBe('medium')
     expect(prioritiesParam([])).toBe('all')
   })
+})
 
-  it('toggles a priority in order', () => {
-    expect(togglePriority(['high', 'medium'], 'high')).toEqual(['medium'])
-    expect(togglePriority(['low'], 'high')).toEqual(['high', 'low'])
-    expect(togglePriority(['low'], 'low')).toEqual([])
+describe('lists in the URL', () => {
+  it('reads comma-separated values once each', () => {
+    expect(parseList('shop, worker,,shop')).toEqual(['shop', 'worker'])
+    expect(parseList(2)).toEqual(['2'])
+    expect(parseList(undefined)).toEqual([])
   })
 
-  it('labels the selection', () => {
-    expect(prioritiesLabel([])).toBe('All priorities')
-    expect(prioritiesLabel(['high', 'medium', 'low'])).toBe('All priorities')
-    expect(prioritiesLabel(['high', 'medium'])).toBe('High, medium')
+  it('leaves an empty list out', () => {
+    expect(listParam(['shop', 'worker'])).toBe('shop,worker')
+    expect(listParam([])).toBeUndefined()
   })
 })
 
 describe('parseIssueFilters', () => {
+  const defaults = {
+    projects: [],
+    environments: [],
+    releases: [],
+    period: '14d',
+    status: 'unresolved',
+    priorities: ['high', 'medium'],
+    sort: 'last_seen',
+  }
+
   it('falls back to defaults for missing or unknown values', () => {
-    expect(parseIssueFilters({})).toEqual({
-      status: 'unresolved',
-      priorities: ['high', 'medium'],
-      sort: 'last_seen',
-    })
+    expect(parseIssueFilters({})).toEqual(defaults)
     expect(
       parseIssueFilters({
         status: 'open',
         priority: 'loud',
         sort: 'title',
         query: '  ',
-        project: 3,
+        period: '1y',
       }),
-    ).toEqual({ status: 'unresolved', priorities: ['high', 'medium'], sort: 'last_seen' })
+    ).toEqual(defaults)
+  })
+
+  it('reads the scope and the rest', () => {
     expect(
       parseIssueFilters({
+        project: 'shop,worker',
+        environment: 'production',
+        release: '1.2',
+        period: '24h',
         status: 'all',
         priority: 'all',
         sort: 'events',
         query: ' cart ',
-        project: 'shop',
       }),
     ).toEqual({
+      projects: ['shop', 'worker'],
+      environments: ['production'],
+      releases: ['1.2'],
+      period: '24h',
       status: 'all',
       priorities: [],
       sort: 'events',
       query: 'cart',
-      project: 'shop',
     })
   })
 })

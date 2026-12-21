@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { ChevronDown, CircleCheck, EyeOff, RotateCcw, Search, X } from 'lucide-react'
+import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
+import { ArrowUpDown, ChevronDown, CircleCheck, EyeOff, RotateCcw, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FormError } from '@/components/form'
 import {
@@ -16,17 +16,12 @@ import {
   Sparkline,
   StatusBadge,
 } from '@/components/issues/issue-bits'
+import { MultiSelect } from '@/components/multi-select'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
 import { TabNav } from '@/components/tab-nav'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -37,37 +32,75 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
+  dayLabel,
+  defaultPeriod,
+  environmentsQuery,
   formatCount,
   type Issue,
   type IssueFilters,
-  type IssuePriority,
   issuesQuery,
+  listParam,
+  localDays,
+  organizationReleasesQuery,
+  type Period,
   parseIssueFilters,
+  parseList,
+  periods,
   priorities,
-  prioritiesLabel,
   prioritiesParam,
+  scopeKeys,
   sorts,
   splitTitle,
   statusFilters,
-  togglePriority,
 } from '@/lib/issues'
 import { preload } from '@/lib/preload'
 import { projectsQuery } from '@/lib/projects'
+import { rememberedScope, rememberScope } from '@/lib/scope'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
-type IssueSearch = Partial<Omit<IssueFilters, 'priorities'>> & { priority?: string }
+// IssueSearch is the list's URL; defaults stay out of it.
+type IssueSearch = {
+  project?: string
+  environment?: string
+  release?: string
+  period?: Period
+  status?: IssueFilters['status']
+  priority?: string
+  sort?: IssueFilters['sort']
+  query?: string
+}
+
+function toSearch(f: IssueFilters): IssueSearch {
+  return {
+    project: listParam(f.projects),
+    environment: listParam(f.environments),
+    release: listParam(f.releases),
+    period: f.period === defaultPeriod ? undefined : f.period,
+    status: f.status === 'unresolved' ? undefined : f.status,
+    priority: prioritiesParam(f.priorities),
+    sort: f.sort === 'last_seen' ? undefined : f.sort,
+    query: f.query,
+  }
+}
 
 export const Route = createFileRoute('/_app/o/$orgSlug/issues/')({
-  validateSearch: (search): IssueSearch => {
-    const f = parseIssueFilters(search)
-    // Defaults stay out of the URL.
-    return {
-      status: f.status === 'unresolved' ? undefined : f.status,
-      priority: prioritiesParam(f.priorities),
-      sort: f.sort === 'last_seen' ? undefined : f.sort,
-      project: f.project,
-      query: f.query,
+  validateSearch: (search): IssueSearch => toSearch(parseIssueFilters(search)),
+  beforeLoad: async ({ context, params, search }) => {
+    const scope = rememberedScope(params.orgSlug, search)
+    if (!scope) return
+    if (scope.project) {
+      // A remembered project may since have been renamed or deleted.
+      const known = await context.queryClient
+        .ensureQueryData(projectsQuery(params.orgSlug))
+        .then((projects) => new Set(projects.map((p) => p.slug)))
+        .catch(() => new Set<string>())
+      scope.project = listParam(parseList(scope.project).filter((slug) => known.has(slug)))
+    }
+    const withScope = toSearch(parseIssueFilters({ ...search, ...scope }))
+    rememberScope(params.orgSlug, withScope)
+    if (scopeKeys.some((k) => withScope[k] !== undefined)) {
+      throw redirect({ to: '.', params, search: withScope, replace: true })
     }
   },
   loaderDeps: ({ search }) => parseIssueFilters(search),
@@ -97,8 +130,16 @@ function Issues() {
 
   const setFilters = (next: IssueSearch) => {
     setSelected(new Set())
-    void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
+    void navigate({
+      search: (prev) => {
+        const search = { ...prev, ...next }
+        rememberScope(org.slug, search)
+        return search
+      },
+      replace: true,
+    })
   }
+  const period = periods.find((p) => p.value === filters.period) ?? periods[2]
 
   const rows = issues.data?.pages.flatMap((p) => p.issues) ?? []
   const visibleIds = rows.map((i) => i.id)
@@ -108,6 +149,8 @@ function Issues() {
     counts &&
     (status === 'all' ? counts.unresolved + counts.resolved + counts.ignored : counts[status])
 
+  const sortedBy = (sort: IssueFilters['sort']) => filters.sort === sort && 'text-foreground'
+
   return (
     <div className="mx-auto grid max-w-6xl gap-6">
       <div className="grid gap-1">
@@ -115,7 +158,33 @@ function Issues() {
         <p className="text-muted-foreground">Errors and messages, grouped by their cause.</p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <ScopeFilters filters={filters} onChange={setFilters} />
+        <SearchBox
+          value={filters.query ?? ''}
+          onChange={(query) => setFilters({ query: query || undefined })}
+        />
+        <MultiSelect
+          name="Priority"
+          allLabel="All priorities"
+          className="w-36"
+          options={priorities.map((p) => ({
+            value: p.value,
+            label: p.label,
+            icon: <PriorityIcon priority={p.value} />,
+          }))}
+          picked={filters.priorities}
+          onChange={(picked) =>
+            setFilters({
+              priority: prioritiesParam(
+                priorities.map((p) => p.value).filter((p) => picked.includes(p)),
+              ),
+            })
+          }
+        />
+      </div>
+
+      <div className="grid gap-3">
         <TabNav>
           {statusFilters.map((s) => (
             <button
@@ -137,125 +206,97 @@ function Issues() {
             </button>
           ))}
         </TabNav>
-        <SearchBox
-          value={filters.query ?? ''}
-          onChange={(query) => setFilters({ query: query || undefined })}
-        />
-        <Select
-          value={filters.project ?? 'all'}
-          onValueChange={(v) => setFilters({ project: v === 'all' ? undefined : v })}
-        >
-          <SelectTrigger size="sm" className="w-44" aria-label="Project">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All projects</SelectItem>
-            {projects.data?.map((p) => (
-              <SelectItem key={p.id} value={p.slug}>
-                {p.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <PriorityPicker
-          picked={filters.priorities}
-          onChange={(picked) => setFilters({ priority: prioritiesParam(picked) })}
-        />
-        <Select
-          value={filters.sort}
-          onValueChange={(v) =>
-            setFilters({ sort: v === 'last_seen' ? undefined : (v as IssueFilters['sort']) })
-          }
-        >
-          <SelectTrigger size="sm" className="w-36" aria-label="Sort by">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {sorts.map((s) => (
-              <SelectItem key={s.value} value={s.value}>
-                {s.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
 
-      <FormError error={issues.error} />
+        <FormError error={issues.error} />
 
-      <div
-        className={cn(
-          'overflow-hidden rounded-xl border transition-opacity',
-          issues.isPlaceholderData && 'opacity-60',
-        )}
-        aria-busy={issues.isFetching}
-      >
-        <div className="flex h-11 items-center gap-3 border-b bg-muted/40 px-4 text-xs font-medium text-muted-foreground">
-          <Checkbox
-            aria-label="Select all issues on the page"
-            disabled={!rows.length}
-            checked={
-              chosen.length > 0 && chosen.length === rows.length
-                ? true
-                : chosen.length > 0
-                  ? 'indeterminate'
-                  : false
-            }
-            onCheckedChange={(v) => setSelected(new Set(v === true ? visibleIds : []))}
-          />
-          {chosen.length > 0 ? (
-            <BulkActions
-              orgSlug={org.slug}
-              issues={rows.filter((i) => selected.has(i.id))}
-              status={filters.status}
-              onDone={() => setSelected(new Set())}
+        <div
+          className={cn(
+            'overflow-hidden rounded-xl border transition-opacity',
+            issues.isPlaceholderData && 'opacity-60',
+          )}
+          aria-busy={issues.isFetching}
+        >
+          <div className="flex h-11 items-center gap-3 border-b bg-muted/40 px-4 text-xs font-medium text-muted-foreground">
+            <Checkbox
+              aria-label="Select all issues on the page"
+              disabled={!rows.length}
+              checked={
+                chosen.length > 0 && chosen.length === rows.length
+                  ? true
+                  : chosen.length > 0
+                    ? 'indeterminate'
+                    : false
+              }
+              onCheckedChange={(v) => setSelected(new Set(v === true ? visibleIds : []))}
             />
+            {chosen.length > 0 ? (
+              <BulkActions
+                orgSlug={org.slug}
+                issues={rows.filter((i) => selected.has(i.id))}
+                status={filters.status}
+                onDone={() => setSelected(new Set())}
+              />
+            ) : (
+              <>
+                <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                  Issue
+                  <SortMenu
+                    sort={filters.sort}
+                    onChange={(sort) =>
+                      setFilters({ sort: sort === 'last_seen' ? undefined : sort })
+                    }
+                  />
+                </span>
+                <span className="hidden w-20 sm:block">Priority</span>
+                <span className="hidden w-24 text-center md:block">
+                  {filters.period === 'all' ? 'Last 24 hours' : period.label}
+                </span>
+                <span className={cn('w-16 text-right', sortedBy('events'))}>Events</span>
+                <span className={cn('w-16 text-right', sortedBy('users'))}>Users</span>
+                <span className={cn('hidden w-24 text-right sm:block', sortedBy('last_seen'))}>
+                  Last seen
+                </span>
+              </>
+            )}
+          </div>
+          {issues.isPending ? (
+            <div className="grid gap-px">
+              {[0, 1, 2].map((n) => (
+                <Skeleton key={n} className="h-[72px] rounded-none" />
+              ))}
+            </div>
+          ) : rows.length ? (
+            <ul className="divide-y">
+              {rows.map((issue) => (
+                <IssueRow
+                  key={issue.id}
+                  orgSlug={org.slug}
+                  issue={issue}
+                  showStatus={filters.status === 'all'}
+                  period={period}
+                  selecting={chosen.length > 0}
+                  selected={selected.has(issue.id)}
+                  onSelect={(on) =>
+                    setSelected((prev) => {
+                      const next = new Set(prev)
+                      if (on) next.add(issue.id)
+                      else next.delete(issue.id)
+                      return next
+                    })
+                  }
+                />
+              ))}
+            </ul>
           ) : (
-            <>
-              <span className="flex-1">Issue</span>
-              <span className="hidden w-20 sm:block">Priority</span>
-              <span className="hidden w-24 text-center md:block">Last 24 hours</span>
-              <span className="w-16 text-right">Events</span>
-              <span className="w-16 text-right">Users</span>
-              <span className="hidden w-24 text-right sm:block">Last seen</span>
-            </>
+            !issues.error && (
+              <EmptyState
+                filters={filters}
+                hasProjects={!!projects.data?.length}
+                onShowAll={() => setFilters({ priority: prioritiesParam([]) })}
+              />
+            )
           )}
         </div>
-        {issues.isPending ? (
-          <div className="grid gap-px">
-            {[0, 1, 2].map((n) => (
-              <Skeleton key={n} className="h-[72px] rounded-none" />
-            ))}
-          </div>
-        ) : rows.length ? (
-          <ul className="divide-y">
-            {rows.map((issue) => (
-              <IssueRow
-                key={issue.id}
-                orgSlug={org.slug}
-                issue={issue}
-                showStatus={filters.status === 'all'}
-                selecting={chosen.length > 0}
-                selected={selected.has(issue.id)}
-                onSelect={(on) =>
-                  setSelected((prev) => {
-                    const next = new Set(prev)
-                    if (on) next.add(issue.id)
-                    else next.delete(issue.id)
-                    return next
-                  })
-                }
-              />
-            ))}
-          </ul>
-        ) : (
-          !issues.error && (
-            <EmptyState
-              filters={filters}
-              hasProjects={!!projects.data?.length}
-              onShowAll={() => setFilters({ priority: prioritiesParam([]) })}
-            />
-          )
-        )}
       </div>
 
       {issues.hasNextPage && (
@@ -303,7 +344,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
     input.current?.focus()
   }
   return (
-    <div className="relative min-w-48 flex-1">
+    <div className="relative min-w-64 flex-1">
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={input}
@@ -341,6 +382,7 @@ function IssueRow({
   orgSlug,
   issue,
   showStatus,
+  period,
   selecting,
   selected,
   onSelect,
@@ -348,6 +390,7 @@ function IssueRow({
   orgSlug: string
   issue: Issue
   showStatus: boolean
+  period: (typeof periods)[number]
   selecting: boolean
   selected: boolean
   onSelect: (selected: boolean) => void
@@ -401,15 +444,12 @@ function IssueRow({
       <span className="hidden w-20 text-xs text-muted-foreground sm:block">
         <PriorityLabel priority={issue.priority} />
       </span>
-      <Sparkline
-        values={issue.stats_24h}
-        label={`${issue.stats_24h.reduce((a, b) => a + b, 0)} events in the last 24 hours`}
-        describe={(i, v) => `${v} ${23 - i === 0 ? 'this hour' : `${23 - i}h ago`}`}
-        className="hidden w-24 md:block"
-      />
-      <span className="w-16 text-right text-sm tabular-nums">{formatCount(issue.events)}</span>
+      <IssueChart issue={issue} period={period} />
+      <span className="w-16 text-right text-sm tabular-nums">
+        {formatCount(issue.period_events ?? issue.events)}
+      </span>
       <span className="w-16 text-right text-sm text-muted-foreground tabular-nums">
-        {formatCount(issue.users)}
+        {formatCount(issue.period_users ?? issue.users)}
       </span>
       <span
         className="hidden w-24 text-right text-xs text-muted-foreground sm:block"
@@ -488,63 +528,140 @@ function BulkActions({
   )
 }
 
-function PriorityPicker({
-  picked,
+// IssueChart draws the issue's events over the list's period: by hour for a day, by local day
+// for longer, and over the last day for all time.
+function IssueChart({ issue, period }: { issue: Issue; period: (typeof periods)[number] }) {
+  const hourly = issue.period_hourly
+  if (!hourly || period.days === 1) {
+    const values = hourly ?? issue.stats_24h
+    return (
+      <Sparkline
+        values={values}
+        label={`${values.reduce((a, b) => a + b, 0)} events in the last 24 hours`}
+        describe={(i, v) => `${v} ${23 - i === 0 ? 'this hour' : `${23 - i}h ago`}`}
+        className="hidden w-24 md:block"
+      />
+    )
+  }
+  const days = localDays(hourly, period.days)
+  return (
+    <Sparkline
+      values={days.map((d) => d.count)}
+      label={`${issue.period_events ?? 0} events, ${period.label.toLowerCase()}`}
+      describe={(i, v) => `${v} ${dayLabel(days[i].day, days.length - 1 - i)}`}
+      className="hidden w-24 md:block"
+    />
+  )
+}
+
+// ScopeFilters say where and when to look: projects, environments, releases and a period.
+// They are remembered for the organization; the other filters belong to this visit.
+function ScopeFilters({
+  filters,
   onChange,
 }: {
-  picked: IssuePriority[]
-  onChange: (picked: IssuePriority[]) => void
+  filters: IssueFilters
+  onChange: (next: IssueSearch) => void
+}) {
+  const org = useOrganization()
+  const projects = useQuery(projectsQuery(org.slug))
+  const environments = useQuery(environmentsQuery(org.slug, filters.projects))
+  const [releaseSearch, setReleaseSearch] = useState('')
+  const releases = useQuery({
+    ...organizationReleasesQuery(org.slug, filters.projects, releaseSearch),
+    placeholderData: keepPreviousData,
+  })
+  return (
+    <>
+      <MultiSelect
+        name="Projects"
+        allLabel="All projects"
+        className="w-44"
+        options={(projects.data ?? []).map((p) => ({
+          value: p.slug,
+          label: p.name,
+          icon: (
+            <PlatformIcon
+              platform={p.platform}
+              className="size-4 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
+            />
+          ),
+        }))}
+        picked={filters.projects}
+        onChange={(picked) => onChange({ project: listParam(picked) })}
+      />
+      <MultiSelect
+        name="Environments"
+        allLabel="All environments"
+        className="w-40"
+        options={(environments.data ?? []).map((e) => ({ value: e, label: e }))}
+        picked={filters.environments}
+        onChange={(picked) => onChange({ environment: listParam(picked) })}
+        emptyText="No environments yet. SDKs set one with the environment option."
+      />
+      <MultiSelect
+        name="Releases"
+        allLabel="All releases"
+        className="w-40"
+        options={(releases.data ?? []).map((r) => ({ value: r.version, label: r.version }))}
+        picked={filters.releases}
+        onChange={(picked) => onChange({ release: listParam(picked) })}
+        search={{
+          value: releaseSearch,
+          onChange: setReleaseSearch,
+          placeholder: 'Find a release…',
+        }}
+        emptyText={releaseSearch ? 'No release matches.' : 'No releases yet.'}
+      />
+      <Select
+        value={filters.period}
+        onValueChange={(v) => onChange({ period: v === defaultPeriod ? undefined : (v as Period) })}
+      >
+        <SelectTrigger size="sm" className="w-36" aria-label="Period">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {periods.map((p) => (
+            <SelectItem key={p.value} value={p.value}>
+              {p.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </>
+  )
+}
+
+// SortMenu sits in the list's header, apart from the filters, since it orders the list
+// rather than narrowing it.
+function SortMenu({
+  sort,
+  onChange,
+}: {
+  sort: IssueFilters['sort']
+  onChange: (sort: IssueFilters['sort']) => void
 }) {
   return (
-    <div className="relative">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label="Priority"
-            className={cn(
-              'w-44 justify-start pr-8 font-normal',
-              !picked.length && 'text-muted-foreground',
-            )}
-          >
-            {picked.length > 0 && (
-              <span className="flex shrink-0 gap-0.5">
-                {picked.map((p) => (
-                  <PriorityIcon key={p} priority={p} />
-                ))}
-              </span>
-            )}
-            <span className="truncate">{prioritiesLabel(picked)}</span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-44">
-          {priorities.map((p) => (
-            <DropdownMenuCheckboxItem
-              key={p.value}
-              checked={picked.includes(p.value)}
-              onSelect={(e) => e.preventDefault()}
-              onCheckedChange={() => onChange(togglePriority(picked, p.value))}
-            >
-              <PriorityIcon priority={p.value} />
-              {p.label}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {picked.length > 0 ? (
-        <button
-          type="button"
-          onClick={() => onChange([])}
-          aria-label="Clear priority filter"
-          className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <X className="size-3.5" />
-        </button>
-      ) : (
-        <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground opacity-50" />
-      )}
-    </div>
+    <Select value={sort} onValueChange={(v) => onChange(v as IssueFilters['sort'])}>
+      <SelectTrigger
+        size="sm"
+        aria-label="Sort by"
+        className="h-7 gap-1 border-0 bg-transparent px-2 text-xs font-medium text-muted-foreground shadow-none hover:text-foreground dark:bg-transparent dark:hover:bg-transparent"
+      >
+        <ArrowUpDown className="size-3.5" />
+        <span>Sort:</span>
+        <span className="text-foreground">
+          <SelectValue />
+        </span>
+      </SelectTrigger>
+      <SelectContent position="popper" align="end">
+        {sorts.map((s) => (
+          <SelectItem key={s.value} value={s.value}>
+            {s.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 
@@ -558,13 +675,18 @@ function EmptyState({
   onShowAll: () => void
 }) {
   const org = useOrganization()
-  const filtered = !!filters.query || !!filters.project
+  const filtered =
+    !!filters.query ||
+    filters.projects.length + filters.environments.length + filters.releases.length > 0
   const somePriorities = filters.priorities.length > 0
   let title = 'No issues'
   let text = 'Nothing matches these filters.'
   if (!hasProjects) {
     title = 'No projects yet'
     text = 'Issues appear here once a project receives its first error.'
+  } else if (!filtered && filters.period !== 'all') {
+    const period = periods.find((p) => p.value === filters.period)?.label.toLowerCase()
+    text = `No ${filters.status === 'all' ? '' : `${filters.status} `}issues were seen in the ${period}.`
   } else if (!filtered && filters.status === 'unresolved') {
     title = 'Nothing to fix right now'
     text = somePriorities
