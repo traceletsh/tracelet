@@ -63,6 +63,8 @@ type NewEvent struct {
 	TraceID     string
 	// UserKey identifies the affected user; empty for anonymous events.
 	UserKey string
+	// Tags are the event's indexed tags, which issues are filtered and broken down by.
+	Tags map[string]string
 	// Payload is the encoded event.
 	Payload []byte
 }
@@ -179,6 +181,11 @@ func sortedKeys[K comparable](m map[K]*seenRange, cmpFn func(a, b K) int) []K {
 	for k := range m {
 		keys = append(keys, k)
 	}
+	return sortKeys(keys, cmpFn)
+}
+
+// sortKeys orders keys so rows are always written, and on Postgres locked, in one order.
+func sortKeys[K any](keys []K, cmpFn func(a, b K) int) []K {
 	slices.SortFunc(keys, cmpFn)
 	return keys
 }
@@ -424,6 +431,9 @@ func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, release
 	}
 	newUsers, err := q.touchIssueUsers(ctx, issue.id, inserted)
 	if err != nil {
+		return err
+	}
+	if err := q.touchIssueValues(ctx, issue.id, inserted); err != nil {
 		return err
 	}
 	now := q.nowMillis()

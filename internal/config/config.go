@@ -96,6 +96,8 @@ type Digest struct {
 	// MaxEventAge, come from a wrong clock; the receive time is used instead.
 	MaxClockSkew time.Duration
 	MaxEventAge  time.Duration
+	// MaxTagValues bounds the distinct values each issue keeps per tag key.
+	MaxTagValues int
 }
 
 // Retention decides how long stored events are kept.
@@ -169,6 +171,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		FailedRetention: l.duration("TRACELET_DIGEST_FAILED_RETENTION", 7*day),
 		MaxClockSkew:    l.duration("TRACELET_DIGEST_MAX_CLOCK_SKEW", time.Minute),
 		MaxEventAge:     l.duration("TRACELET_DIGEST_MAX_EVENT_AGE", 30*day),
+		MaxTagValues:    l.positiveInt("TRACELET_DIGEST_MAX_TAG_VALUES", 1000),
 	}
 	cfg.Retention = Retention{
 		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),

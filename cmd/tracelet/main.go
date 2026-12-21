@@ -104,6 +104,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	}
 
 	st := store.New(database)
+	st.SetMaxTagValues(cfg.Digest.MaxTagValues)
 	digester := digest.New(digest.Options{
 		Store:    st,
 		Decoders: map[string]digest.Decoder{store.KindSentryEvent: sentry.Normalize},

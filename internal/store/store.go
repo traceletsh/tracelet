@@ -32,6 +32,8 @@ type queries struct {
 	read    runner
 	write   runner
 	now     func() time.Time
+	// maxTagValues bounds the distinct values kept per tag key and issue.
+	maxTagValues int
 }
 
 func (q *queries) exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
@@ -58,9 +60,20 @@ type Store struct {
 	db *db.DB
 }
 
+// DefaultMaxTagValues is how many distinct values of one tag an issue keeps unless set
+// otherwise.
+const DefaultMaxTagValues = 1000
+
 func New(d *db.DB) *Store {
-	return &Store{db: d, queries: &queries{dialect: d.Dialect, read: d.Read, write: d.Write, now: time.Now}}
+	return &Store{db: d, queries: &queries{
+		dialect: d.Dialect, read: d.Read, write: d.Write, now: time.Now, maxTagValues: DefaultMaxTagValues,
+	}}
 }
+
+// SetMaxTagValues bounds the distinct values each issue keeps per tag key. Values past the
+// bound, typically of tags unique to each event such as a request id, are not indexed; their
+// events are still stored.
+func (s *Store) SetMaxTagValues(n int) { s.maxTagValues = n }
 
 // SetClock replaces the store's clock; for tests.
 func (s *Store) SetClock(now func() time.Time) { s.now = now }
@@ -70,7 +83,7 @@ func (s *Store) tx(ctx context.Context, fn func(q *queries) error) error {
 	if err != nil {
 		return err
 	}
-	if err := fn(&queries{dialect: s.dialect, read: tx, write: tx, now: s.now}); err != nil {
+	if err := fn(&queries{dialect: s.dialect, read: tx, write: tx, now: s.now, maxTagValues: s.maxTagValues}); err != nil {
 		_ = tx.Rollback()
 		return err
 	}

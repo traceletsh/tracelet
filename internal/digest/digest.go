@@ -258,6 +258,7 @@ func (d *Digester) prepare(decode Decoder, c store.ClaimedEvent) (store.NewEvent
 		Environment:     e.Environment,
 		TraceID:         e.TraceID,
 		UserKey:         e.User.Key(),
+		Tags:            e.IndexedTags(),
 		Payload:         payload,
 	}, nil
 }
