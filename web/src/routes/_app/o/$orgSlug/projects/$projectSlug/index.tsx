@@ -1,189 +1,297 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { CheckCircle2, ExternalLink, KeyRound } from 'lucide-react'
-import { useState } from 'react'
-import { CodeBlock } from '@/components/code-block'
-import { CopyField } from '@/components/copy-field'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { ArrowRight } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { BarChart } from '@/components/bar-chart'
 import { FormError } from '@/components/form'
-import { PlatformIcon } from '@/components/platform-icon'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { LevelMark, PriorityIcon } from '@/components/issues/issue-bits'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { type Platform, platforms, projectKeysQuery, projectQuery } from '@/lib/projects'
-import { guide } from '@/lib/snippets'
+import {
+  dayLabel,
+  formatCount,
+  localDays,
+  projectOverviewQuery,
+  releasesQuery,
+  splitTitle,
+  topIssuesQuery,
+  topIssuesShown,
+} from '@/lib/issues'
+import { preload } from '@/lib/preload'
+import { projectQuery } from '@/lib/projects'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useProject } from '../$projectSlug'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug/')({
-  component: Setup,
+  loader: async ({ context, params }) => {
+    const project = await context.queryClient.ensureQueryData(
+      projectQuery(params.orgSlug, params.projectSlug),
+    )
+    if (!project.received_events) {
+      throw redirect({ to: '/o/$orgSlug/projects/$projectSlug/setup', params, replace: true })
+    }
+    await Promise.all([
+      preload(context.queryClient, projectOverviewQuery(params.orgSlug, params.projectSlug)),
+      preload(context.queryClient, topIssuesQuery(params.orgSlug, params.projectSlug)),
+      preload(context.queryClient, releasesQuery(params.orgSlug, params.projectSlug)),
+    ])
+  },
+  component: Overview,
 })
 
-function Setup() {
+const refreshMs = 30_000
+
+function Overview() {
   const { orgSlug, projectSlug } = Route.useParams()
-  const project = useProject()
-  const keys = useQuery(projectKeysQuery(orgSlug, projectSlug))
-  const [platform, setPlatform] = useState<Platform>(project.platform)
-  const key = keys.data?.find((k) => k.is_active)
+  const overview = useQuery({
+    ...projectOverviewQuery(orgSlug, projectSlug),
+    refetchInterval: refreshMs,
+  })
 
-  if (keys.isPending) return <Skeleton className="h-64" />
-  if (keys.error) return <FormError error={keys.error} />
-  if (!key) {
-    return (
-      <Alert>
-        <KeyRound />
-        <AlertTitle>No active client key</AlertTitle>
-        <AlertDescription>
-          <p>
-            SDKs need a DSN, and every DSN comes from a client key.{' '}
-            <Link
-              to="/o/$orgSlug/projects/$projectSlug/settings"
-              params={{ orgSlug, projectSlug }}
-              className="text-foreground underline underline-offset-4"
-            >
-              Create or turn on a key
-            </Link>{' '}
-            in the project settings.
-          </p>
-        </AlertDescription>
-      </Alert>
-    )
-  }
-
-  const g = guide(platform, key.dsn)
+  if (overview.error) return <FormError error={overview.error} />
+  const o = overview.data
   return (
     <div className="grid gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>DSN</CardTitle>
-          <CardDescription>
-            Your SDK sends events to this address. It comes from the{' '}
-            <strong className="font-medium text-foreground">{key.label}</strong> key; manage keys in{' '}
-            <Link
-              to="/o/$orgSlug/projects/$projectSlug/settings"
-              params={{ orgSlug, projectSlug }}
-              className="text-foreground underline underline-offset-4"
-            >
-              settings
-            </Link>
-            .
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <CopyField value={key.dsn} label="DSN" copiedMessage="DSN copied." />
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatLink
+          label="Unresolved"
+          value={o?.unresolved}
+          to={{ project: projectSlug, priority: 'all' }}
+        />
+        <StatLink
+          label="High priority"
+          value={o?.high_priority}
+          to={{ project: projectSlug, priority: 'high' }}
+          icon={<PriorityIcon priority="high" />}
+        />
+        <StatLink label="Regressed" value={o?.regressed} hint="Resolved, then seen again" />
+        <StatLink
+          label="New in 7 days"
+          value={o?.new_7d}
+          to={{ project: projectSlug, priority: 'all', status: 'all', sort: 'first_seen' }}
+        />
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Set up the SDK</CardTitle>
-          <CardDescription>
-            Tracelet works with the official Sentry SDKs. Nothing Tracelet-specific to install.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-6">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Platform">
-            {platforms.map((p) => (
-              <button
-                key={p.value}
-                type="button"
-                role="tab"
-                aria-selected={p.value === platform}
-                onClick={() => setPlatform(p.value)}
-                className={cn(
-                  'flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  p.value === platform && 'border-primary bg-accent font-medium',
-                )}
-              >
-                <PlatformIcon
-                  platform={p.value}
-                  className="size-5 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
-                />
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <ol className="grid gap-6">
-            {g.steps.map((step, i) => (
-              <li key={step.title} className="grid gap-3">
-                <div className="flex items-start gap-3">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
-                    {i + 1}
-                  </span>
-                  <div className="grid gap-0.5">
-                    <h3 className="text-sm font-medium">{step.title}</h3>
-                    {step.description && (
-                      <p className="text-sm text-muted-foreground">{step.description}</p>
-                    )}
-                  </div>
-                </div>
-                <CodeBlock code={step.code} language={step.language} />
-              </li>
-            ))}
-          </ol>
-          <div>
-            <Button asChild variant="outline" size="sm">
-              <a href={g.docsUrl} target="_blank" rel="noreferrer">
-                SDK documentation <ExternalLink />
-              </a>
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <EventsCard hourly={o?.hourly_14d} />
 
-      <EventStatus orgSlug={orgSlug} projectSlug={projectSlug} />
+      <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
+        <TopIssues orgSlug={orgSlug} projectSlug={projectSlug} />
+        <LatestReleases orgSlug={orgSlug} projectSlug={projectSlug} />
+      </div>
     </div>
   )
 }
 
-const waitingPollMs = 3000
+type IssueSearch = {
+  project: string
+  priority?: string
+  status?: 'all'
+  sort?: 'first_seen'
+}
 
-// EventStatus checks for the first event while none has arrived, so the page updates by itself
-// once the SDK is set up.
-function EventStatus({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
-  const { data: project } = useQuery({
-    ...projectQuery(orgSlug, projectSlug),
-    refetchInterval: (q) => (q.state.data?.received_events ? false : waitingPollMs),
-  })
-  if (!project) return null
-
-  if (!project.received_events || !project.last_event_at) {
+function StatLink({
+  label,
+  value,
+  to,
+  icon,
+  hint,
+}: {
+  label: string
+  value?: number
+  to?: IssueSearch
+  icon?: ReactNode
+  hint?: string
+}) {
+  const { orgSlug } = Route.useParams()
+  const body = (
+    <>
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {icon}
+        {label}
+      </span>
+      {value === undefined ? (
+        <Skeleton className="h-8 w-12" />
+      ) : (
+        <span className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</span>
+      )}
+    </>
+  )
+  const box = 'grid gap-1 rounded-xl border bg-card p-4 shadow-xs'
+  if (!to) {
     return (
-      <Card>
-        <CardContent className="flex items-center gap-4">
-          <span className="relative flex size-3 shrink-0" aria-hidden>
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
-            <span className="relative inline-flex size-3 rounded-full bg-primary" />
-          </span>
-          <div className="grid gap-0.5" role="status">
-            <p className="text-sm font-medium">Waiting for your first event…</p>
-            <p className="text-sm text-muted-foreground">
-              Send an error from your app with the setup above. This page updates when it arrives.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <div title={hint} className={box}>
+        {body}
+      </div>
     )
   }
-
   return (
-    <Card>
-      <CardContent className="flex items-center gap-4">
-        <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-500" />
-        <div className="grid gap-0.5" role="status">
-          <p className="text-sm font-medium">
-            Event received ({project.received_events.toLocaleString()})
+    <Link
+      to="/o/$orgSlug/issues"
+      params={{ orgSlug }}
+      search={to}
+      title={hint}
+      className={cn(
+        box,
+        'transition-colors hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+      )}
+    >
+      {body}
+    </Link>
+  )
+}
+
+function EventsCard({ hourly }: { hourly?: number[] }) {
+  const days = hourly ? localDays(hourly, 14) : null
+  const total = (hourly ?? []).reduce((a, b) => a + b, 0)
+  const today = days?.[days.length - 1]?.count ?? 0
+  return (
+    <Card className="gap-4">
+      <CardHeader>
+        <CardTitle>Events</CardTitle>
+        <CardAction className="flex gap-6 text-right text-xs text-muted-foreground">
+          <span>
+            Today <span className="ml-1 font-medium text-foreground tabular-nums">{today}</span>
+          </span>
+          <span>
+            Last 14 days{' '}
+            <span className="ml-1 font-medium text-foreground tabular-nums">
+              {total.toLocaleString()}
+            </span>
+          </span>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        {days ? (
+          <BarChart
+            bars={days.map((d, i) => ({
+              value: d.count,
+              tick: dayTick(d.day, i, days.length),
+              title: dayLabel(d.day, days.length - 1 - i),
+            }))}
+            label={`${total} events in the last 14 days`}
+            unit={['event', 'events']}
+            format={formatCount}
+            className="h-44"
+          />
+        ) : (
+          <Skeleton className="h-44" />
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+// dayTick labels a day under the chart: the month where it starts and changes, today by name.
+function dayTick(day: Date, index: number, count: number): string {
+  if (index === count - 1) return 'Today'
+  if (index === 0 || day.getDate() === 1) {
+    return day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  }
+  return String(day.getDate())
+}
+
+function TopIssues({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
+  const issues = useQuery({ ...topIssuesQuery(orgSlug, projectSlug), refetchInterval: refreshMs })
+  return (
+    <Card className="gap-0 pb-0">
+      <CardHeader className="pb-4">
+        <CardTitle>Unresolved issues</CardTitle>
+        <CardAction>
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/o/$orgSlug/issues" params={{ orgSlug }} search={{ project: projectSlug }}>
+              View all <ArrowRight />
+            </Link>
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="px-0">
+        <FormError error={issues.error} />
+        {issues.isPending ? (
+          <div className="grid gap-px border-t">
+            {Array.from({ length: 3 }, (_, n) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+              <Skeleton key={n} className="h-14 rounded-none" />
+            ))}
+          </div>
+        ) : issues.data?.issues.length ? (
+          <ul className="divide-y border-t">
+            {issues.data.issues.slice(0, topIssuesShown).map((issue) => {
+              const { type, message } = splitTitle(issue)
+              return (
+                <li key={issue.id} className="relative flex items-center gap-3 px-6 py-3">
+                  <LevelMark
+                    level={issue.level}
+                    className="absolute inset-y-0 left-0 w-[3px] rounded-none"
+                  />
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <Link
+                      to="/o/$orgSlug/issues/$issueId"
+                      params={{ orgSlug, issueId: String(issue.id) }}
+                      className="truncate text-sm after:absolute after:inset-0"
+                    >
+                      {type && <span className="font-semibold">{type}</span>}
+                      {type && message && <span className="text-muted-foreground">: </span>}
+                      <span className={cn(!type && 'font-medium')}>{message}</span>
+                    </Link>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <PriorityIcon priority={issue.priority} />
+                      <span className="font-mono">{issue.short_id}</span>
+                      <span>seen {timeAgo(issue.last_seen_at)}</span>
+                    </span>
+                  </div>
+                  <span className="text-sm tabular-nums" title="Events">
+                    {formatCount(issue.events)}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <p className="border-t px-6 py-8 text-center text-sm text-muted-foreground">
+            No unresolved issues of high or medium priority.
           </p>
-          <p className="text-sm text-muted-foreground">
-            The last one arrived {timeAgo(project.last_event_at)}.
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+const releasesShown = 5
+
+function LatestReleases({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
+  const releases = useQuery(releasesQuery(orgSlug, projectSlug))
+  return (
+    <Card className="gap-0 pb-0">
+      <CardHeader className="pb-4">
+        <CardTitle>Latest releases</CardTitle>
+      </CardHeader>
+      <CardContent className="px-0">
+        <FormError error={releases.error} />
+        {releases.isPending ? (
+          <Skeleton className="mx-6 mb-6 h-24" />
+        ) : releases.data?.length ? (
+          <ul className="divide-y border-t">
+            {releases.data.slice(0, releasesShown).map((r) => (
+              <li key={r.version} className="grid gap-0.5 px-6 py-3">
+                <span className="truncate font-mono text-sm" title={r.version}>
+                  {r.version}
+                </span>
+                <span
+                  className="text-xs text-muted-foreground"
+                  title={new Date(r.first_seen_at).toLocaleString()}
+                >
+                  first seen {timeAgo(r.first_seen_at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="border-t px-6 py-8 text-center text-sm text-muted-foreground">
+            No releases yet. Set <code className="font-mono text-xs">release</code> in the SDK to
+            see them here.
           </p>
-        </div>
-        <Button asChild variant="outline" size="sm" className="ml-auto">
-          <Link to="/o/$orgSlug/issues" params={{ orgSlug }} search={{ project: projectSlug }}>
-            View issues
-          </Link>
-        </Button>
+        )}
       </CardContent>
     </Card>
   )

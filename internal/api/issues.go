@@ -101,7 +101,11 @@ func toIssue(i store.Issue, p store.Project) issueJSON {
 	}
 }
 
-const hoursIn30Days = 30 * 24
+const (
+	hoursIn30Days = 30 * 24
+	hoursIn14Days = 14 * 24
+	newIssueDays  = 7
+)
 
 // addStats fills the issues' charts from their hourly counts.
 func (a *API) addStats(r *http.Request, issues []issueJSON, month bool) error {
@@ -459,6 +463,41 @@ func (a *API) listReleases(w http.ResponseWriter, r *http.Request, _ store.Membe
 	out := make([]releaseJSON, 0, len(releases))
 	for _, rel := range releases {
 		out = append(out, releaseJSON{Version: rel.Version, FirstSeenAt: rel.FirstSeenAt, LastSeenAt: rel.LastSeenAt})
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+type projectOverviewJSON struct {
+	Unresolved   int64 `json:"unresolved"`
+	HighPriority int64 `json:"high_priority"`
+	Regressed    int64 `json:"regressed"`
+	// New7d counts issues first seen in the last 7 days, whatever their status.
+	New7d int64 `json:"new_7d"`
+	// Hourly14d counts events per hour over the last 14 days, oldest first, ending with the
+	// current hour, so the browser can draw days in the viewer's time zone.
+	Hourly14d []int64 `json:"hourly_14d"`
+}
+
+func (a *API) projectOverview(w http.ResponseWriter, r *http.Request, _ store.Membership, p store.Project) error {
+	now := a.now().UTC()
+	counts, err := a.store.ProjectIssueCounts(r.Context(), p.ID, now.Add(-newIssueDays*24*time.Hour))
+	if err != nil {
+		return err
+	}
+	hour := now.Truncate(time.Hour)
+	hourly, err := a.store.ProjectHourly(r.Context(), p.ID, hour.Add(-(hoursIn14Days-1)*time.Hour))
+	if err != nil {
+		return err
+	}
+	out := projectOverviewJSON{
+		Unresolved: counts.Unresolved, HighPriority: counts.HighPriority, Regressed: counts.Regressed,
+		New7d: counts.New, Hourly14d: make([]int64, hoursIn14Days),
+	}
+	for _, h := range hourly {
+		if back := int(hour.Sub(h.Hour) / time.Hour); back >= 0 && back < hoursIn14Days {
+			out.Hourly14d[hoursIn14Days-1-back] += h.Count
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil

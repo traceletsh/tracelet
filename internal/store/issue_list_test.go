@@ -200,3 +200,34 @@ func TestIssueEvents(t *testing.T) {
 		t.Errorf("releases = %+v", releases)
 	}
 }
+
+func TestProjectOverview(t *testing.T) {
+	e := newIssueEnv(t)
+	ctx := t.Context()
+	start := e.clock.now().Truncate(time.Hour)
+	for n, at := range []time.Time{start.Add(-10 * 24 * time.Hour), start, start.Add(time.Minute)} {
+		c := e.enqueue(e.project.ID, fmt.Sprint("old", n))
+		e.save(e.event(c[0], "old", at))
+	}
+	for n, hash := range []string{"fresh", "fixed"} {
+		c := e.enqueue(e.project.ID, fmt.Sprint("new", n))
+		e.save(e.event(c[0], hash, start))
+	}
+	page, _ := e.s.ListIssues(ctx, store.IssueFilter{OrganizationID: e.org.ID, Limit: 10})
+	for _, i := range page.Issues {
+		if i.Title == "Error new1" {
+			if _, err := e.s.UpdateIssues(ctx, e.org.ID, []int64{i.ID}, store.IssueChange{Status: store.IssueResolved}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	c, err := e.s.ProjectIssueCounts(ctx, e.project.ID, start.Add(-7*24*time.Hour))
+	if err != nil || c != (store.ProjectIssueCounts{Unresolved: 2, HighPriority: 2, New: 2}) {
+		t.Errorf("counts = %+v, %v", c, err)
+	}
+	hourly, err := e.s.ProjectHourly(ctx, e.project.ID, start.Add(-time.Hour))
+	if err != nil || len(hourly) != 1 || hourly[0].Count != 4 || !hourly[0].Hour.Equal(start) {
+		t.Errorf("hourly = %+v, %v", hourly, err)
+	}
+}

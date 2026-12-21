@@ -161,7 +161,7 @@ function GettingStarted({ org }: { org: Organization }) {
             firstProject && (
               <Button asChild size="sm" variant="outline">
                 <Link
-                  to="/o/$orgSlug/projects/$projectSlug"
+                  to="/o/$orgSlug/projects/$projectSlug/setup"
                   params={{ orgSlug: org.slug, projectSlug: firstProject.slug }}
                 >
                   Set up SDK

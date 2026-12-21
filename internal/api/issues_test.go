@@ -135,6 +135,14 @@ func TestIssues(t *testing.T) {
 		t.Errorf("releases = %+v", releases)
 	}
 
+	var overview projectOverviewJSON
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/projects/shop/overview", nil).decode(t, &overview)
+	h := overview.Hourly14d
+	if overview.Unresolved != 1 || overview.HighPriority != 1 || overview.Regressed != 0 || overview.New7d != 1 ||
+		len(h) != 14*24 || sum(h) != 3 || h[len(h)-1] != 1 || h[len(h)-3] != 1 || h[len(h)-51] != 1 {
+		t.Errorf("overview = %+v", overview)
+	}
+
 	owner.expect(http.StatusOK, "PATCH", issuePath, map[string]string{"status": "resolved", "resolved_in_release": "1.2"}).decode(t, &detail)
 	if detail.Status != "resolved" || *detail.ResolvedInRelease != "1.2" || detail.ResolvedAt == nil {
 		t.Errorf("resolved = %+v", detail)

@@ -248,6 +248,37 @@ export function releasesQuery(orgSlug: string, projectSlug: string) {
   })
 }
 
+export interface ProjectOverview {
+  unresolved: number
+  high_priority: number
+  regressed: number
+  // Issues first seen in the last 7 days, whatever their status.
+  new_7d: number
+  // Events per hour over the last 14 days, oldest first, ending with the current hour.
+  hourly_14d: number[]
+}
+
+export function projectOverviewQuery(orgSlug: string, projectSlug: string) {
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'projects', projectSlug, 'overview'],
+    queryFn: () =>
+      api<ProjectOverview>('GET', `/organizations/${orgSlug}/projects/${projectSlug}/overview`),
+  })
+}
+
+export const topIssuesShown = 5
+
+// topIssuesQuery fetches the project's most recently seen unresolved issues of high and medium
+// priority, for its overview.
+export function topIssuesQuery(orgSlug: string, projectSlug: string) {
+  const params = new URLSearchParams({ project: projectSlug, limit: String(topIssuesShown) })
+  for (const p of defaultPriorities) params.append('priority', p)
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'issues', 'top', projectSlug],
+    queryFn: () => api<IssuePage>('GET', `/organizations/${orgSlug}/issues?${params}`),
+  })
+}
+
 // IssueChange changes status, priority or both; what is left out stays as it is.
 export interface IssueChange {
   status?: IssueStatus
@@ -385,6 +416,12 @@ export function localDays(hourly: number[], days: number, now: Date = new Date()
     if (bucket) bucket.count += count
   })
   return out
+}
+
+export function dayLabel(day: Date, daysAgo: number): string {
+  if (daysAgo === 0) return 'today'
+  if (daysAgo === 1) return 'yesterday'
+  return day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
 // beforeEvent says how long before the event something happened, e.g. "2.1s before", or after

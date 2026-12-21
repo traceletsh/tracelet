@@ -48,6 +48,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { isApiError } from '@/lib/api'
 import {
+  dayLabel,
   type EventData,
   type Issue,
   type IssueEvent,
@@ -278,12 +279,6 @@ function EventBody({ event }: { event: EventData }) {
       {event.extra && <Extra extra={event.extra} />}
     </div>
   )
-}
-
-function dayLabel(day: Date, daysAgo: number): string {
-  if (daysAgo === 0) return 'today'
-  if (daysAgo === 1) return 'yesterday'
-  return day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
 function IssueStats({ issue }: { issue: Issue }) {

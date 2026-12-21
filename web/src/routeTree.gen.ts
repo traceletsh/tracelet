@@ -28,6 +28,7 @@ import { Route as AppOOrgSlugSettingsAppearanceRouteImport } from './routes/_app
 import { Route as AppOOrgSlugSettingsMembersRouteImport } from './routes/_app/o/$orgSlug/settings/members'
 import { Route as AppOOrgSlugProjectsProjectSlugIndexRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/index'
 import { Route as AppOOrgSlugProjectsProjectSlugSettingsRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/settings'
+import { Route as AppOOrgSlugProjectsProjectSlugSetupRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/setup'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -131,6 +132,12 @@ const AppOOrgSlugProjectsProjectSlugSettingsRoute =
     path: '/settings',
     getParentRoute: () => AppOOrgSlugProjectsProjectSlugRoute,
   } as any)
+const AppOOrgSlugProjectsProjectSlugSetupRoute =
+  AppOOrgSlugProjectsProjectSlugSetupRouteImport.update({
+    id: '/setup',
+    path: '/setup',
+    getParentRoute: () => AppOOrgSlugProjectsProjectSlugRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -150,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/o/$orgSlug/projects/': typeof AppOOrgSlugProjectsIndexRoute
   '/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
   '/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
+  '/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/o/$orgSlug/projects/$projectSlug/': typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 export interface FileRoutesByTo {
@@ -167,6 +175,7 @@ export interface FileRoutesByTo {
   '/o/$orgSlug/projects': typeof AppOOrgSlugProjectsIndexRoute
   '/o/$orgSlug/settings': typeof AppOOrgSlugSettingsIndexRoute
   '/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
+  '/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/o/$orgSlug/projects/$projectSlug': typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 export interface FileRoutesById {
@@ -189,6 +198,7 @@ export interface FileRoutesById {
   '/_app/o/$orgSlug/projects/': typeof AppOOrgSlugProjectsIndexRoute
   '/_app/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
   '/_app/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
+  '/_app/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/_app/o/$orgSlug/projects/$projectSlug/': typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 export interface FileRouteTypes {
@@ -211,6 +221,7 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/projects/'
     | '/o/$orgSlug/settings/'
     | '/o/$orgSlug/projects/$projectSlug/settings'
+    | '/o/$orgSlug/projects/$projectSlug/setup'
     | '/o/$orgSlug/projects/$projectSlug/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -228,6 +239,7 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/projects'
     | '/o/$orgSlug/settings'
     | '/o/$orgSlug/projects/$projectSlug/settings'
+    | '/o/$orgSlug/projects/$projectSlug/setup'
     | '/o/$orgSlug/projects/$projectSlug'
   id:
     | '__root__'
@@ -249,6 +261,7 @@ export interface FileRouteTypes {
     | '/_app/o/$orgSlug/projects/'
     | '/_app/o/$orgSlug/settings/'
     | '/_app/o/$orgSlug/projects/$projectSlug/settings'
+    | '/_app/o/$orgSlug/projects/$projectSlug/setup'
     | '/_app/o/$orgSlug/projects/$projectSlug/'
   fileRoutesById: FileRoutesById
 }
@@ -395,6 +408,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOOrgSlugProjectsProjectSlugSettingsRouteImport
       parentRoute: typeof AppOOrgSlugProjectsProjectSlugRoute
     }
+    '/_app/o/$orgSlug/projects/$projectSlug/setup': {
+      id: '/_app/o/$orgSlug/projects/$projectSlug/setup'
+      path: '/setup'
+      fullPath: '/o/$orgSlug/projects/$projectSlug/setup'
+      preLoaderRoute: typeof AppOOrgSlugProjectsProjectSlugSetupRouteImport
+      parentRoute: typeof AppOOrgSlugProjectsProjectSlugRoute
+    }
   }
 }
 
@@ -415,6 +435,7 @@ const AppOOrgSlugSettingsRouteWithChildren =
 
 interface AppOOrgSlugProjectsProjectSlugRouteChildren {
   AppOOrgSlugProjectsProjectSlugSettingsRoute: typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
+  AppOOrgSlugProjectsProjectSlugSetupRoute: typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   AppOOrgSlugProjectsProjectSlugIndexRoute: typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 
@@ -422,6 +443,8 @@ const AppOOrgSlugProjectsProjectSlugRouteChildren: AppOOrgSlugProjectsProjectSlu
   {
     AppOOrgSlugProjectsProjectSlugSettingsRoute:
       AppOOrgSlugProjectsProjectSlugSettingsRoute,
+    AppOOrgSlugProjectsProjectSlugSetupRoute:
+      AppOOrgSlugProjectsProjectSlugSetupRoute,
     AppOOrgSlugProjectsProjectSlugIndexRoute:
       AppOOrgSlugProjectsProjectSlugIndexRoute,
   }

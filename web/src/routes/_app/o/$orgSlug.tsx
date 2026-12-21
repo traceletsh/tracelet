@@ -132,6 +132,7 @@ function Breadcrumb() {
     )
     if (slug) crumbs.push(<ProjectName orgSlug={org.slug} slug={slug} />)
     if (slug && sub === 'settings') crumbs.push('Settings')
+    if (slug && sub === 'setup') crumbs.push('Setup')
   } else if (section === 'settings') {
     crumbs.push('Settings')
     if (slug === 'members') crumbs.push('Members')

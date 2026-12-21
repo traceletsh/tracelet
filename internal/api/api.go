@@ -106,6 +106,7 @@ func (a *API) routes(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/v1/organizations/{org}/projects/{project}/keys/{key}", a.handle(a.requireProject(a.updateProjectKey)))
 	mux.Handle("DELETE /api/v1/organizations/{org}/projects/{project}/keys/{key}", a.handle(a.requireProject(a.deleteProjectKey)))
 
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/overview", a.handle(a.requireProject(a.projectOverview)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/releases", a.handle(a.requireProject(a.listReleases)))
 
 	mux.Handle("GET /api/v1/organizations/{org}/issues", a.handle(a.requireMember(a.listIssues)))

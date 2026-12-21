@@ -44,10 +44,20 @@ function ProjectLayout() {
         </div>
       </div>
       <TabNav>
+        {/* Until events arrive there is nothing to overview, and the project opens on setup. */}
+        {project.received_events > 0 && (
+          <Link
+            to="/o/$orgSlug/projects/$projectSlug"
+            params={{ orgSlug, projectSlug }}
+            activeOptions={{ exact: true }}
+            className={tabLinkClass}
+          >
+            Overview
+          </Link>
+        )}
         <Link
-          to="/o/$orgSlug/projects/$projectSlug"
+          to="/o/$orgSlug/projects/$projectSlug/setup"
           params={{ orgSlug, projectSlug }}
-          activeOptions={{ exact: true }}
           className={tabLinkClass}
         >
           Setup
