@@ -38,7 +38,7 @@ export function Exceptions({
           )}
           <div className="grid gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold">{x.type || 'Error'}</span>
+              <span className="min-w-0 font-semibold wrap-anywhere">{x.type || 'Error'}</span>
               {x.mechanism?.handled === false && <Badge variant="destructive">Unhandled</Badge>}
               {x.mechanism?.type && (
                 <Badge variant="outline" className="font-mono text-[11px] font-normal">

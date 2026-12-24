@@ -102,6 +102,12 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  /* A grid item is as wide as its widest content by default, so one long unbroken line, such
+     as a URL or a file path, would widen its column and the page past the window. Items may
+     shrink instead, and long content wraps or scrolls within its own box. */
+  .grid > * {
+    min-width: 0;
+  }
 }
 
 @keyframes navigation-progress {
