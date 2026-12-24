@@ -116,6 +116,8 @@ func (a *API) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}", a.handle(a.requireIssue(a.getIssue)))
 	mux.Handle("PATCH /api/v1/organizations/{org}/issues/{issue}", a.handle(a.requireIssue(a.updateIssue)))
 	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}/events", a.handle(a.requireIssue(a.listIssueEvents)))
+	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}/tags", a.handle(a.requireIssue(a.listIssueTags)))
+	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}/tags/{key}", a.handle(a.requireIssue(a.getIssueTag)))
 	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}/events/{event}", a.handle(a.requireIssue(a.getIssueEvent)))
 
 	mux.Handle("GET /api/v1/invites/{token}", a.handle(a.getInvite))

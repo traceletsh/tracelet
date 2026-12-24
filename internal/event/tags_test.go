@@ -24,7 +24,12 @@ func TestIndexedTags(t *testing.T) {
 			{Type: "KeyError"},
 			{Type: "ValueError", Mechanism: &event.Mechanism{Type: "django", Handled: &handled}},
 		},
-		Tags: map[string]string{"customer": "acme", "level": "custom", "empty": "  "},
+		Tags: map[string]string{
+			"customer": "acme", "level": "custom", "empty": "  ",
+			"plan:tier-2.b_x": "pro", strings.Repeat("k", 32): "longest",
+			strings.Repeat("k", 33): "too long", "with space": "x", "émoji": "x", "multi": "line\nbreak",
+			"environment": "shadow", "release": "shadow",
+		},
 	}
 	got := e.IndexedTags()
 	if len([]rune(got["url"])) != event.MaxTagValueLength {
@@ -35,7 +40,7 @@ func TestIndexedTags(t *testing.T) {
 		"level": "custom", "server_name": "web-1", "transaction": "/checkout", "user": "id:42",
 		"browser": "Chrome 120.0", "browser.name": "Chrome", "os": "macOS", "os.name": "macOS",
 		"device": "iPhone15,2", "device.family": "iPhone", "mechanism": "django", "handled": "no",
-		"customer": "acme",
+		"customer": "acme", "plan:tier-2.b_x": "pro", strings.Repeat("k", 32): "longest",
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("tags = %v\nwant   %v", got, want)

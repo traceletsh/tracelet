@@ -33,6 +33,7 @@ import {
   StatusBadge,
 } from '@/components/issues/issue-bits'
 import { Exceptions, StackTrace } from '@/components/issues/stack-trace'
+import { StandsOut, TagFacets } from '@/components/issues/tag-facets'
 import { PlatformIcon } from '@/components/platform-icon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -59,6 +60,7 @@ import {
   splitTitle,
 } from '@/lib/issues'
 import { preload } from '@/lib/preload'
+import { issueTagsQuery, standsOut } from '@/lib/tags'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
@@ -71,6 +73,7 @@ export const Route = createFileRoute('/_app/o/$orgSlug/issues/$issueId')({
     const event = preload(
       context.queryClient,
       issueEventQuery(params.orgSlug, params.issueId, deps.event),
+      issueTagsQuery(params.orgSlug, params.issueId),
     )
     try {
       await context.queryClient.ensureQueryData(issueQuery(params.orgSlug, params.issueId))
@@ -93,6 +96,7 @@ function IssuePage() {
     ...issueEventQuery(orgSlug, issueId, eventParam ?? 'latest'),
     placeholderData: keepPreviousData,
   })
+  const tags = useQuery(issueTagsQuery(orgSlug, issueId))
   const { type, message } = splitTitle(issue)
   const header = useRef<HTMLElement>(null)
   const pinned = useScrolledPast(header)
@@ -122,7 +126,7 @@ function IssuePage() {
           <div className="grid min-w-0 gap-1.5">
             <h1 className="flex min-w-0 items-center gap-2.5 text-xl font-semibold tracking-tight">
               <LevelMark level={issue.level} className="size-2.5" />
-              <span className="min-w-0 break-words">
+              <span className="min-w-0 wrap-anywhere">
                 {type}
                 {type && message && <span className="font-normal text-muted-foreground">: </span>}
                 <span className={type ? 'font-normal' : undefined}>{message}</span>
@@ -160,6 +164,7 @@ function IssuePage() {
           )}
         </div>
         <p className="pl-5 text-muted-foreground">{impactSummary(issue)}</p>
+        <StandsOut phrases={standsOut(tags.data ?? [])} />
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -182,7 +187,10 @@ function IssuePage() {
             )
           )}
         </div>
-        <IssueStats issue={issue} />
+        <div className="grid gap-6">
+          <IssueStats issue={issue} />
+          <TagFacets orgSlug={orgSlug} issueId={issueId} />
+        </div>
       </div>
     </div>
   )
@@ -232,7 +240,7 @@ function EventNav({
           <time dateTime={e.timestamp} title={new Date(e.timestamp).toLocaleString()}>
             {timeAgo(e.timestamp)}
           </time>
-          {e.release && <span>release {e.release}</span>}
+          {e.release && <span className="min-w-0 wrap-anywhere">release {e.release}</span>}
           {e.environment && <span>{e.environment}</span>}
           {e.sdk?.name && (
             <span>
@@ -286,7 +294,7 @@ function IssueStats({ issue }: { issue: Issue }) {
   const days = issue.hourly_30d ? localDays(issue.hourly_30d, 30) : null
   const last30d = (issue.hourly_30d ?? []).reduce((a, b) => a + b, 0)
   return (
-    <Card className="gap-0 py-0 lg:sticky lg:top-20">
+    <Card className="gap-0 py-0">
       <CardContent className="grid gap-5 p-5">
         <div className="grid grid-cols-2 gap-4">
           <Stat label="Events" value={issue.events.toLocaleString()} />

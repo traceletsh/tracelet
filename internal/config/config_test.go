@@ -286,6 +286,8 @@ func TestLoadInvalid(t *testing.T) {
 		"zero days":            {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "0d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
 		"overflowing days":     {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "999999999d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
 		"zero retention days":  {map[string]string{"TRACELET_RETENTION_DAYS": "0"}, "TRACELET_RETENTION_DAYS"},
+		"zero tag values":      {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "0"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
+		"below unlimited":      {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "-2"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -329,5 +331,15 @@ func TestSizeUnits(t *testing.T) {
 		if got := l.size("SIZE", 0); got != want || len(l.errs) > 0 {
 			t.Errorf("size(%q) = %d, %v; want %d", in, got, l.errs, want)
 		}
+	}
+}
+
+func TestLoadUnlimited(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "-1"}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Digest.MaxTagValues != Unlimited {
+		t.Errorf("MaxTagValues = %d", cfg.Digest.MaxTagValues)
 	}
 }

@@ -5,8 +5,13 @@ import (
 	"unicode/utf8"
 )
 
-// MaxTagValueLength bounds tag values, so a long URL or message cannot bloat the tag index.
-const MaxTagValueLength = 200
+// Tag keys and values follow Sentry's rules: keys of up to MaxTagKeyLength letters, digits
+// and _ . : -, values of up to MaxTagValueLength characters on one line. Longer values are
+// cut; other tags are kept on the event but not indexed, so an odd SDK cannot bloat the index.
+const (
+	MaxTagKeyLength   = 32
+	MaxTagValueLength = 200
+)
 
 // IndexedTags are the tags issues are filtered and broken down by: the event's own tags, plus
 // fields every event may carry under the names Sentry gives them, such as browser, os and
@@ -14,7 +19,7 @@ const MaxTagValueLength = 200
 func (e *Event) IndexedTags() map[string]string {
 	out := map[string]string{}
 	set := func(k, v string) {
-		if v = strings.TrimSpace(v); v != "" {
+		if v = strings.TrimSpace(v); v != "" && validTagKey(k) && !strings.ContainsAny(v, "\r\n") {
 			out[k] = truncate(v)
 		}
 	}
@@ -54,7 +59,10 @@ func (e *Event) IndexedTags() map[string]string {
 		}
 	}
 	for k, v := range e.Tags {
-		set(k, v)
+		// Environment and release have places of their own, which a tag must not shadow.
+		if k != "environment" && k != "release" {
+			set(k, v)
+		}
 	}
 	return out
 }
@@ -65,6 +73,20 @@ func (e *Event) mechanism() *Mechanism {
 		return nil
 	}
 	return e.Exceptions[len(e.Exceptions)-1].Mechanism
+}
+
+func validTagKey(k string) bool {
+	if k == "" || len(k) > MaxTagKeyLength {
+		return false
+	}
+	for _, c := range k {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', strings.ContainsRune("_.:-", c):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func truncate(s string) string {

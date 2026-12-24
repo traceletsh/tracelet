@@ -83,7 +83,8 @@ func (q *queries) countIssueValue(ctx context.Context, table, column string, iss
 
 // countIssueTags adds a batch's events to an issue's tag values. A key that already has
 // maxTagValues values takes no new ones, as with ids unique to each event, which would make
-// the index as large as the events without telling anyone anything.
+// the index as large as the events without telling anyone anything. A negative maxTagValues
+// keeps every value.
 func (q *queries) countIssueTags(ctx context.Context, issueID int64, tags map[tagPair]*valueSeen) error {
 	valuesOf := map[string]int{}
 	for _, t := range sortedValues(tags, compareTagPair) {
@@ -105,13 +106,13 @@ func (q *queries) countIssueTags(ctx context.Context, issueID int64, tags map[ta
 			continue
 		}
 		known, ok := valuesOf[t.key]
-		if !ok {
+		if !ok && q.maxTagValues >= 0 {
 			err := q.writeRow(ctx, `SELECT count(*) FROM issue_tags WHERE issue_id = ? AND key = ?`, issueID, t.key).Scan(&known)
 			if err != nil {
 				return err
 			}
 		}
-		if known >= q.maxTagValues {
+		if q.maxTagValues >= 0 && known >= q.maxTagValues {
 			valuesOf[t.key] = known
 			continue
 		}

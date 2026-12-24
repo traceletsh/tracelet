@@ -96,7 +96,7 @@ type Digest struct {
 	// MaxEventAge, come from a wrong clock; the receive time is used instead.
 	MaxClockSkew time.Duration
 	MaxEventAge  time.Duration
-	// MaxTagValues bounds the distinct values each issue keeps per tag key.
+	// MaxTagValues bounds the distinct values each issue keeps per tag key; Unlimited lifts it.
 	MaxTagValues int
 }
 
@@ -171,7 +171,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		FailedRetention: l.duration("TRACELET_DIGEST_FAILED_RETENTION", 7*day),
 		MaxClockSkew:    l.duration("TRACELET_DIGEST_MAX_CLOCK_SKEW", time.Minute),
 		MaxEventAge:     l.duration("TRACELET_DIGEST_MAX_EVENT_AGE", 30*day),
-		MaxTagValues:    l.positiveInt("TRACELET_DIGEST_MAX_TAG_VALUES", 1000),
+		MaxTagValues:    l.limit("TRACELET_DIGEST_MAX_TAG_VALUES", 1000),
 	}
 	cfg.Retention = Retention{
 		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),
@@ -227,6 +227,23 @@ func (l *loader) positiveInt(key string, def int) int {
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
 		l.fail(key, fmt.Errorf("must be a positive integer, got %q", v))
+		return def
+	}
+	return n
+}
+
+// Unlimited is the value of a limit that does not apply.
+const Unlimited = -1
+
+// limit reads a positive bound, or -1 for none.
+func (l *loader) limit(key string, def int) int {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || (n < 1 && n != Unlimited) {
+		l.fail(key, fmt.Errorf("must be a positive integer, or -1 for no limit, got %q", v))
 		return def
 	}
 	return n

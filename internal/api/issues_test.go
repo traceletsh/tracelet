@@ -178,6 +178,23 @@ func TestIssues(t *testing.T) {
 		t.Errorf("unknown project: %s", code)
 	}
 
+	var facets []tagFacetJSON
+	owner.expect(http.StatusOK, "GET", issuePath+"/tags", nil).decode(t, &facets)
+	if len(facets) != 1 || facets[0].Key != "release" || facets[0].Total != 3 || facets[0].Distinct != 2 ||
+		facets[0].Values[0].Value != "1.1" || facets[0].Values[0].Count != 2 || facets[0].Capped {
+		t.Errorf("facets = %+v", facets)
+	}
+	var release, browser tagFacetJSON
+	owner.expect(http.StatusOK, "GET", issuePath+"/tags/release", nil).decode(t, &release)
+	if len(release.Values) != 2 || release.Values[1].Value != "1.0" {
+		t.Errorf("release values = %+v", release)
+	}
+	owner.expect(http.StatusOK, "GET", issuePath+"/tags/browser", nil).decode(t, &browser)
+	if browser.Key != "browser" || browser.Values == nil || len(browser.Values) != 0 {
+		t.Errorf("browser values = %+v", browser)
+	}
+	owner.expect(http.StatusNotFound, "GET", base+"/999999/tags", nil)
+
 	owner.expect(http.StatusOK, "PATCH", issuePath, map[string]string{"status": "resolved", "resolved_in_release": "1.2"}).decode(t, &detail)
 	if detail.Status != "resolved" || *detail.ResolvedInRelease != "1.2" || detail.ResolvedAt == nil {
 		t.Errorf("resolved = %+v", detail)

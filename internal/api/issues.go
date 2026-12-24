@@ -635,3 +635,60 @@ func (a *API) projectOverview(w http.ResponseWriter, r *http.Request, _ store.Me
 	writeJSON(w, http.StatusOK, out)
 	return nil
 }
+
+const (
+	// facetValues is how many values of each tag the issue page shows at first.
+	facetValues = 5
+	// tagValuesListed is how many values one tag lists in full.
+	tagValuesListed = 1000
+)
+
+type tagFacetJSON struct {
+	Key string `json:"key"`
+	// Total is how many events carried the tag, Distinct how many values it has.
+	Total    int64 `json:"total"`
+	Distinct int64 `json:"distinct"`
+	// Capped: the tag reached the values an issue keeps, so newer values went uncounted.
+	Capped bool           `json:"capped"`
+	Values []tagValueJSON `json:"values"`
+}
+
+type tagValueJSON struct {
+	Value       string    `json:"value"`
+	Count       int64     `json:"count"`
+	FirstSeenAt time.Time `json:"first_seen_at"`
+	LastSeenAt  time.Time `json:"last_seen_at"`
+}
+
+func toTagFacet(f store.TagFacet) tagFacetJSON {
+	out := tagFacetJSON{Key: f.Key, Total: f.Total, Distinct: f.Distinct, Capped: f.Capped, Values: []tagValueJSON{}}
+	for _, v := range f.Values {
+		out.Values = append(out.Values, tagValueJSON{Value: v.Value, Count: v.Count, FirstSeenAt: v.FirstSeenAt, LastSeenAt: v.LastSeenAt})
+	}
+	return out
+}
+
+// listIssueTags shows how the issue's events split over each tag, environment and release
+// included: each key with its most common values, keys in alphabetical order.
+func (a *API) listIssueTags(w http.ResponseWriter, r *http.Request, _ store.Membership, i store.Issue) error {
+	facets, err := a.store.IssueTagFacets(r.Context(), i.ID, facetValues)
+	if err != nil {
+		return err
+	}
+	out := make([]tagFacetJSON, 0, len(facets))
+	for _, f := range facets {
+		out = append(out, toTagFacet(f))
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// getIssueTag lists the values of one of the issue's tags, most common first.
+func (a *API) getIssueTag(w http.ResponseWriter, r *http.Request, _ store.Membership, i store.Issue) error {
+	f, err := a.store.IssueTagValues(r.Context(), i.ID, r.PathValue("key"), tagValuesListed)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, toTagFacet(f))
+	return nil
+}

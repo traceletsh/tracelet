@@ -84,6 +84,45 @@ func TestIssueValues(t *testing.T) {
 	if got := tag("browser", "Firefox"); got.n != 2 {
 		t.Errorf("Firefox = %+v", got)
 	}
+
+	facets, err := e.s.IssueTagFacets(t.Context(), issue.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range facets {
+		got = append(got, fmt.Sprintf("%s=%s(%d) %d/%d capped=%v", f.Key, f.Values[0].Value, f.Values[0].Count, f.Distinct, f.Total, f.Capped))
+	}
+	want := []string{
+		"browser=Chrome(2) 2/4 capped=true",
+		"environment=production(3) 2/4 capped=false",
+		"release=1.1(2) 2/3 capped=false",
+		"request_id=r1(2) 2/3 capped=true",
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("facets = %q\nwant     %q", got, want)
+	}
+	browser, err := e.s.IssueTagValues(t.Context(), issue.ID, "browser", 10)
+	if err != nil || len(browser.Values) != 2 || browser.Values[1].Value != "Firefox" || !browser.Values[1].FirstSeenAt.Equal(start.Add(-time.Hour)) {
+		t.Errorf("browser values = %+v, %v", browser, err)
+	}
+	if none, err := e.s.IssueTagValues(t.Context(), issue.ID, "nope", 10); err != nil || none.Key != "nope" || len(none.Values) != 0 {
+		t.Errorf("unknown key = %+v, %v", none, err)
+	}
+}
+
+func TestIssueTagsUnlimited(t *testing.T) {
+	e := newIssueEnv(t)
+	e.s.SetMaxTagValues(-1)
+	for n := range 5 {
+		c := e.enqueue(e.project.ID, fmt.Sprint("e", n))
+		ev := e.event(c[0], "checkout", e.clock.now())
+		ev.Tags = map[string]string{"request_id": fmt.Sprint("r", n)}
+		e.save(ev)
+	}
+	if got := e.count(`SELECT count(*) FROM issue_tags WHERE key = 'request_id'`); got != 5 {
+		t.Errorf("request ids kept = %d, want 5", got)
+	}
 }
 
 func TestListIssuesInScope(t *testing.T) {

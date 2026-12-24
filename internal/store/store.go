@@ -70,9 +70,9 @@ func New(d *db.DB) *Store {
 	}}
 }
 
-// SetMaxTagValues bounds the distinct values each issue keeps per tag key. Values past the
-// bound, typically of tags unique to each event such as a request id, are not indexed; their
-// events are still stored.
+// SetMaxTagValues bounds the distinct values each issue keeps per tag key; a negative n means
+// no bound. Values past the bound, typically of tags unique to each event such as a request
+// id, are not indexed; their events are still stored.
 func (s *Store) SetMaxTagValues(n int) { s.maxTagValues = n }
 
 // SetClock replaces the store's clock; for tests.
