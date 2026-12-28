@@ -172,7 +172,7 @@ function IssueName({ orgSlug, id }: { orgSlug: string; id: string }) {
 }
 
 // The page you are on is marked in the brand colour, like the dot in the logo.
-const navItem = 'data-[active=true]:[&>svg]:text-brand'
+const navItem = 'h-9 gap-2.5 px-2.5 [&>svg]:size-[18px] data-[active=true]:[&>svg]:text-brand'
 
 function AppSidebar() {
   const org = useOrganization()
