@@ -98,6 +98,9 @@ type Digest struct {
 	MaxEventAge  time.Duration
 	// MaxTagValues bounds the distinct values each issue keeps per tag key; Unlimited lifts it.
 	MaxTagValues int
+	// SnoozeInterval is how often issues ignored until a time are checked; they come back
+	// within it of that time.
+	SnoozeInterval time.Duration
 }
 
 // Retention decides how long stored events are kept.
@@ -172,6 +175,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		MaxClockSkew:    l.duration("TRACELET_DIGEST_MAX_CLOCK_SKEW", time.Minute),
 		MaxEventAge:     l.duration("TRACELET_DIGEST_MAX_EVENT_AGE", 30*day),
 		MaxTagValues:    l.limit("TRACELET_DIGEST_MAX_TAG_VALUES", 1000),
+		SnoozeInterval:  l.duration("TRACELET_DIGEST_SNOOZE_INTERVAL", time.Minute),
 	}
 	cfg.Retention = Retention{
 		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),

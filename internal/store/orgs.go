@@ -323,6 +323,13 @@ func (s *Store) RemoveMember(ctx context.Context, orgID, userID int64) error {
 		if err != nil {
 			return err
 		}
+		_, err = q.exec(ctx, `
+			UPDATE issues SET assignee_id = NULL
+			WHERE assignee_id = ? AND project_id IN (SELECT id FROM projects WHERE organization_id = ?)`,
+			userID, orgID)
+		if err != nil {
+			return err
+		}
 		return q.deleteUngrantableInvites(ctx, orgID, userID, "")
 	})
 }

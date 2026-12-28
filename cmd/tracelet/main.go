@@ -117,10 +117,12 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		FailedRetention: cfg.Digest.FailedRetention,
 		Logger:          logger,
 	}
+	waker := &digest.Waker{Store: st, Interval: cfg.Digest.SnoozeInterval, Logger: logger}
 	background, stopBackground := context.WithCancel(context.WithoutCancel(ctx))
 	var workers sync.WaitGroup
 	workers.Go(func() { digester.Run(background) })
 	workers.Go(func() { janitor.Run(background) })
+	workers.Go(func() { waker.Run(background) })
 	// Runs after the queue writer has flushed and before the database closes.
 	defer func() {
 		stopBackground()

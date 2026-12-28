@@ -21,7 +21,13 @@ export interface Issue {
   status: IssueStatus
   resolved_at: string | null
   resolved_in_release: string | null
+  // Events from releases first seen after resolving reopen it.
+  resolved_in_next_release: boolean
   regressed_at: string | null
+  assignee: Assignee | null
+  // On an ignored issue that comes back on its own: at a time, or once it has this many events
+  // or users in all, whichever comes first.
+  snooze: { until: string | null; events: number | null; users: number | null } | null
   first_seen_at: string
   last_seen_at: string
   events: number
@@ -37,6 +43,12 @@ export interface Issue {
   // Only on a single issue: events per hour over the last 30 days, oldest first, ending with
   // the current hour.
   hourly_30d?: number[]
+}
+
+export interface Assignee {
+  id: number
+  name: string
+  email: string
 }
 
 export interface IssuePage {
@@ -69,6 +81,8 @@ export interface IssueFilters {
   period: Period
   status: IssueStatus | 'all'
   priorities: IssuePriority[]
+  // "me", "none" or a member's user ID; absent for anyone.
+  assignee?: string
   sort: IssueSort
   query?: string
 }
@@ -146,9 +160,16 @@ export function parseIssueFilters(search: Record<string, unknown>): IssueFilters
     period: periods.find((p) => p.value === search.period)?.value ?? defaultPeriod,
     status,
     priorities: parsePriorities(search.priority),
+    assignee: parseAssignee(search.assignee),
     sort,
     query: text(search.query),
   }
+}
+
+function parseAssignee(value: unknown): string | undefined {
+  const v = typeof value === 'number' ? String(value) : value
+  if (v === 'me' || v === 'none') return v
+  return typeof v === 'string' && /^[1-9]\d*$/.test(v) ? v : undefined
 }
 
 export function issuesQuery(orgSlug: string, filters: IssueFilters) {
@@ -165,6 +186,7 @@ export function issuesQuery(orgSlug: string, filters: IssueFilters) {
         for (const v of values) params.append(name, v)
       }
       if (filters.period !== 'all') params.set('period', filters.period)
+      if (filters.assignee) params.set('assignee', filters.assignee)
       if (filters.query) params.set('query', filters.query)
       if (pageParam) params.set('cursor', pageParam)
       return api<IssuePage>('GET', `/organizations/${orgSlug}/issues?${params}`)
@@ -337,11 +359,66 @@ export function topIssuesQuery(orgSlug: string, projectSlug: string) {
   })
 }
 
-// IssueChange changes status, priority or both; what is left out stays as it is.
+// IssueChange changes the status, priority or assignee; what is left out stays as it is.
 export interface IssueChange {
   status?: IssueStatus
   resolved_in_release?: string
+  resolved_in_next_release?: boolean
+  // With status ignored: bring the issue back at a time, or after this many more events or
+  // users.
+  snooze?: Snooze
   priority?: IssuePriority
+  // A member's user ID, or null to unassign.
+  assignee?: number | null
+}
+
+export interface Snooze {
+  until?: string
+  events?: number
+  users?: number
+}
+
+// snoozes are the ways offered to ignore an issue for a while.
+export const snoozes: { label: string; hours?: number; events?: number; users?: number }[] = [
+  { label: 'For an hour', hours: 1 },
+  { label: 'For a day', hours: 24 },
+  { label: 'For a week', hours: 24 * 7 },
+  { label: 'Until 10 more events', events: 10 },
+  { label: 'Until 100 more events', events: 100 },
+  { label: 'Until 10 more users', users: 10 },
+]
+
+export function snoozeFrom(choice: (typeof snoozes)[number], now: Date = new Date()): Snooze {
+  if (choice.hours)
+    return { until: new Date(now.getTime() + choice.hours * 3_600_000).toISOString() }
+  return { events: choice.events, users: choice.users }
+}
+
+// snoozeText says when an ignored issue comes back, as in "until 3 more events or Fri 14:00".
+export function snoozeText(issue: Pick<Issue, 'snooze' | 'events' | 'users'>): string | null {
+  const s = issue.snooze
+  if (!s) return null
+  const parts: string[] = []
+  if (s.events) {
+    const left = Math.max(1, s.events - issue.events)
+    parts.push(`${left.toLocaleString()} more ${left === 1 ? 'event' : 'events'}`)
+  }
+  if (s.users) {
+    const left = Math.max(1, s.users - issue.users)
+    parts.push(`${left.toLocaleString()} more ${left === 1 ? 'user' : 'users'}`)
+  }
+  if (s.until) {
+    parts.push(
+      new Date(s.until).toLocaleString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    )
+  }
+  return parts.length ? `until ${parts.join(' or ')}` : null
 }
 
 export function updateIssue(orgSlug: string, issueId: number, change: IssueChange) {

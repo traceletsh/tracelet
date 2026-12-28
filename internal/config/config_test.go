@@ -80,6 +80,7 @@ func TestLoadDefaults(t *testing.T) {
 		MaxClockSkew:    time.Minute,
 		MaxEventAge:     30 * 24 * time.Hour,
 		MaxTagValues:    1000,
+		SnoozeInterval:  time.Minute,
 	}
 	if cfg.Digest != wantDigest {
 		t.Errorf("Digest = %+v, want %+v", cfg.Digest, wantDigest)
@@ -143,6 +144,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_DIGEST_MAX_CLOCK_SKEW":          "5m",
 		"TRACELET_DIGEST_MAX_EVENT_AGE":           "14d",
 		"TRACELET_DIGEST_MAX_TAG_VALUES":          "50",
+		"TRACELET_DIGEST_SNOOZE_INTERVAL":         "10s",
 		"TRACELET_RETENTION_DAYS":                 "14",
 		"TRACELET_RETENTION_MAX_EVENTS_PER_ISSUE": "500",
 		"TRACELET_RETENTION_INTERVAL":             "15m",
@@ -216,6 +218,7 @@ func TestLoadOverrides(t *testing.T) {
 		MaxClockSkew:    5 * time.Minute,
 		MaxEventAge:     14 * 24 * time.Hour,
 		MaxTagValues:    50,
+		SnoozeInterval:  10 * time.Second,
 	}
 	if cfg.Digest != wantDigest {
 		t.Errorf("Digest = %+v, want %+v", cfg.Digest, wantDigest)

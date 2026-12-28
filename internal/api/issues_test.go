@@ -284,3 +284,102 @@ func sum(values []int64) int64 {
 	}
 	return n
 }
+
+func TestIssueTriage(t *testing.T) {
+	e := newEnv(t, func(c *config.Auth) { c.AllowSignup = true })
+	owner := e.setUp()
+	dev := e.joinViaInvite(owner, "default", "dev@example.com", store.RoleMember)
+	devID := dev.me().User.ID
+	var shop projectJSON
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects",
+		createProjectRequest{Name: "Shop", Platform: "python"}).decode(t, &shop)
+	now := e.clock()
+	e.saveIssueEvent(shop.ID, "a1", "cart", "cart is empty", "1.0", now.Add(-time.Hour))
+	e.saveIssueEvent(shop.ID, "a2", "cart", "cart is empty", "1.0", now.Add(-time.Minute))
+	e.saveIssueEvent(shop.ID, "b1", "queue", "queue full", "", now.Add(-time.Minute))
+
+	const base = "/api/v1/organizations/default/issues"
+	ids := func(c *client, query string) []string {
+		t.Helper()
+		var page issuePageJSON
+		c.expect(http.StatusOK, "GET", base+query, nil).decode(t, &page)
+		var out []string
+		for _, i := range page.Issues {
+			out = append(out, i.ShortID)
+		}
+		return out
+	}
+	var page issuePageJSON
+	owner.expect(http.StatusOK, "GET", base+"?sort=events", nil).decode(t, &page)
+	cart := page.Issues[0]
+	path := base + "/" + itoa(cart.ID)
+	var detail issueJSON
+
+	// Assignees are members; the list filters by them.
+	owner.expect(http.StatusOK, "PATCH", path, map[string]any{"assignee": devID}).decode(t, &detail)
+	if detail.Assignee == nil || detail.Assignee.ID != devID || detail.Assignee.Email != "dev@example.com" || detail.Status != "unresolved" {
+		t.Errorf("assigned = %+v", detail.Assignee)
+	}
+	if got := ids(dev, "?assignee=me"); len(got) != 1 || got[0] != "SHOP-1" {
+		t.Errorf("dev's issues = %v", got)
+	}
+	if got := ids(owner, "?assignee="+itoa(devID)); len(got) != 1 {
+		t.Errorf("by id = %v", got)
+	}
+	if got := ids(owner, "?assignee=none"); len(got) != 1 || got[0] != "SHOP-2" {
+		t.Errorf("unassigned = %v", got)
+	}
+	if got := ids(owner, "?assignee=me"); len(got) != 0 {
+		t.Errorf("owner's issues = %v", got)
+	}
+	outsider := e.client()
+	outsider.expect(http.StatusCreated, "POST", "/api/v1/auth/signup", account("Eve", "eve@example.com"))
+	for _, bad := range []any{outsider.me().User.ID, "dev", 0, -1} {
+		if code := owner.do("PATCH", path, map[string]any{"assignee": bad}).errorCode(t); code != "invalid" {
+			t.Errorf("assignee %v: %s", bad, code)
+		}
+	}
+	if code := owner.do("GET", base+"?assignee=someone", nil).errorCode(t); code != "invalid" {
+		t.Errorf("unknown assignee filter: %s", code)
+	}
+	owner.expect(http.StatusOK, "PATCH", path, map[string]any{"assignee": nil}).decode(t, &detail)
+	if detail.Assignee != nil {
+		t.Errorf("unassigned = %+v", detail.Assignee)
+	}
+	var bulk map[string]int64
+	owner.expect(http.StatusOK, "PATCH", base, map[string]any{"ids": []int64{cart.ID}, "assignee": devID}).decode(t, &bulk)
+	if bulk["updated"] != 1 {
+		t.Errorf("bulk assign = %v", bulk)
+	}
+
+	// Resolving in the next release.
+	owner.expect(http.StatusOK, "PATCH", path, map[string]any{"status": "resolved", "resolved_in_next_release": true}).decode(t, &detail)
+	if !detail.ResolvedInNextRelease || detail.ResolvedInRelease != nil || detail.Assignee == nil {
+		t.Errorf("resolved in next release = %+v", detail)
+	}
+
+	// Snoozing: counts are totals to reach, from the events so far.
+	until := now.Add(24 * time.Hour).UTC().Truncate(time.Millisecond)
+	owner.expect(http.StatusOK, "PATCH", path, map[string]any{"status": "ignored", "snooze": map[string]any{"until": until, "events": 10}}).decode(t, &detail)
+	if s := detail.Snooze; s == nil || !s.Until.Equal(until) || *s.Events != 12 || s.Users != nil || detail.ResolvedInNextRelease {
+		t.Errorf("snoozed = %+v", detail)
+	}
+	owner.expect(http.StatusOK, "PATCH", path, map[string]any{"status": "ignored"}).decode(t, &detail)
+	if detail.Snooze != nil {
+		t.Errorf("ignored for good = %+v", detail.Snooze)
+	}
+
+	for _, bad := range []map[string]any{
+		{"status": "ignored", "resolved_in_next_release": true},
+		{"status": "resolved", "resolved_in_next_release": true, "resolved_in_release": "2.0"},
+		{"status": "resolved", "snooze": map[string]any{"events": 5}},
+		{"status": "ignored", "snooze": map[string]any{}},
+		{"status": "ignored", "snooze": map[string]any{"until": now.Add(-time.Minute)}},
+		{"status": "ignored", "snooze": map[string]any{"until": now.Add(400 * 24 * time.Hour)}},
+		{"status": "ignored", "snooze": map[string]any{"users": -1}},
+	} {
+		if code := owner.do("PATCH", path, bad).errorCode(t); code != "invalid" {
+			t.Errorf("%v: %s", bad, code)
+		}
+	}
+}

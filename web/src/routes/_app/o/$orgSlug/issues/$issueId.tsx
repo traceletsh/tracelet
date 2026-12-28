@@ -24,7 +24,11 @@ import {
   Timeline,
   UserPanel,
 } from '@/components/issues/event-details'
-import { IssueActions, IssuePriorityMenu } from '@/components/issues/issue-actions'
+import {
+  IssueActions,
+  IssueAssigneeMenu,
+  IssuePriorityMenu,
+} from '@/components/issues/issue-actions'
 import { LevelBadge, LevelMark, Section, StatusBadge } from '@/components/issues/issue-bits'
 import { IssueSummary } from '@/components/issues/issue-summary'
 import { Exceptions, StackTrace } from '@/components/issues/stack-trace'
@@ -47,6 +51,7 @@ import {
   type IssueEvent,
   issueEventQuery,
   issueQuery,
+  snoozeText,
   splitTitle,
 } from '@/lib/issues'
 import { preload } from '@/lib/preload'
@@ -140,12 +145,19 @@ function IssuePage() {
           </Badge>
           <StatusBadge status={issue.status} />
           <IssuePriorityMenu orgSlug={orgSlug} issue={issue} />
+          <IssueAssigneeMenu orgSlug={orgSlug} issue={issue} />
           <LevelBadge level={issue.level} />
           {issue.status === 'resolved' && issue.resolved_in_release && (
             <span className="text-muted-foreground">
               in release{' '}
               <span className="font-mono text-foreground">{issue.resolved_in_release}</span>
             </span>
+          )}
+          {issue.status === 'resolved' && issue.resolved_in_next_release && (
+            <span className="text-muted-foreground">in the next release</span>
+          )}
+          {issue.status === 'ignored' && issue.snooze && (
+            <span className="text-muted-foreground">{snoozeText(issue)}</span>
           )}
           {issue.status === 'unresolved' && issue.regressed_at && (
             <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400">

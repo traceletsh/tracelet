@@ -1,9 +1,11 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
-import { ArrowUpDown, ChevronDown, CircleCheck, EyeOff, RotateCcw, Search, X } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, CircleCheck, RotateCcw, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FormError } from '@/components/form'
 import {
+  AssigneeMenu,
+  IgnoreButton,
   PriorityMenu,
   ResolveButton,
   ResolveInReleaseDialog,
@@ -17,6 +19,7 @@ import {
   StatusBadge,
 } from '@/components/issues/issue-bits'
 import { MultiSelect } from '@/components/multi-select'
+import { NameAvatar } from '@/components/name-avatar'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
 import { TabNav } from '@/components/tab-nav'
@@ -53,6 +56,7 @@ import {
   splitTitle,
   statusFilters,
 } from '@/lib/issues'
+import { membersQuery } from '@/lib/organizations'
 import { preload } from '@/lib/preload'
 import { projectsQuery } from '@/lib/projects'
 import { rememberedScope, rememberScope } from '@/lib/scope'
@@ -67,6 +71,7 @@ type IssueSearch = {
   period?: Period
   status?: IssueFilters['status']
   priority?: string
+  assignee?: string
   sort?: IssueFilters['sort']
   query?: string
 }
@@ -79,6 +84,7 @@ function toSearch(f: IssueFilters): IssueSearch {
     period: f.period === defaultPeriod ? undefined : f.period,
     status: f.status === 'unresolved' ? undefined : f.status,
     priority: prioritiesParam(f.priorities),
+    assignee: f.assignee,
     sort: f.sort === 'last_seen' ? undefined : f.sort,
     query: f.query,
   }
@@ -185,27 +191,36 @@ function Issues() {
       </div>
 
       <div className="grid gap-3">
-        <TabNav>
-          {statusFilters.map((s) => (
-            <button
-              key={s.value}
-              type="button"
-              aria-pressed={filters.status === s.value}
-              onClick={() => setFilters({ status: s.value === 'unresolved' ? undefined : s.value })}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                filters.status === s.value && 'bg-background text-foreground shadow-sm',
-              )}
-            >
-              {s.label}
-              {tabCount(s.value) !== undefined && (
-                <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                  {formatCount(tabCount(s.value) ?? 0)}
-                </span>
-              )}
-            </button>
-          ))}
-        </TabNav>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <TabNav>
+            {statusFilters.map((s) => (
+              <button
+                key={s.value}
+                type="button"
+                aria-pressed={filters.status === s.value}
+                onClick={() =>
+                  setFilters({ status: s.value === 'unresolved' ? undefined : s.value })
+                }
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+                  filters.status === s.value && 'bg-background text-foreground shadow-sm',
+                )}
+              >
+                {s.label}
+                {tabCount(s.value) !== undefined && (
+                  <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                    {formatCount(tabCount(s.value) ?? 0)}
+                  </span>
+                )}
+              </button>
+            ))}
+          </TabNav>
+          <AssigneeFilter
+            orgSlug={org.slug}
+            value={filters.assignee}
+            onChange={(assignee) => setFilters({ assignee })}
+          />
+        </div>
 
         <FormError error={issues.error} />
 
@@ -435,6 +450,16 @@ function IssueRow({
           <span title={new Date(issue.first_seen_at).toLocaleString()}>
             first seen {timeAgo(issue.first_seen_at)}
           </span>
+          {issue.assignee && (
+            <span className="flex items-center gap-1.5" title={issue.assignee.email}>
+              <NameAvatar
+                name={issue.assignee.name}
+                className="size-4"
+                fallbackClassName="text-[8px]"
+              />
+              {issue.assignee.name}
+            </span>
+          )}
           {issue.regressed_at && issue.status === 'unresolved' && (
             <span className="font-medium text-amber-600 dark:text-amber-400">Regressed</span>
           )}
@@ -485,18 +510,14 @@ function BulkActions({
         <ResolveButton
           pending={change.isPending}
           onResolve={() => change.mutate({ status: 'resolved' })}
+          onResolveInNextRelease={() =>
+            change.mutate({ status: 'resolved', resolved_in_next_release: true })
+          }
           onResolveInRelease={project ? () => setReleaseOpen(true) : undefined}
         />
       )}
       {status !== 'ignored' && (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={change.isPending}
-          onClick={() => change.mutate({ status: 'ignored' })}
-        >
-          <EyeOff /> Ignore
-        </Button>
+        <IgnoreButton pending={change.isPending} onIgnore={(c) => change.mutate(c)} />
       )}
       {status !== 'unresolved' && (
         <Button
@@ -513,6 +534,15 @@ function BulkActions({
           Priority <ChevronDown className="opacity-50" />
         </Button>
       </PriorityMenu>
+      <AssigneeMenu
+        orgSlug={orgSlug}
+        pending={change.isPending}
+        onChange={(assignee) => change.mutate({ assignee })}
+      >
+        <Button variant="outline" size="sm">
+          Assign <ChevronDown className="opacity-50" />
+        </Button>
+      </AssigneeMenu>
       {project && (
         <ResolveInReleaseDialog
           open={releaseOpen}
@@ -632,6 +662,36 @@ function ScopeFilters({
   )
 }
 
+// AssigneeFilter narrows the list to one member's issues, the viewer's own or nobody's.
+function AssigneeFilter({
+  orgSlug,
+  value,
+  onChange,
+}: {
+  orgSlug: string
+  value?: string
+  onChange: (value: string | undefined) => void
+}) {
+  const members = useQuery(membersQuery(orgSlug))
+  return (
+    <Select value={value ?? 'any'} onValueChange={(v) => onChange(v === 'any' ? undefined : v)}>
+      <SelectTrigger size="sm" className="w-40" aria-label="Assignee">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="any">Anyone's</SelectItem>
+        <SelectItem value="me">Assigned to me</SelectItem>
+        <SelectItem value="none">Unassigned</SelectItem>
+        {(members.data ?? []).map((m) => (
+          <SelectItem key={m.user_id} value={String(m.user_id)}>
+            {m.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 // SortMenu sits in the list's header, apart from the filters, since it orders the list
 // rather than narrowing it.
 function SortMenu({
@@ -677,6 +737,7 @@ function EmptyState({
   const org = useOrganization()
   const filtered =
     !!filters.query ||
+    !!filters.assignee ||
     filters.projects.length + filters.environments.length + filters.releases.length > 0
   const somePriorities = filters.priorities.length > 0
   let title = 'No issues'

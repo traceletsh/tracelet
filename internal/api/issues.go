@@ -23,6 +23,8 @@ const (
 	maxReleaseLength     = 200
 	maxBulkIssues        = 100
 	releasesShown        = 50
+	maxSnooze            = 365 * 24 * time.Hour
+	maxSnoozeCount       = 1_000_000_000
 )
 
 type issueProjectJSON struct {
@@ -48,13 +50,18 @@ type issueJSON struct {
 	Status            string           `json:"status"`
 	ResolvedAt        *time.Time       `json:"resolved_at"`
 	ResolvedInRelease *string          `json:"resolved_in_release"`
-	RegressedAt       *time.Time       `json:"regressed_at"`
-	FirstSeenAt       time.Time        `json:"first_seen_at"`
-	LastSeenAt        time.Time        `json:"last_seen_at"`
-	Events            int64            `json:"events"`
-	Users             int64            `json:"users"`
-	FirstRelease      *string          `json:"first_release"`
-	LastRelease       *string          `json:"last_release"`
+	// ResolvedInNextRelease: events from releases first seen after resolving reopen it.
+	ResolvedInNextRelease bool          `json:"resolved_in_next_release"`
+	RegressedAt           *time.Time    `json:"regressed_at"`
+	Assignee              *assigneeJSON `json:"assignee"`
+	// Snooze is set on an ignored issue that comes back on its own.
+	Snooze       *snoozeJSON `json:"snooze"`
+	FirstSeenAt  time.Time   `json:"first_seen_at"`
+	LastSeenAt   time.Time   `json:"last_seen_at"`
+	Events       int64       `json:"events"`
+	Users        int64       `json:"users"`
+	FirstRelease *string     `json:"first_release"`
+	LastRelease  *string     `json:"last_release"`
 	// Stats24h counts events per hour over the last day, oldest first; the last entry is the
 	// current hour.
 	Stats24h []int64 `json:"stats_24h"`
@@ -66,6 +73,27 @@ type issueJSON struct {
 	PeriodEvents *int64  `json:"period_events,omitempty"`
 	PeriodUsers  *int64  `json:"period_users,omitempty"`
 	PeriodHourly []int64 `json:"period_hourly,omitempty"`
+}
+
+type assigneeJSON struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// snoozeJSON says when an ignored issue comes back: at a time, or once it has this many
+// events or users in all, whichever comes first.
+type snoozeJSON struct {
+	Until  *time.Time `json:"until"`
+	Events *int64     `json:"events"`
+	Users  *int64     `json:"users"`
+}
+
+func optionalCount(n int64) *int64 {
+	if n == 0 {
+		return nil
+	}
+	return &n
 }
 
 func optional(s string) *string {
@@ -80,29 +108,35 @@ func toIssue(i store.Issue, p store.Project) issueJSON {
 	if !json.Valid(metadata) {
 		metadata = json.RawMessage("{}")
 	}
+	var snooze *snoozeJSON
+	if i.Status == store.IssueIgnored && (i.SnoozeUntil != nil || i.SnoozeUntilEvents > 0 || i.SnoozeUntilUsers > 0) {
+		snooze = &snoozeJSON{Until: i.SnoozeUntil, Events: optionalCount(i.SnoozeUntilEvents), Users: optionalCount(i.SnoozeUntilUsers)}
+	}
 	return issueJSON{
-		ID:                i.ID,
-		ShortID:           strings.ToUpper(p.Slug) + "-" + strconv.FormatInt(i.Number, 10),
-		Number:            i.Number,
-		Project:           issueProjectJSON{ID: p.ID, Slug: p.Slug, Name: p.Name, Platform: p.Platform},
-		Type:              i.Type,
-		Title:             i.Title,
-		Culprit:           i.Culprit,
-		Level:             i.Level,
-		Priority:          string(i.Priority),
-		Platform:          i.Platform,
-		Metadata:          metadata,
-		Status:            string(i.Status),
-		ResolvedAt:        i.ResolvedAt,
-		ResolvedInRelease: optional(i.ResolvedInRelease),
-		RegressedAt:       i.RegressedAt,
-		FirstSeenAt:       i.FirstSeenAt,
-		LastSeenAt:        i.LastSeenAt,
-		Events:            i.TimesSeen,
-		Users:             i.UsersSeen,
-		FirstRelease:      optional(i.FirstRelease),
-		LastRelease:       optional(i.LastRelease),
-		Stats24h:          make([]int64, 24),
+		ID:                    i.ID,
+		ShortID:               strings.ToUpper(p.Slug) + "-" + strconv.FormatInt(i.Number, 10),
+		Number:                i.Number,
+		Project:               issueProjectJSON{ID: p.ID, Slug: p.Slug, Name: p.Name, Platform: p.Platform},
+		Type:                  i.Type,
+		Title:                 i.Title,
+		Culprit:               i.Culprit,
+		Level:                 i.Level,
+		Priority:              string(i.Priority),
+		Platform:              i.Platform,
+		Metadata:              metadata,
+		Status:                string(i.Status),
+		ResolvedAt:            i.ResolvedAt,
+		ResolvedInRelease:     optional(i.ResolvedInRelease),
+		ResolvedInNextRelease: i.ResolvedInNextRelease,
+		RegressedAt:           i.RegressedAt,
+		Snooze:                snooze,
+		FirstSeenAt:           i.FirstSeenAt,
+		LastSeenAt:            i.LastSeenAt,
+		Events:                i.TimesSeen,
+		Users:                 i.UsersSeen,
+		FirstRelease:          optional(i.FirstRelease),
+		LastRelease:           optional(i.LastRelease),
+		Stats24h:              make([]int64, 24),
 	}
 }
 
@@ -111,6 +145,27 @@ const (
 	hoursIn14Days = 14 * 24
 	newIssueDays  = 7
 )
+
+// addAssignees names the issues' assignees; ids are the issues' assignee IDs, in order.
+func (a *API) addAssignees(r *http.Request, orgID int64, issues []issueJSON, ids []int64) error {
+	if !slices.ContainsFunc(ids, func(id int64) bool { return id != 0 }) {
+		return nil
+	}
+	members, err := a.store.Members(r.Context(), orgID)
+	if err != nil {
+		return err
+	}
+	byID := map[int64]store.Member{}
+	for _, m := range members {
+		byID[m.UserID] = m
+	}
+	for n, id := range ids {
+		if m, ok := byID[id]; ok {
+			issues[n].Assignee = &assigneeJSON{ID: m.UserID, Name: m.Name, Email: m.Email}
+		}
+	}
+	return nil
+}
 
 // addStats fills the issues' charts from their hourly counts.
 func (a *API) addStats(r *http.Request, issues []issueJSON, month bool) error {
@@ -177,9 +232,9 @@ func validStatus(s string) bool { return slices.Contains(issueStatuses, store.Is
 // 14d, 30d or 90d: issues seen within it, with their events and users counted within it),
 // status (unresolved by default, or resolved, ignored or all), priority (high,
 // medium or low, repeatable; any by default), level (fatal, error, warning, info or debug,
-// repeatable; any by default), query (text in the title or
-// culprit), sort (last_seen, first_seen, events or users), cursor and limit.
-func (a *API) listIssues(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {
+// repeatable; any by default), assignee (me, none or a member's user ID), query (text in the
+// title or culprit), sort (last_seen, first_seen, events or users), cursor and limit.
+func (a *API) listIssues(w http.ResponseWriter, r *http.Request, u store.User, m store.Membership) error {
 	params := r.URL.Query()
 	f := fieldErrors{}
 	filter := store.IssueFilter{
@@ -216,6 +271,19 @@ func (a *API) listIssues(w http.ResponseWriter, r *http.Request, _ store.User, m
 			continue
 		}
 		filter.Levels = append(filter.Levels, level)
+	}
+	switch assignee := params.Get("assignee"); assignee {
+	case "":
+	case "me":
+		filter.AssigneeID = u.ID
+	case "none":
+		filter.Unassigned = true
+	default:
+		id, err := strconv.ParseInt(assignee, 10, 64)
+		if err != nil || id < 1 {
+			f["assignee"] = "Must be me, none or a member's user ID."
+		}
+		filter.AssigneeID = id
 	}
 	filter.Environments = scopeValues(params["environment"], "environment", f)
 	filter.Releases = scopeValues(params["release"], "release", f)
@@ -270,12 +338,17 @@ func (a *API) listIssues(w http.ResponseWriter, r *http.Request, _ store.User, m
 			out.Counts[s] = counts[s]
 		}
 	}
+	assignees := make([]int64, 0, len(page.Issues))
 	for _, i := range page.Issues {
 		issue := toIssue(i, byID[i.ProjectID])
 		if hours > 0 {
 			issue.PeriodEvents, issue.PeriodUsers = &i.PeriodEvents, &i.PeriodUsers
 		}
 		out.Issues = append(out.Issues, issue)
+		assignees = append(assignees, i.AssigneeID)
+	}
+	if err := a.addAssignees(r, m.ID, out.Issues, assignees); err != nil {
+		return err
 	}
 	if err := a.addStats(r, out.Issues, false); err != nil {
 		return err
@@ -407,12 +480,15 @@ func (a *API) requireIssue(h func(w http.ResponseWriter, r *http.Request, m stor
 	})
 }
 
-func (a *API) writeIssue(w http.ResponseWriter, r *http.Request, i store.Issue) error {
+func (a *API) writeIssue(w http.ResponseWriter, r *http.Request, orgID int64, i store.Issue) error {
 	p, err := a.store.ProjectByID(r.Context(), i.ProjectID)
 	if err != nil {
 		return err
 	}
 	out := []issueJSON{toIssue(i, p)}
+	if err := a.addAssignees(r, orgID, out, []int64{i.AssigneeID}); err != nil {
+		return err
+	}
 	if err := a.addStats(r, out, true); err != nil {
 		return err
 	}
@@ -420,23 +496,70 @@ func (a *API) writeIssue(w http.ResponseWriter, r *http.Request, i store.Issue) 
 	return nil
 }
 
-func (a *API) getIssue(w http.ResponseWriter, r *http.Request, _ store.Membership, i store.Issue) error {
-	return a.writeIssue(w, r, i)
+func (a *API) getIssue(w http.ResponseWriter, r *http.Request, m store.Membership, i store.Issue) error {
+	return a.writeIssue(w, r, m.ID, i)
 }
 
-// updateIssueRequest changes status, priority or both; a field left out stays as it is.
+// updateIssueRequest changes the status, priority or assignee; a field left out stays as it is.
 type updateIssueRequest struct {
 	Status string `json:"status"`
 	// ResolvedInRelease, with status resolved, keeps events from older releases from
 	// reopening the issue.
 	ResolvedInRelease string `json:"resolved_in_release"`
-	Priority          string `json:"priority"`
+	// ResolvedInNextRelease, with status resolved, keeps events from releases already seen
+	// from reopening the issue.
+	ResolvedInNextRelease bool `json:"resolved_in_next_release"`
+	// Snooze, with status ignored, brings the issue back on its own.
+	Snooze   *snoozeRequest `json:"snooze"`
+	Priority string         `json:"priority"`
+	// Assignee is a member's user ID, or null to unassign.
+	Assignee json.RawMessage `json:"assignee"`
 }
 
-func (req updateIssueRequest) check(f fieldErrors) {
-	if req.Status == "" && req.Priority == "" {
-		f["status"] = "Give a status, a priority or both."
+// snoozeRequest ends an ignore at a time, or after this many more events or users, whichever
+// comes first.
+type snoozeRequest struct {
+	Until  *time.Time `json:"until"`
+	Events int64      `json:"events"`
+	Users  int64      `json:"users"`
+}
+
+// assign reports whether the request changes the assignee, and to whom; 0 is nobody.
+func (req updateIssueRequest) assign() (bool, int64, error) {
+	if len(req.Assignee) == 0 {
+		return false, 0, nil
 	}
+	var id *int64
+	if err := json.Unmarshal(req.Assignee, &id); err != nil || (id != nil && *id < 1) {
+		return true, 0, errors.New("must be a member's user ID or null")
+	}
+	if id == nil {
+		return true, 0, nil
+	}
+	return true, *id, nil
+}
+
+func (a *API) checkUpdate(r *http.Request, orgID int64, req updateIssueRequest, f fieldErrors) error {
+	req.check(a.now(), f)
+	assign, id, invalidAssignee := req.assign()
+	if invalidAssignee != nil {
+		f["assignee"] = "Must be a member's user ID or null."
+	}
+	if req.Status == "" && req.Priority == "" && !assign {
+		f["status"] = "Give a status, a priority or an assignee."
+	}
+	if assign && id != 0 {
+		_, err := a.store.Member(r.Context(), orgID, id)
+		if errors.Is(err, store.ErrNotFound) {
+			f["assignee"] = "Must be a member of the organization."
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+func (req updateIssueRequest) check(now time.Time, f fieldErrors) {
 	if req.Status != "" && !validStatus(req.Status) {
 		f["status"] = "Must be unresolved, resolved or ignored."
 	}
@@ -449,14 +572,41 @@ func (req updateIssueRequest) check(f fieldErrors) {
 	case len([]rune(req.ResolvedInRelease)) > maxReleaseLength:
 		f["resolved_in_release"] = "Must be at most " + strconv.Itoa(maxReleaseLength) + " characters."
 	}
+	switch {
+	case req.ResolvedInNextRelease && req.Status != string(store.IssueResolved):
+		f["resolved_in_next_release"] = "Only resolving takes the next release."
+	case req.ResolvedInNextRelease && req.ResolvedInRelease != "":
+		f["resolved_in_next_release"] = "Give a release or the next release, not both."
+	}
+	if s := req.Snooze; s != nil {
+		switch {
+		case req.Status != string(store.IssueIgnored):
+			f["snooze"] = "Only ignoring takes a snooze."
+		case s.Until == nil && s.Events == 0 && s.Users == 0:
+			f["snooze"] = "Give a time, a number of events or a number of users."
+		case s.Until != nil && (!s.Until.After(now) || s.Until.After(now.Add(maxSnooze))):
+			f["snooze"] = "The time must be in the next year."
+		case s.Events < 0 || s.Users < 0 || s.Events > maxSnoozeCount || s.Users > maxSnoozeCount:
+			f["snooze"] = "Counts must be between 1 and " + strconv.Itoa(maxSnoozeCount) + "."
+		}
+	}
 }
 
 func (req updateIssueRequest) change() store.IssueChange {
-	return store.IssueChange{
-		Status:            store.IssueStatus(req.Status),
-		ResolvedInRelease: strings.TrimSpace(req.ResolvedInRelease),
-		Priority:          store.IssuePriority(req.Priority),
+	c := store.IssueChange{
+		Status:                store.IssueStatus(req.Status),
+		ResolvedInRelease:     strings.TrimSpace(req.ResolvedInRelease),
+		ResolvedInNextRelease: req.ResolvedInNextRelease,
+		Priority:              store.IssuePriority(req.Priority),
 	}
+	c.Assign, c.AssigneeID, _ = req.assign()
+	if s := req.Snooze; s != nil {
+		c.Snooze = store.Snooze{Events: s.Events, Users: s.Users}
+		if s.Until != nil {
+			c.Snooze.Until = *s.Until
+		}
+	}
+	return c
 }
 
 func (a *API) updateIssue(w http.ResponseWriter, r *http.Request, m store.Membership, i store.Issue) error {
@@ -465,7 +615,9 @@ func (a *API) updateIssue(w http.ResponseWriter, r *http.Request, m store.Member
 		return err
 	}
 	f := fieldErrors{}
-	req.check(f)
+	if err := a.checkUpdate(r, m.ID, req, f); err != nil {
+		return err
+	}
 	if err := f.err(); err != nil {
 		return err
 	}
@@ -477,7 +629,7 @@ func (a *API) updateIssue(w http.ResponseWriter, r *http.Request, m store.Member
 	if err != nil {
 		return err
 	}
-	return a.writeIssue(w, r, i)
+	return a.writeIssue(w, r, m.ID, i)
 }
 
 type updateIssuesRequest struct {
@@ -491,7 +643,9 @@ func (a *API) updateIssues(w http.ResponseWriter, r *http.Request, _ store.User,
 		return err
 	}
 	f := fieldErrors{}
-	req.check(f)
+	if err := a.checkUpdate(r, m.ID, req.updateIssueRequest, f); err != nil {
+		return err
+	}
 	if len(req.IDs) == 0 || len(req.IDs) > maxBulkIssues {
 		f["ids"] = "Choose between 1 and " + strconv.Itoa(maxBulkIssues) + " issues."
 	}

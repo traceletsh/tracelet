@@ -190,7 +190,8 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 func (d *Digester) logSaved(kind string, res store.SaveResult) {
 	d.Logger.Debug("events processed", slog.String("kind", kind), slog.Int("saved", res.Saved),
 		slog.Int("duplicates", res.Duplicates), slog.Int("dropped", res.Dropped),
-		slog.Int("new_issues", res.NewIssues), slog.Int("regressed", res.Regressed))
+		slog.Int("new_issues", res.NewIssues), slog.Int("regressed", res.Regressed),
+		slog.Int("woken", res.Woken))
 }
 
 // postpone schedules events to be tried again after a database problem, without using up

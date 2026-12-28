@@ -13,6 +13,9 @@ import {
   parseList,
   parsePriorities,
   prioritiesParam,
+  snoozeFrom,
+  snoozes,
+  snoozeText,
   splitTitle,
   stackRows,
 } from './issues'
@@ -33,7 +36,10 @@ function issue(over: Partial<Issue> = {}): Issue {
     status: 'unresolved',
     resolved_at: null,
     resolved_in_release: null,
+    resolved_in_next_release: false,
     regressed_at: null,
+    assignee: null,
+    snooze: null,
     first_seen_at: '2026-12-17T12:00:00Z',
     last_seen_at: '2026-12-20T11:55:00Z',
     events: 42,
@@ -94,6 +100,28 @@ describe('lists in the URL', () => {
   })
 })
 
+describe('snoozes', () => {
+  it('turns a choice into a time or counts', () => {
+    const now = new Date('2026-12-20T12:00:00Z')
+    expect(snoozeFrom(snoozes[1], now)).toEqual({ until: '2026-12-21T12:00:00.000Z' })
+    expect(snoozeFrom(snoozes[3], now)).toEqual({ events: 10, users: undefined })
+  })
+
+  it('says how much is left before an issue comes back', () => {
+    expect(snoozeText(issue())).toBeNull()
+    expect(snoozeText(issue({ snooze: { until: null, events: 52, users: 8 } }))).toBe(
+      'until 10 more events or 1 more user',
+    )
+    // Counts reached between refreshes still read as one more.
+    expect(snoozeText(issue({ snooze: { until: null, events: 40, users: null } }))).toBe(
+      'until 1 more event',
+    )
+    expect(
+      snoozeText(issue({ snooze: { until: '2026-12-21T12:00:00Z', events: null, users: null } })),
+    ).toMatch(/^until \S/)
+  })
+})
+
 describe('parseIssueFilters', () => {
   const defaults = {
     projects: [],
@@ -129,6 +157,7 @@ describe('parseIssueFilters', () => {
         priority: 'all',
         sort: 'events',
         query: ' cart ',
+        assignee: 'me',
       }),
     ).toEqual({
       projects: ['shop', 'worker'],
@@ -138,8 +167,16 @@ describe('parseIssueFilters', () => {
       status: 'all',
       priorities: [],
       sort: 'events',
+      assignee: 'me',
       query: 'cart',
     })
+  })
+
+  it('takes me, none or a user ID as the assignee', () => {
+    expect(parseIssueFilters({ assignee: 'none' }).assignee).toBe('none')
+    expect(parseIssueFilters({ assignee: 7 }).assignee).toBe('7')
+    expect(parseIssueFilters({ assignee: 'dana' }).assignee).toBeUndefined()
+    expect(parseIssueFilters({ assignee: '0' }).assignee).toBeUndefined()
   })
 })
 

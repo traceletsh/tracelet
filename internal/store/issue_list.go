@@ -45,6 +45,9 @@ type IssueFilter struct {
 	Priorities []IssuePriority
 	// Levels limits the list to issues at these levels; empty means any.
 	Levels []string
+	// AssigneeID limits the list to issues of this member; Unassigned to issues of nobody.
+	AssigneeID int64
+	Unassigned bool
 	// Environments and Releases limit the list to issues seen in any of them; empty means any.
 	Environments []string
 	Releases     []string
@@ -170,6 +173,13 @@ func issueConditions(f IssueFilter) ([]string, []any) {
 		for _, l := range f.Levels {
 			args = append(args, l)
 		}
+	}
+	switch {
+	case f.Unassigned:
+		where = append(where, "i.assignee_id IS NULL")
+	case f.AssigneeID != 0:
+		where = append(where, "i.assignee_id = ?")
+		args = append(args, f.AssigneeID)
 	}
 	for _, values := range []struct {
 		table, column string
@@ -308,13 +318,31 @@ type IssueChange struct {
 	// ResolvedInRelease applies only to resolving: events from releases older than it do not
 	// reopen the issue.
 	ResolvedInRelease string
-	Priority          IssuePriority
+	// ResolvedInNextRelease applies only to resolving: events from releases seen before do not
+	// reopen the issue.
+	ResolvedInNextRelease bool
+	// Snooze applies only to ignoring; without it the issues stay ignored until reopened.
+	Snooze   Snooze
+	Priority IssuePriority
+	// Assign sets the assignee to AssigneeID, or to nobody when that is 0.
+	Assign     bool
+	AssigneeID int64
 }
+
+// Snooze ends an ignore at a time, or after this many more events or users; zero fields are
+// not set.
+type Snooze struct {
+	Until  time.Time
+	Events int64
+	Users  int64
+}
+
+const clearSnooze = `snooze_until = NULL, snooze_until_events = NULL, snooze_until_users = NULL`
 
 // UpdateIssues changes the organization's issues among ids and returns how many it changed;
 // ids of other organizations are left alone.
 func (q *queries) UpdateIssues(ctx context.Context, orgID int64, ids []int64, c IssueChange) (int64, error) {
-	if len(ids) == 0 || (c.Status == "" && c.Priority == "") {
+	if len(ids) == 0 || (c.Status == "" && c.Priority == "" && !c.Assign) {
 		return 0, nil
 	}
 	now := q.nowMillis()
@@ -325,14 +353,30 @@ func (q *queries) UpdateIssues(ctx context.Context, orgID int64, ids []int64, c 
 		if c.Status == IssueResolved {
 			resolvedAt = sql.NullInt64{Int64: now, Valid: true}
 		} else {
-			c.ResolvedInRelease = ""
+			c.ResolvedInRelease, c.ResolvedInNextRelease = "", false
 		}
-		set = append(set, "status = ?", "resolved_at = ?", "resolved_in_release = ?", "regressed_at = NULL")
-		args = append(args, c.Status, resolvedAt, nullString(c.ResolvedInRelease))
+		set = append(set, "status = ?", "resolved_at = ?", "resolved_in_release = ?", "resolved_in_next_release = ?",
+			"regressed_at = NULL")
+		args = append(args, c.Status, resolvedAt, nullString(c.ResolvedInRelease), c.ResolvedInNextRelease)
+		if c.Status != IssueIgnored {
+			set = append(set, clearSnooze)
+		} else {
+			// Counts are kept as totals to reach, so arriving events compare without a lookup.
+			set = append(set, "snooze_until = ?", "snooze_until_events = times_seen + ?", "snooze_until_users = users_seen + ?")
+			var until sql.NullInt64
+			if !c.Snooze.Until.IsZero() {
+				until = sql.NullInt64{Int64: db.Millis(c.Snooze.Until), Valid: true}
+			}
+			args = append(args, until, nullPositive(c.Snooze.Events), nullPositive(c.Snooze.Users))
+		}
 	}
 	if c.Priority != "" {
 		set = append(set, "priority = ?")
 		args = append(args, c.Priority)
+	}
+	if c.Assign {
+		set = append(set, "assignee_id = ?")
+		args = append(args, nullPositive(c.AssigneeID))
 	}
 	args = append(args, orgID)
 	for _, id := range ids {
@@ -342,6 +386,20 @@ func (q *queries) UpdateIssues(ctx context.Context, orgID int64, ids []int64, c 
 		UPDATE issues SET `+strings.Join(set, ", ")+`
 		WHERE project_id IN (SELECT id FROM projects WHERE organization_id = ?)
 		AND id IN (`+placeholders(len(ids))+`)`, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+func nullPositive(n int64) sql.NullInt64 { return sql.NullInt64{Int64: n, Valid: n > 0} }
+
+// WakeSnoozed brings back the ignored issues whose snooze time has passed and returns how many.
+func (q *queries) WakeSnoozed(ctx context.Context) (int64, error) {
+	now := q.nowMillis()
+	res, err := q.exec(ctx, `
+		UPDATE issues SET status = 'unresolved', updated_at = ?, `+clearSnooze+`
+		WHERE snooze_until IS NOT NULL AND snooze_until <= ? AND status = 'ignored'`, now, now)
 	if err != nil {
 		return 0, err
 	}

@@ -78,6 +78,8 @@ type SaveResult struct {
 	Dropped   int
 	NewIssues int
 	Regressed int
+	// Woken were ignored until a number of events or users, which these events reached.
+	Woken int
 }
 
 // SaveEvents stores a batch of events, creating or updating their issues, and removes their
@@ -372,11 +374,27 @@ func (c *issueCounters) save(ctx context.Context, q *queries) error {
 }
 
 type issueState struct {
-	id                int64
-	status            IssueStatus
-	resolvedAt        sql.NullInt64
-	resolvedInRelease sql.NullString
-	lastSeen          int64
+	id                    int64
+	status                IssueStatus
+	resolvedAt            sql.NullInt64
+	resolvedInRelease     sql.NullString
+	resolvedInNextRelease bool
+	lastSeen              int64
+	timesSeen             int64
+	usersSeen             int64
+	snoozeUntil           sql.NullInt64
+	snoozeUntilEvents     sql.NullInt64
+	snoozeUntilUsers      sql.NullInt64
+}
+
+// wakes reports whether an ignored issue's snooze ends with these events and users.
+func (s issueState) wakes(events, users int64, now int64) bool {
+	if s.status != IssueIgnored {
+		return false
+	}
+	return (s.snoozeUntil.Valid && now >= s.snoozeUntil.Int64) ||
+		(s.snoozeUntilEvents.Valid && s.timesSeen+events >= s.snoozeUntilEvents.Int64) ||
+		(s.snoozeUntilUsers.Valid && s.usersSeen+users >= s.snoozeUntilUsers.Int64)
 }
 
 // saveIssueEvents stores one issue's events from the batch and updates the issue.
@@ -453,9 +471,15 @@ func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, release
 	}
 	if regressed {
 		set += `,
-		status = 'unresolved', resolved_at = NULL, resolved_in_release = NULL, regressed_at = ?`
+		status = 'unresolved', resolved_at = NULL, resolved_in_release = NULL, resolved_in_next_release = FALSE,
+		regressed_at = ?`
 		args = append(args, now)
 		res.Regressed++
+	}
+	if issue.wakes(int64(len(inserted)), int64(newUsers), now) {
+		set += `,
+		status = 'unresolved', ` + clearSnooze
+		res.Woken++
 	}
 	if _, err := q.exec(ctx, `UPDATE issues SET `+set+` WHERE id = ?`, append(args, issue.id)...); err != nil {
 		return err
@@ -465,12 +489,19 @@ func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, release
 
 // regresses reports whether an event shows a resolved issue is back: it happened after the
 // issue was resolved and, for issues resolved in a release, comes from that release or a later
-// one. Events without a release count, since nothing shows they ran the old code.
+// one; for issues resolved in the next release, from a release first seen after resolving.
+// Events without a release count, since nothing shows they ran the old code.
 func regresses(issue issueState, e NewEvent, fixed sql.NullInt64, releases map[releaseKey]int64) bool {
 	if issue.resolvedAt.Valid && db.Millis(e.Timestamp) <= issue.resolvedAt.Int64 {
 		return false
 	}
-	if !issue.resolvedInRelease.Valid || e.Release == "" {
+	if e.Release == "" {
+		return true
+	}
+	if issue.resolvedInNextRelease {
+		return releases[releaseKey{e.ProjectID, e.Release}] > issue.resolvedAt.Int64
+	}
+	if !issue.resolvedInRelease.Valid {
 		return true
 	}
 	if !fixed.Valid {
@@ -546,14 +577,17 @@ func (q *queries) findOrCreateIssue(ctx context.Context, e NewEvent, counters *i
 func (q *queries) issueByHash(ctx context.Context, projectID int64, hash string) (issueState, error) {
 	var s issueState
 	query := `
-		SELECT i.id, i.status, i.resolved_at, i.resolved_in_release, i.last_seen_at
+		SELECT i.id, i.status, i.resolved_at, i.resolved_in_release, i.resolved_in_next_release, i.last_seen_at,
+			i.times_seen, i.users_seen, i.snooze_until, i.snooze_until_events, i.snooze_until_users
 		FROM issue_hashes h JOIN issues i ON i.id = h.issue_id
 		WHERE h.project_id = ? AND h.hash = ?`
 	if q.dialect == db.Postgres {
 		// Lock the issue now, in hash order, rather than at the UPDATE later.
 		query += ` FOR NO KEY UPDATE OF i`
 	}
-	err := q.writeRow(ctx, query, projectID, hash).Scan(&s.id, &s.status, &s.resolvedAt, &s.resolvedInRelease, &s.lastSeen)
+	err := q.writeRow(ctx, query, projectID, hash).Scan(&s.id, &s.status, &s.resolvedAt, &s.resolvedInRelease,
+		&s.resolvedInNextRelease, &s.lastSeen, &s.timesSeen, &s.usersSeen, &s.snoozeUntil, &s.snoozeUntilEvents,
+		&s.snoozeUntilUsers)
 	return s, err
 }
 
@@ -647,7 +681,16 @@ type Issue struct {
 	Status            IssueStatus
 	ResolvedAt        *time.Time
 	ResolvedInRelease string
-	RegressedAt       *time.Time
+	// ResolvedInNextRelease issues reopen on events from releases first seen after resolving.
+	ResolvedInNextRelease bool
+	RegressedAt           *time.Time
+	// AssigneeID is the member who owns the issue; 0 when nobody does.
+	AssigneeID int64
+	// An ignored issue with any of these is snoozed: it comes back at SnoozeUntil, or once it
+	// has SnoozeUntilEvents events or SnoozeUntilUsers users in all; 0 means not set.
+	SnoozeUntil       *time.Time
+	SnoozeUntilEvents int64
+	SnoozeUntilUsers  int64
 	FirstSeenAt       time.Time
 	LastSeenAt        time.Time
 	TimesSeen         int64
@@ -663,7 +706,8 @@ type Issue struct {
 
 const issueColumns = `id, project_id, number, type, title, culprit, level, priority, platform, metadata, status,
 	resolved_at, resolved_in_release, regressed_at, first_seen_at, last_seen_at, times_seen, users_seen,
-	first_release, last_release, grouping_version`
+	first_release, last_release, grouping_version, resolved_in_next_release, assignee_id, snooze_until,
+	snooze_until_events, snooze_until_users`
 
 func scanIssue(row interface{ Scan(...any) error }) (Issue, error) {
 	var (
@@ -671,10 +715,13 @@ func scanIssue(row interface{ Scan(...any) error }) (Issue, error) {
 		resolvedAt, regressedAt               sql.NullInt64
 		firstSeen, lastSeen                   int64
 		resolvedIn, firstRelease, lastRelease sql.NullString
+		assignee, snoozeUntil                 sql.NullInt64
+		snoozeEvents, snoozeUsers             sql.NullInt64
 	)
 	err := row.Scan(&i.ID, &i.ProjectID, &i.Number, &i.Type, &i.Title, &i.Culprit, &i.Level, &i.Priority, &i.Platform, &i.Metadata,
 		&i.Status, &resolvedAt, &resolvedIn, &regressedAt, &firstSeen, &lastSeen, &i.TimesSeen, &i.UsersSeen,
-		&firstRelease, &lastRelease, &i.GroupingVersion)
+		&firstRelease, &lastRelease, &i.GroupingVersion, &i.ResolvedInNextRelease, &assignee, &snoozeUntil,
+		&snoozeEvents, &snoozeUsers)
 	if err != nil {
 		return Issue{}, err
 	}
@@ -682,6 +729,8 @@ func scanIssue(row interface{ Scan(...any) error }) (Issue, error) {
 	i.FirstSeenAt, i.LastSeenAt = db.FromMillis(firstSeen), db.FromMillis(lastSeen)
 	i.ResolvedInRelease, i.FirstRelease, i.LastRelease = resolvedIn.String, firstRelease.String, lastRelease.String
 	i.PeriodEvents, i.PeriodUsers = i.TimesSeen, i.UsersSeen
+	i.AssigneeID, i.SnoozeUntil = assignee.Int64, nullMillis(snoozeUntil)
+	i.SnoozeUntilEvents, i.SnoozeUntilUsers = snoozeEvents.Int64, snoozeUsers.Int64
 	return i, nil
 }
 
