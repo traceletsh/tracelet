@@ -3,8 +3,11 @@ import {
   type Channel,
   channelKind,
   channelNames,
+  channelTarget,
   describeScope,
   describeTriggers,
+  mailtoURL,
+  recipients,
   urlHost,
 } from './alerts'
 import type { Project } from './projects'
@@ -19,12 +22,45 @@ const channel = (id: number, name: string): Channel => ({
 })
 
 describe('describeTriggers', () => {
+  const rule = { on_spike: false, spike_events: null, spike_minutes: null }
   it('names what a rule alerts on', () => {
-    expect(describeTriggers({ on_new_issue: true, on_regression: true })).toBe(
+    expect(describeTriggers({ ...rule, on_new_issue: true, on_regression: true })).toBe(
       'New issues and regressions',
     )
-    expect(describeTriggers({ on_new_issue: true, on_regression: false })).toBe('New issues')
-    expect(describeTriggers({ on_new_issue: false, on_regression: true })).toBe('Regressions')
+    expect(describeTriggers({ ...rule, on_new_issue: true, on_regression: false })).toBe(
+      'New issues',
+    )
+    expect(describeTriggers({ ...rule, on_new_issue: false, on_regression: true })).toBe(
+      'Regressions',
+    )
+  })
+  it('gives the spike threshold', () => {
+    const spike = { on_spike: true, spike_events: 1000, spike_minutes: 1 }
+    expect(describeTriggers({ ...spike, on_new_issue: true, on_regression: true })).toBe(
+      'New issues, regressions and spikes of 1,000 events in 1 minute',
+    )
+    expect(describeTriggers({ ...spike, on_new_issue: false, on_regression: false })).toBe(
+      'Spikes of 1,000 events in 1 minute',
+    )
+  })
+})
+
+describe('email recipients', () => {
+  it('turns typed addresses into a mailto URL and back', () => {
+    const url = mailtoURL(' sam@example.com, ops@example.com;dev@example.com\n')
+    expect(url).toBe('mailto:sam@example.com,ops@example.com,dev@example.com')
+    expect(recipients(url)).toEqual(['sam@example.com', 'ops@example.com', 'dev@example.com'])
+    expect(recipients('mailto:sam@example.com,%20ops@example.com')).toEqual([
+      'sam@example.com',
+      'ops@example.com',
+    ])
+    expect(recipients('https://example.com')).toEqual([])
+  })
+  it('shows recipients instead of a host for email channels', () => {
+    expect(channelTarget({ kind: 'email', url: 'mailto:a@x.io,b@x.io' })).toBe('a@x.io, b@x.io')
+    expect(channelTarget({ kind: 'discord', url: 'https://discord.com/api/webhooks/1/x' })).toBe(
+      'discord.com',
+    )
   })
 })
 
@@ -58,5 +94,7 @@ describe('channelKind', () => {
   it('describes each kind', () => {
     expect(channelKind('slack').label).toBe('Slack')
     expect(channelKind('webhook').urlLabel).toBe('Endpoint URL')
+    expect(channelKind('discord').label).toBe('Discord')
+    expect(channelKind('email').urlLabel).toBe('Recipients')
   })
 })

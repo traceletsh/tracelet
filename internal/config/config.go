@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"net/mail"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -32,6 +33,7 @@ type Config struct {
 	Ingest     Ingest
 	Digest     Digest
 	Alerts     Alerts
+	SMTP       SMTP
 	Retention  Retention
 	LogLevel   slog.Level
 	LogFormat  LogFormat
@@ -118,10 +120,32 @@ type Alerts struct {
 	RetryDelay time.Duration
 	// Retention is how long sent and failed alerts are kept to show how a channel is doing.
 	Retention time.Duration
+	// SpikeCooldown is how long a spike rule stays quiet about an issue after alerting on it.
+	SpikeCooldown time.Duration
 	// AllowPrivateNetworks lets channels point at loopback and private addresses. Turn it off
 	// where people outside your network can add channels.
 	AllowPrivateNetworks bool
 }
+
+type SMTPSecurity string
+
+const (
+	SMTPStartTLS SMTPSecurity = "starttls"
+	SMTPTLS      SMTPSecurity = "tls"
+	SMTPNone     SMTPSecurity = "none"
+)
+
+// SMTP is the mail server email alerts go through. Email is off while Host or From is empty.
+type SMTP struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	From     string
+	Security SMTPSecurity
+}
+
+func (s SMTP) Enabled() bool { return s.Host != "" && s.From != "" }
 
 // Retention decides how long stored events are kept.
 type Retention struct {
@@ -205,7 +229,16 @@ func Load(getenv func(string) string) (*Config, error) {
 		MaxAttempts:          l.positiveInt("TRACELET_ALERTS_MAX_ATTEMPTS", 8),
 		RetryDelay:           l.duration("TRACELET_ALERTS_RETRY_DELAY", 30*time.Second),
 		Retention:            l.duration("TRACELET_ALERTS_RETENTION", 30*day),
+		SpikeCooldown:        l.duration("TRACELET_ALERTS_SPIKE_COOLDOWN", time.Hour),
 		AllowPrivateNetworks: l.bool("TRACELET_ALERTS_ALLOW_PRIVATE_NETWORKS", true),
+	}
+	cfg.SMTP = SMTP{
+		Host:     l.string("TRACELET_SMTP_HOST", ""),
+		Port:     l.port("TRACELET_SMTP_PORT", 587),
+		Username: l.string("TRACELET_SMTP_USERNAME", ""),
+		Password: l.string("TRACELET_SMTP_PASSWORD", ""),
+		From:     l.email("TRACELET_SMTP_FROM"),
+		Security: l.smtpSecurity("TRACELET_SMTP_SECURITY", SMTPStartTLS),
 	}
 	cfg.Retention = Retention{
 		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),
@@ -387,6 +420,33 @@ func (l *loader) logFormat(key string, def LogFormat) LogFormat {
 		return f
 	default:
 		l.fail(key, fmt.Errorf("must be %q or %q, got %q", LogFormatText, LogFormatJSON, v))
+		return def
+	}
+}
+
+// email reads an address such as alerts@example.com or "Tracelet <alerts@example.com>".
+func (l *loader) email(key string) string {
+	v, ok := l.lookup(key)
+	if !ok {
+		return ""
+	}
+	if _, err := mail.ParseAddress(v); err != nil {
+		l.fail(key, fmt.Errorf("must be an email address, got %q", v))
+		return ""
+	}
+	return v
+}
+
+func (l *loader) smtpSecurity(key string, def SMTPSecurity) SMTPSecurity {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	switch s := SMTPSecurity(strings.ToLower(v)); s {
+	case SMTPStartTLS, SMTPTLS, SMTPNone:
+		return s
+	default:
+		l.fail(key, fmt.Errorf("must be %q, %q or %q, got %q", SMTPStartTLS, SMTPTLS, SMTPNone, v))
 		return def
 	}
 }

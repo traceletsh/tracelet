@@ -93,6 +93,7 @@ func TestLoadDefaults(t *testing.T) {
 		MaxAttempts:          8,
 		RetryDelay:           30 * time.Second,
 		Retention:            30 * 24 * time.Hour,
+		SpikeCooldown:        time.Hour,
 		AllowPrivateNetworks: true,
 	}
 	if cfg.Alerts != wantAlerts {
@@ -169,6 +170,13 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_ALERTS_RETRY_DELAY":             "5s",
 		"TRACELET_ALERTS_RETENTION":               "7d",
 		"TRACELET_ALERTS_ALLOW_PRIVATE_NETWORKS":  "false",
+		"TRACELET_ALERTS_SPIKE_COOLDOWN":          "30m",
+		"TRACELET_SMTP_HOST":                      "smtp.example.com",
+		"TRACELET_SMTP_PORT":                      "465",
+		"TRACELET_SMTP_USERNAME":                  "u",
+		"TRACELET_SMTP_PASSWORD":                  "p",
+		"TRACELET_SMTP_FROM":                      "Tracelet <alerts@example.com>",
+		"TRACELET_SMTP_SECURITY":                  "tls",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -252,10 +260,15 @@ func TestLoadOverrides(t *testing.T) {
 		MaxAttempts:          3,
 		RetryDelay:           5 * time.Second,
 		Retention:            7 * 24 * time.Hour,
+		SpikeCooldown:        30 * time.Minute,
 		AllowPrivateNetworks: false,
 	}
 	if cfg.Alerts != wantAlerts {
 		t.Errorf("Alerts = %+v, want %+v", cfg.Alerts, wantAlerts)
+	}
+	wantSMTP := SMTP{Host: "smtp.example.com", Port: 465, Username: "u", Password: "p", From: "Tracelet <alerts@example.com>", Security: SMTPTLS}
+	if cfg.SMTP != wantSMTP || !cfg.SMTP.Enabled() {
+		t.Errorf("SMTP = %+v, want %+v", cfg.SMTP, wantSMTP)
 	}
 	wantRetention := Retention{Days: 14, MaxEventsPerIssue: 500, Interval: 15 * time.Minute}
 	if cfg.Retention != wantRetention {
@@ -309,6 +322,8 @@ func TestLoadInvalid(t *testing.T) {
 		"non-numeric port":     {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},
 		"port out of range":    {map[string]string{"TRACELET_HTTP_PORT": "70000"}, "TRACELET_HTTP_PORT"},
 		"zero max conns":       {map[string]string{"TRACELET_DB_MAX_OPEN_CONNS": "0"}, "TRACELET_DB_MAX_OPEN_CONNS"},
+		"bad smtp from":        {map[string]string{"TRACELET_SMTP_FROM": "not an address"}, "TRACELET_SMTP_FROM"},
+		"bad smtp security":    {map[string]string{"TRACELET_SMTP_SECURITY": "ssl"}, "TRACELET_SMTP_SECURITY"},
 		"zero login attempts":  {map[string]string{"TRACELET_LOGIN_MAX_ATTEMPTS": "0"}, "TRACELET_LOGIN_MAX_ATTEMPTS"},
 		"negative session ttl": {map[string]string{"TRACELET_SESSION_TTL": "-1h"}, "TRACELET_SESSION_TTL"},
 		"bad bool":             {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},

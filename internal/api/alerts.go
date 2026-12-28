@@ -52,16 +52,23 @@ type ruleJSON struct {
 	ProjectID    *int64    `json:"project_id"`
 	OnNewIssue   bool      `json:"on_new_issue"`
 	OnRegression bool      `json:"on_regression"`
+	OnSpike      bool      `json:"on_spike"`
+	SpikeEvents  *int64    `json:"spike_events"`
+	SpikeMinutes *int64    `json:"spike_minutes"`
 	Enabled      bool      `json:"enabled"`
 	ChannelIDs   []int64   `json:"channel_ids"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 
 func toRule(r store.AlertRule) ruleJSON {
-	return ruleJSON{
+	out := ruleJSON{
 		ID: r.ID, Name: r.Name, ProjectID: r.ProjectID, OnNewIssue: r.OnNewIssue, OnRegression: r.OnRegression,
-		Enabled: r.Enabled, ChannelIDs: r.ChannelIDs, CreatedAt: r.CreatedAt,
+		OnSpike: r.OnSpike, Enabled: r.Enabled, ChannelIDs: r.ChannelIDs, CreatedAt: r.CreatedAt,
 	}
+	if r.OnSpike {
+		out.SpikeEvents, out.SpikeMinutes = &r.SpikeEvents, &r.SpikeMinutes
+	}
+	return out
 }
 
 // requireAlerts lets only those who manage the organization through.
@@ -118,8 +125,14 @@ func (a *API) createChannel(w http.ResponseWriter, r *http.Request, m store.Memb
 	}
 	f := fieldErrors{}
 	kind := store.ChannelKind(req.Kind)
-	if kind != store.ChannelSlack && kind != store.ChannelWebhook {
-		f["kind"] = "Must be slack or webhook."
+	switch kind {
+	case store.ChannelSlack, store.ChannelDiscord, store.ChannelWebhook:
+	case store.ChannelEmail:
+		if !a.email {
+			f["kind"] = "Email is not set up on this server. Ask whoever runs it to configure SMTP."
+		}
+	default:
+		f["kind"] = "Must be slack, discord, email or webhook."
 	}
 	name := f.text("name", deref(req.Name), maxAlertNameLength)
 	var url string
@@ -224,6 +237,9 @@ type ruleRequest struct {
 	ProjectID    nullable[int64] `json:"project_id"`
 	OnNewIssue   *bool           `json:"on_new_issue"`
 	OnRegression *bool           `json:"on_regression"`
+	OnSpike      *bool           `json:"on_spike"`
+	SpikeEvents  *int64          `json:"spike_events"`
+	SpikeMinutes *int64          `json:"spike_minutes"`
 	Enabled      *bool           `json:"enabled"`
 	ChannelIDs   *[]int64        `json:"channel_ids"`
 }
@@ -231,6 +247,9 @@ type ruleRequest struct {
 const (
 	maxRuleChannels    = 20
 	maxAlertNameLength = 64
+	maxSpikeEvents     = 1_000_000
+	// A day: longer windows would count through most of an issue's events on every save.
+	maxSpikeMinutes = 24 * 60
 )
 
 // applyRule checks req and applies it to rule, so that a create starts from defaults and an
@@ -263,7 +282,24 @@ func (a *API) applyRule(ctx context.Context, orgID int64, rule *store.AlertRule,
 	if req.Enabled != nil {
 		rule.Enabled = *req.Enabled
 	}
-	if !rule.OnNewIssue && !rule.OnRegression {
+	if req.OnSpike != nil {
+		rule.OnSpike = *req.OnSpike
+	}
+	if req.SpikeEvents != nil {
+		rule.SpikeEvents = *req.SpikeEvents
+	}
+	if req.SpikeMinutes != nil {
+		rule.SpikeMinutes = *req.SpikeMinutes
+	}
+	if rule.OnSpike {
+		if rule.SpikeEvents < 1 || rule.SpikeEvents > maxSpikeEvents {
+			f["spike_events"] = "Must be between 1 and " + strconv.Itoa(maxSpikeEvents) + "."
+		}
+		if rule.SpikeMinutes < 1 || rule.SpikeMinutes > maxSpikeMinutes {
+			f["spike_minutes"] = "Must be between 1 and " + strconv.Itoa(maxSpikeMinutes) + " minutes."
+		}
+	}
+	if !rule.OnNewIssue && !rule.OnRegression && !rule.OnSpike {
 		f["triggers"] = "Choose at least one thing to alert on."
 	}
 	if req.ChannelIDs != nil {

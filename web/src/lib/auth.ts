@@ -29,6 +29,7 @@ export interface Instance {
   needs_setup: boolean
   signup_enabled: boolean
   password_min_length: number
+  email_enabled: boolean
 }
 
 export const instanceQuery = queryOptions({

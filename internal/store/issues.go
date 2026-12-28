@@ -121,9 +121,12 @@ func (s *Store) SaveEvents(ctx context.Context, events []NewEvent) (SaveResult, 
 		if err != nil {
 			return err
 		}
-		var alerts []alertTrigger
+		var (
+			alerts []alertTrigger
+			seen   []issueSeen
+		)
 		for _, group := range groupByIssue(kept) {
-			if err := q.saveIssueEvents(ctx, group, releases, counters, &res, &alerts); err != nil {
+			if err := q.saveIssueEvents(ctx, group, releases, counters, &res, &alerts, &seen); err != nil {
 				return err
 			}
 		}
@@ -133,6 +136,11 @@ func (s *Store) SaveEvents(ctx context.Context, events []NewEvent) (SaveResult, 
 		if res.Alerts, err = q.enqueueAlerts(ctx, alerts); err != nil {
 			return err
 		}
+		spikes, err := q.enqueueSpikes(ctx, seen)
+		if err != nil {
+			return err
+		}
+		res.Alerts += spikes
 		return q.deleteQueued(ctx, events)
 	})
 	return res, err
@@ -404,7 +412,7 @@ func (s issueState) wakes(events, users int64, now int64) bool {
 }
 
 // saveIssueEvents stores one issue's events from the batch and updates the issue.
-func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, releases map[releaseKey]int64, counters *issueCounters, res *SaveResult, alerts *[]alertTrigger) error {
+func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, releases map[releaseKey]int64, counters *issueCounters, res *SaveResult, alerts *[]alertTrigger, seen *[]issueSeen) error {
 	first := group[0]
 	issue, created, err := q.findOrCreateIssue(ctx, first, counters)
 	if err != nil {
@@ -484,10 +492,15 @@ func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, release
 		res.Regressed++
 		*alerts = append(*alerts, alertTrigger{issue.id, first.ProjectID, AlertRegression})
 	}
-	if issue.wakes(int64(len(inserted)), int64(newUsers), now) {
+	woken := issue.wakes(int64(len(inserted)), int64(newUsers), now)
+	if woken {
 		set += `,
 		status = 'unresolved', ` + clearSnooze
 		res.Woken++
+	}
+	// Ignored and resolved issues stay quiet; only open ones can spike.
+	if created || regressed || woken || issue.status == IssueUnresolved {
+		*seen = append(*seen, issueSeen{issue.id, first.ProjectID})
 	}
 	if _, err := q.exec(ctx, `UPDATE issues SET `+set+` WHERE id = ?`, append(args, issue.id)...); err != nil {
 		return err

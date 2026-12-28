@@ -106,7 +106,12 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 
 	st := store.New(database)
 	st.SetMaxTagValues(cfg.Digest.MaxTagValues)
-	sender := notify.New(notify.Options{Store: st, Config: cfg.Alerts, PublicURL: cfg.PublicURL, Logger: logger})
+	st.SetSpikeCooldown(cfg.Alerts.SpikeCooldown)
+	var mailer notify.Mailer
+	if cfg.SMTP.Enabled() {
+		mailer = &notify.SMTPMailer{Config: cfg.SMTP, Timeout: cfg.Alerts.Timeout}
+	}
+	sender := notify.New(notify.Options{Store: st, Config: cfg.Alerts, PublicURL: cfg.PublicURL, Logger: logger, Mailer: mailer})
 	digester := digest.New(digest.Options{
 		Store:        st,
 		Decoders:     map[string]digest.Decoder{store.KindSentryEvent: sentry.Normalize},
@@ -161,6 +166,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Passwords:   auth.DefaultPasswordParams,
 		KeysChanged: keys.Invalidate,
 		Alerts:      sender,
+		Email:       cfg.SMTP.Enabled(),
 	})
 	if err != nil {
 		return err

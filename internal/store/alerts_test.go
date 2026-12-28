@@ -216,3 +216,99 @@ func TestAlertDelivery(t *testing.T) {
 		t.Fatalf("purge = %d, %v", n, err)
 	}
 }
+
+func TestSpikes(t *testing.T) {
+	e := newAlertEnv(t)
+	c := e.channel("pager", store.ChannelWebhook)
+	quiet := e.channel("quiet", store.ChannelWebhook)
+	e.s.SetSpikeCooldown(time.Hour)
+	e.rule(store.AlertRule{OnSpike: true, SpikeEvents: 3, SpikeMinutes: 10, Enabled: true, ChannelIDs: []int64{c.ID}})
+	e.rule(store.AlertRule{OnSpike: true, SpikeEvents: 2, SpikeMinutes: 10, Enabled: false, ChannelIDs: []int64{quiet.ID}})
+
+	spikes := func() []store.Delivery {
+		t.Helper()
+		ds, _ := e.claim()
+		for _, d := range ds {
+			if err := e.s.FinishDelivery(t.Context(), d.ID, store.DeliverySent, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return ds
+	}
+	e.send("bug", "", "")
+	e.clock.advance(time.Minute)
+	if res := e.send("bug", "", ""); res.Alerts != 0 {
+		t.Fatalf("two events spiked: %+v", res)
+	}
+	e.clock.advance(time.Minute)
+	if res := e.send("bug", "", ""); res.Alerts != 1 {
+		t.Fatalf("the third event in the window did not spike: %+v", res)
+	}
+	ds := spikes()
+	if len(ds) != 1 || ds[0].Reason != store.AlertSpike || ds[0].SpikeEvents != 3 || ds[0].SpikeMinutes != 10 || ds[0].Channel.ID != c.ID {
+		t.Fatalf("spike = %+v", ds)
+	}
+
+	for range 5 {
+		e.clock.advance(time.Minute)
+		if res := e.send("bug", "", ""); res.Alerts != 0 {
+			t.Fatalf("spiked again within the cooldown: %+v", res)
+		}
+	}
+
+	// After the cooldown, events spread wider than the window do not spike.
+	e.clock.advance(time.Hour)
+	for range 3 {
+		e.clock.advance(6 * time.Minute)
+		if res := e.send("bug", "", ""); res.Alerts != 0 {
+			t.Fatalf("events 6 minutes apart spiked: %+v", res)
+		}
+	}
+	// The last two of those and one more make three within ten minutes.
+	e.clock.advance(time.Minute)
+	if res := e.send("bug", "", ""); res.Alerts != 1 {
+		t.Fatalf("a second spike after the cooldown was missed: %+v", res)
+	}
+	if ds := spikes(); len(ds) != 1 || ds[0].SpikeEvents != 3 {
+		t.Fatalf("second spike = %+v", ds)
+	}
+}
+
+func TestSpikeRuleScope(t *testing.T) {
+	e := newAlertEnv(t)
+	c := e.channel("pager", store.ChannelWebhook)
+	worker, err := e.s.CreateProject(t.Context(), e.org.ID, "Worker", "go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := e.rule(store.AlertRule{ProjectID: &worker.ID, OnSpike: true, SpikeEvents: 1, SpikeMinutes: 5, Enabled: true, ChannelIDs: []int64{c.ID}})
+	if res := e.send("bug", "", ""); res.Alerts != 0 {
+		t.Fatalf("a rule for Worker alerted on Shop: %+v", res)
+	}
+	got, _ := e.s.AlertRule(t.Context(), e.org.ID, r.ID)
+	if !got.OnSpike || got.SpikeEvents != 1 || got.SpikeMinutes != 5 {
+		t.Fatalf("stored rule = %+v", got)
+	}
+	got.OnSpike = false
+	if err := e.s.UpdateAlertRule(t.Context(), got); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.s.AlertRule(t.Context(), e.org.ID, r.ID); got.OnSpike || got.SpikeEvents != 0 {
+		t.Fatalf("a rule without spikes kept its settings: %+v", got)
+	}
+}
+
+func TestSpikeSkipsMutedIssues(t *testing.T) {
+	e := newAlertEnv(t)
+	c := e.channel("pager", store.ChannelWebhook)
+	e.rule(store.AlertRule{OnSpike: true, SpikeEvents: 2, SpikeMinutes: 10, Enabled: true, ChannelIDs: []int64{c.ID}})
+	e.send("muted", "", "")
+	e.change("muted", store.IssueChange{Status: store.IssueIgnored})
+	if res := e.send("muted", "", ""); res.Alerts != 0 {
+		t.Fatalf("an ignored issue spiked: %+v", res)
+	}
+	e.change("muted", store.IssueChange{Status: store.IssueUnresolved})
+	if res := e.send("muted", "", ""); res.Alerts != 1 {
+		t.Fatalf("an open issue did not spike: %+v", res)
+	}
+}

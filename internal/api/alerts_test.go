@@ -39,9 +39,32 @@ func TestAlertChannelsAPI(t *testing.T) {
 	if errBody.Error.Fields["name"] != "Required." || errBody.Error.Fields["url"] == "" {
 		t.Fatalf("fields = %v", errBody.Error.Fields)
 	}
-	if code := owner.do("POST", alertsPath+"/channels", map[string]string{"kind": "email", "name": "x"}).errorCode(t); code != "invalid" {
+	if code := owner.do("POST", alertsPath+"/channels", map[string]string{"kind": "sms", "name": "x"}).errorCode(t); code != "invalid" {
 		t.Fatalf("unknown kind = %s", code)
 	}
+	email := map[string]string{"kind": "email", "name": "On call", "url": "mailto:sam@example.com"}
+	owner.expect(http.StatusBadRequest, "POST", alertsPath+"/channels", email).decode(t, &errBody)
+	if errBody.Error.Fields["kind"] == "" {
+		t.Fatalf("email accepted without SMTP: %v", errBody.Error.Fields)
+	}
+	var inst map[string]any
+	owner.expect(http.StatusOK, "GET", "/api/v1/instance", nil).decode(t, &inst)
+	if inst["email_enabled"] != false {
+		t.Fatalf("instance = %v", inst)
+	}
+	e.api.email = true
+	owner.expect(http.StatusOK, "GET", "/api/v1/instance", nil).decode(t, &inst)
+	if inst["email_enabled"] != true {
+		t.Fatalf("instance = %v", inst)
+	}
+	var mailCh channelJSON
+	owner.expect(http.StatusCreated, "POST", alertsPath+"/channels", email).decode(t, &mailCh)
+	owner.expect(http.StatusBadRequest, "PATCH", alertsPath+"/channels/"+itoa(mailCh.ID), map[string]string{"url": "mailto:not-an-address"})
+	owner.expect(http.StatusBadRequest, "POST", alertsPath+"/channels",
+		map[string]string{"kind": "discord", "name": "x", "url": "https://example.com/api/webhooks/1/x"})
+	owner.expect(http.StatusCreated, "POST", alertsPath+"/channels",
+		map[string]string{"kind": "discord", "name": "x", "url": "https://discord.com/api/webhooks/1/x"})
+	owner.expect(http.StatusNoContent, "DELETE", alertsPath+"/channels/"+itoa(mailCh.ID), nil)
 
 	var slack, hook channelJSON
 	owner.expect(http.StatusCreated, "POST", alertsPath+"/channels",
@@ -62,7 +85,7 @@ func TestAlertChannelsAPI(t *testing.T) {
 
 	var list []channelJSON
 	owner.expect(http.StatusOK, "GET", alertsPath+"/channels", nil).decode(t, &list)
-	if len(list) != 2 || list[0].Name != "#ops" || list[1].Name != "Pager" {
+	if len(list) != 3 || list[0].Name != "#ops" || list[1].Name != "Pager" {
 		t.Fatalf("list = %+v", list)
 	}
 
@@ -131,6 +154,22 @@ func TestAlertRulesAPI(t *testing.T) {
 		t.Fatalf("updated = %+v", rule)
 	}
 	owner.expect(http.StatusBadRequest, "PATCH", alertsPath+"/rules/"+itoa(rule.ID), map[string]any{"on_new_issue": false})
+	if rule.OnSpike || rule.SpikeEvents != nil {
+		t.Fatalf("spike defaults = %+v", rule)
+	}
+
+	owner.expect(http.StatusBadRequest, "PATCH", alertsPath+"/rules/"+itoa(rule.ID), map[string]any{
+		"on_spike": true, "spike_events": 0, "spike_minutes": 24*60 + 1,
+	}).decode(t, &errBody)
+	if f := errBody.Error.Fields; f["spike_events"] == "" || f["spike_minutes"] == "" {
+		t.Fatalf("fields = %v", f)
+	}
+	owner.expect(http.StatusOK, "PATCH", alertsPath+"/rules/"+itoa(rule.ID), map[string]any{
+		"on_new_issue": false, "on_spike": true, "spike_events": 100, "spike_minutes": 10,
+	}).decode(t, &rule)
+	if !rule.OnSpike || rule.OnNewIssue || *rule.SpikeEvents != 100 || *rule.SpikeMinutes != 10 {
+		t.Fatalf("spike rule = %+v", rule)
+	}
 
 	var rules []ruleJSON
 	owner.expect(http.StatusOK, "GET", alertsPath+"/rules", nil).decode(t, &rules)

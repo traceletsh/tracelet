@@ -16,6 +16,9 @@ type ChannelKind string
 const (
 	ChannelWebhook ChannelKind = "webhook"
 	ChannelSlack   ChannelKind = "slack"
+	ChannelDiscord ChannelKind = "discord"
+	// ChannelEmail keeps its recipients as a mailto: URL, like mailto:a@example.com,b@example.com.
+	ChannelEmail ChannelKind = "email"
 )
 
 type DeliveryStatus string
@@ -32,6 +35,7 @@ type AlertReason string
 const (
 	AlertNewIssue   AlertReason = "new_issue"
 	AlertRegression AlertReason = "regression"
+	AlertSpike      AlertReason = "spike"
 )
 
 // AlertChannel is where alerts go. Secret signs webhook bodies; Slack channels have none.
@@ -62,9 +66,13 @@ type AlertRule struct {
 	Name           string
 	OnNewIssue     bool
 	OnRegression   bool
-	Enabled        bool
-	ChannelIDs     []int64
-	CreatedAt      time.Time
+	// OnSpike alerts when an issue gets SpikeEvents events within SpikeMinutes.
+	OnSpike      bool
+	SpikeEvents  int64
+	SpikeMinutes int64
+	Enabled      bool
+	ChannelIDs   []int64
+	CreatedAt    time.Time
 }
 
 func newWebhookSecret() string {
@@ -144,7 +152,7 @@ func (q *queries) DeleteAlertChannel(ctx context.Context, orgID, id int64) error
 }
 
 const ruleSelect = `
-	SELECT id, organization_id, project_id, name, on_new_issue, on_regression, enabled, created_at
+	SELECT id, organization_id, project_id, name, on_new_issue, on_regression, on_spike, spike_events, spike_minutes, enabled, created_at
 	FROM alert_rules`
 
 func scanRule(row interface{ Scan(...any) error }) (AlertRule, error) {
@@ -152,14 +160,17 @@ func scanRule(row interface{ Scan(...any) error }) (AlertRule, error) {
 		r       AlertRule
 		project sql.NullInt64
 		created int64
+		spike   [2]sql.NullInt64
 	)
-	if err := row.Scan(&r.ID, &r.OrganizationID, &project, &r.Name, &r.OnNewIssue, &r.OnRegression, &r.Enabled, &created); err != nil {
+	if err := row.Scan(&r.ID, &r.OrganizationID, &project, &r.Name, &r.OnNewIssue, &r.OnRegression, &r.OnSpike,
+		&spike[0], &spike[1], &r.Enabled, &created); err != nil {
 		return AlertRule{}, err
 	}
 	if project.Valid {
 		r.ProjectID = &project.Int64
 	}
 	r.CreatedAt = db.FromMillis(created)
+	r.SpikeEvents, r.SpikeMinutes = spike[0].Int64, spike[1].Int64
 	r.ChannelIDs = []int64{}
 	return r, nil
 }
@@ -231,9 +242,10 @@ func (s *Store) CreateAlertRule(ctx context.Context, r AlertRule) (AlertRule, er
 		now := q.nowMillis()
 		r.CreatedAt = db.FromMillis(now)
 		err := q.writeRow(ctx, `
-			INSERT INTO alert_rules (organization_id, project_id, name, on_new_issue, on_regression, enabled, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			RETURNING id`, r.OrganizationID, nullInt64(r.ProjectID), r.Name, r.OnNewIssue, r.OnRegression, r.Enabled, now, now).Scan(&r.ID)
+			INSERT INTO alert_rules (organization_id, project_id, name, on_new_issue, on_regression, on_spike, spike_events, spike_minutes, enabled, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			RETURNING id`, r.OrganizationID, nullInt64(r.ProjectID), r.Name, r.OnNewIssue, r.OnRegression, r.OnSpike,
+			r.spikeEvents(), r.spikeMinutes(), r.Enabled, now, now).Scan(&r.ID)
 		if err != nil {
 			return err
 		}
@@ -245,9 +257,11 @@ func (s *Store) CreateAlertRule(ctx context.Context, r AlertRule) (AlertRule, er
 func (s *Store) UpdateAlertRule(ctx context.Context, r AlertRule) error {
 	return s.tx(ctx, func(q *queries) error {
 		err := affectedOne(q.exec(ctx, `
-			UPDATE alert_rules SET project_id = ?, name = ?, on_new_issue = ?, on_regression = ?, enabled = ?, updated_at = ?
+			UPDATE alert_rules SET project_id = ?, name = ?, on_new_issue = ?, on_regression = ?, on_spike = ?,
+				spike_events = ?, spike_minutes = ?, enabled = ?, updated_at = ?
 			WHERE organization_id = ? AND id = ?`,
-			nullInt64(r.ProjectID), r.Name, r.OnNewIssue, r.OnRegression, r.Enabled, q.nowMillis(), r.OrganizationID, r.ID))
+			nullInt64(r.ProjectID), r.Name, r.OnNewIssue, r.OnRegression, r.OnSpike, r.spikeEvents(), r.spikeMinutes(),
+			r.Enabled, q.nowMillis(), r.OrganizationID, r.ID))
 		if err != nil {
 			return err
 		}
@@ -256,6 +270,15 @@ func (s *Store) UpdateAlertRule(ctx context.Context, r AlertRule) error {
 		}
 		return q.setRuleChannels(ctx, r.ID, r.ChannelIDs)
 	})
+}
+
+// A rule that does not alert on spikes keeps no spike settings.
+func (r AlertRule) spikeEvents() sql.NullInt64 {
+	return sql.NullInt64{Int64: r.SpikeEvents, Valid: r.OnSpike}
+}
+
+func (r AlertRule) spikeMinutes() sql.NullInt64 {
+	return sql.NullInt64{Int64: r.SpikeMinutes, Valid: r.OnSpike}
 }
 
 func (q *queries) setRuleChannels(ctx context.Context, ruleID int64, channels []int64) error {
@@ -315,16 +338,98 @@ func (q *queries) enqueueAlerts(ctx context.Context, triggers []alertTrigger) (i
 	return total, nil
 }
 
+// issueSeen is an issue that got events in a batch, which may make it spike.
+type issueSeen struct {
+	issueID   int64
+	projectID int64
+}
+
+// enqueueSpikes queues alerts for the spike rules whose threshold an issue reached within their
+// window. A rule alerts about an issue at most once per spike cooldown, however long it spikes.
+func (q *queries) enqueueSpikes(ctx context.Context, seen []issueSeen) (int, error) {
+	type spikeRule struct{ id, events, minutes int64 }
+	rulesByProject := map[int64][]spikeRule{}
+	total := 0
+	now := q.nowMillis()
+	for _, s := range seen {
+		rules, ok := rulesByProject[s.projectID]
+		if !ok {
+			rows, err := q.query(ctx, `
+				SELECT r.id, r.spike_events, r.spike_minutes
+				FROM alert_rules r JOIN projects p ON p.organization_id = r.organization_id
+				WHERE p.id = ? AND r.enabled AND r.on_spike AND (r.project_id IS NULL OR r.project_id = p.id)`, s.projectID)
+			if err != nil {
+				return total, err
+			}
+			rules = []spikeRule{}
+			for rows.Next() {
+				var r spikeRule
+				if err := rows.Scan(&r.id, &r.events, &r.minutes); err != nil {
+					_ = rows.Close()
+					return total, err
+				}
+				rules = append(rules, r)
+			}
+			if err := closeRows(rows); err != nil {
+				return total, err
+			}
+			rulesByProject[s.projectID] = rules
+		}
+		for _, r := range rules {
+			var recent int
+			err := q.queryRow(ctx, `
+				SELECT count(*) FROM alert_deliveries
+				WHERE rule_id = ? AND issue_id = ? AND reason = 'spike' AND created_at >= ?`,
+				r.id, s.issueID, now-q.spikeCooldown.Milliseconds()).Scan(&recent)
+			if err != nil {
+				return total, err
+			}
+			if recent > 0 {
+				continue
+			}
+			// Counting stops at the threshold, so a busy issue costs no more than a quiet one.
+			var events int64
+			err = q.queryRow(ctx, `
+				SELECT count(*) FROM (
+					SELECT 1 FROM events WHERE issue_id = ? AND received_at >= ? LIMIT ?
+				) recent`, s.issueID, now-r.minutes*60_000, r.events).Scan(&events)
+			if err != nil {
+				return total, err
+			}
+			if events < r.events {
+				continue
+			}
+			res, err := q.exec(ctx, `
+				INSERT INTO alert_deliveries (channel_id, rule_id, issue_id, reason, status, attempts, available_at, created_at, spike_events, spike_minutes)
+				SELECT channel_id, rule_id, CAST(? AS BIGINT), 'spike', 'pending', 0, CAST(? AS BIGINT), CAST(? AS BIGINT), CAST(? AS BIGINT), CAST(? AS BIGINT)
+				FROM alert_rule_channels WHERE rule_id = ?`,
+				s.issueID, now, now, events, r.minutes, r.id)
+			if err != nil {
+				return total, err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return total, err
+			}
+			total += int(n)
+		}
+	}
+	return total, nil
+}
+
 // Delivery is a claimed alert with what is needed to send it.
 type Delivery struct {
 	ID       int64
 	Reason   AlertReason
 	Attempts int
-	Channel  AlertChannel
-	Issue    Issue
-	Project  Project
-	OrgSlug  string
-	OrgName  string
+	// SpikeEvents events arrived within SpikeMinutes, for a spike alert.
+	SpikeEvents  int64
+	SpikeMinutes int64
+	Channel      AlertChannel
+	Issue        Issue
+	Project      Project
+	OrgSlug      string
+	OrgName      string
 }
 
 // ClaimDeliveries reserves up to limit pending alerts that are due, oldest first, until the
@@ -337,7 +442,7 @@ func (s *Store) ClaimDeliveries(ctx context.Context, owner string, limit int, le
 			SELECT id FROM alert_deliveries WHERE status = 'pending' AND available_at <= ?
 			ORDER BY available_at, id LIMIT ?`+s.skipLocked()+`
 		)
-		RETURNING id, channel_id, issue_id, reason, attempts`),
+		RETURNING id, channel_id, issue_id, reason, attempts, spike_events, spike_minutes`),
 		db.Millis(now.Add(lease)), owner, db.Millis(now), limit)
 	if err != nil {
 		return nil, err
@@ -346,11 +451,12 @@ func (s *Store) ClaimDeliveries(ctx context.Context, owner string, limit int, le
 		id, channel, issue int64
 		reason             AlertReason
 		attempts           int
+		spike              [2]sql.NullInt64
 	}
 	var list []claimed
 	for rows.Next() {
 		var c claimed
-		if err := rows.Scan(&c.id, &c.channel, &c.issue, &c.reason, &c.attempts); err != nil {
+		if err := rows.Scan(&c.id, &c.channel, &c.issue, &c.reason, &c.attempts, &c.spike[0], &c.spike[1]); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -362,7 +468,7 @@ func (s *Store) ClaimDeliveries(ctx context.Context, owner string, limit int, le
 
 	out := make([]Delivery, 0, len(list))
 	for _, c := range list {
-		d := Delivery{ID: c.id, Reason: c.reason, Attempts: c.attempts}
+		d := Delivery{ID: c.id, Reason: c.reason, Attempts: c.attempts, SpikeEvents: c.spike[0].Int64, SpikeMinutes: c.spike[1].Int64}
 		d.Issue, err = s.IssueByID(ctx, c.issue)
 		if err == nil {
 			d.Project, err = s.ProjectByID(ctx, d.Issue.ProjectID)

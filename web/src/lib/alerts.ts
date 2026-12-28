@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { api } from './api'
 import type { Project } from './projects'
 
-export type ChannelKind = 'slack' | 'webhook'
+export type ChannelKind = 'slack' | 'discord' | 'email' | 'webhook'
 
 export interface Delivery {
   status: 'sent' | 'failed'
@@ -26,6 +26,9 @@ export interface Rule {
   project_id: number | null
   on_new_issue: boolean
   on_regression: boolean
+  on_spike: boolean
+  spike_events: number | null
+  spike_minutes: number | null
   enabled: boolean
   channel_ids: number[]
   created_at: string
@@ -64,6 +67,20 @@ export const channelKinds: {
     hint: 'In Slack, add the Incoming Webhooks app to a channel and paste its URL here.',
   },
   {
+    value: 'discord',
+    label: 'Discord',
+    urlLabel: 'Webhook URL',
+    placeholder: 'https://discord.com/api/webhooks/…',
+    hint: "In Discord, open the channel's settings, create a webhook under Integrations and paste its URL here.",
+  },
+  {
+    value: 'email',
+    label: 'Email',
+    urlLabel: 'Recipients',
+    placeholder: 'sam@example.com, oncall@example.com',
+    hint: 'Tracelet emails each alert to these addresses, up to 10.',
+  },
+  {
     value: 'webhook',
     label: 'Webhook',
     urlLabel: 'Endpoint URL',
@@ -73,7 +90,7 @@ export const channelKinds: {
 ]
 
 export function channelKind(kind: ChannelKind) {
-  return channelKinds.find((k) => k.value === kind) ?? channelKinds[1]
+  return channelKinds.find((k) => k.value === kind) ?? channelKinds[channelKinds.length - 1]
 }
 
 export function channelsQuery(orgSlug: string) {
@@ -99,12 +116,52 @@ export function urlHost(url: string): string {
   }
 }
 
-// describeTriggers reads like "New issues and regressions".
-export function describeTriggers(rule: Pick<Rule, 'on_new_issue' | 'on_regression'>): string {
-  if (rule.on_new_issue && rule.on_regression) return 'New issues and regressions'
-  if (rule.on_new_issue) return 'New issues'
-  if (rule.on_regression) return 'Regressions'
-  return 'Nothing'
+// Email channels keep their recipients as a mailto: URL, which people never need to see.
+export function recipients(url: string): string[] {
+  if (!url.startsWith('mailto:')) return []
+  return decodeURIComponent(url.slice('mailto:'.length))
+    .split(',')
+    .map((a) => a.trim())
+    .filter(Boolean)
+}
+
+export function mailtoURL(input: string): string {
+  const list = input
+    .split(/[\s,;]+/)
+    .map((a) => a.trim())
+    .filter(Boolean)
+  return `mailto:${list.join(',')}`
+}
+
+// channelTarget shows where a channel sends: the recipients of an email channel, or the host of
+// any other, leaving out the secret path.
+export function channelTarget(c: Pick<Channel, 'kind' | 'url'>): string {
+  return c.kind === 'email' ? recipients(c.url).join(', ') : urlHost(c.url)
+}
+
+// describeTriggers reads like "New issues, regressions and spikes of 100 events in 10 minutes".
+export function describeTriggers(
+  rule: Pick<
+    Rule,
+    'on_new_issue' | 'on_regression' | 'on_spike' | 'spike_events' | 'spike_minutes'
+  >,
+): string {
+  const parts: string[] = []
+  if (rule.on_new_issue) parts.push('new issues')
+  if (rule.on_regression) parts.push('regressions')
+  if (rule.on_spike) {
+    parts.push(
+      `spikes of ${plural(rule.spike_events ?? 0, 'event')} in ${plural(rule.spike_minutes ?? 0, 'minute')}`,
+    )
+  }
+  if (!parts.length) return 'Nothing'
+  const text =
+    parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+  return text[0].toUpperCase() + text.slice(1)
+}
+
+function plural(n: number, word: string): string {
+  return `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`
 }
 
 // describeScope names the project a rule covers, or says it covers them all.

@@ -27,31 +27,40 @@ type Alert struct {
 	Issue   store.Issue
 	ShortID string
 	URL     string
-	SentAt  time.Time
+	// SettingsURL is where the organization's alerts are set up.
+	SettingsURL string
+	SentAt      time.Time
+	// SpikeEvents events arrived within SpikeMinutes, for a spike alert.
+	SpikeEvents  int64
+	SpikeMinutes int64
 }
 
 func newAlert(d store.Delivery, publicURL *url.URL, now time.Time) Alert {
 	return Alert{
-		DeliveryID: strconv.FormatInt(d.ID, 10),
-		Reason:     d.Reason,
-		OrgSlug:    d.OrgSlug,
-		OrgName:    d.OrgName,
-		Project:    d.Project,
-		Issue:      d.Issue,
-		ShortID:    strings.ToUpper(d.Project.Slug) + "-" + strconv.FormatInt(d.Issue.Number, 10),
-		URL:        orgURL(publicURL, d.OrgSlug, "issues/"+strconv.FormatInt(d.Issue.ID, 10)),
-		SentAt:     now,
+		DeliveryID:   strconv.FormatInt(d.ID, 10),
+		Reason:       d.Reason,
+		OrgSlug:      d.OrgSlug,
+		OrgName:      d.OrgName,
+		Project:      d.Project,
+		Issue:        d.Issue,
+		ShortID:      strings.ToUpper(d.Project.Slug) + "-" + strconv.FormatInt(d.Issue.Number, 10),
+		URL:          orgURL(publicURL, d.OrgSlug, "issues/"+strconv.FormatInt(d.Issue.ID, 10)),
+		SettingsURL:  orgURL(publicURL, d.OrgSlug, "settings/alerts"),
+		SentAt:       now,
+		SpikeEvents:  d.SpikeEvents,
+		SpikeMinutes: d.SpikeMinutes,
 	}
 }
 
 func testAlert(orgSlug, orgName string, publicURL *url.URL, now time.Time) Alert {
 	return Alert{
-		DeliveryID: "test-" + rand.Text(),
-		Reason:     reasonTest,
-		OrgSlug:    orgSlug,
-		OrgName:    orgName,
-		URL:        orgURL(publicURL, orgSlug, "settings/alerts"),
-		SentAt:     now,
+		DeliveryID:  "test-" + rand.Text(),
+		Reason:      reasonTest,
+		OrgSlug:     orgSlug,
+		OrgName:     orgName,
+		URL:         orgURL(publicURL, orgSlug, "settings/alerts"),
+		SettingsURL: orgURL(publicURL, orgSlug, "settings/alerts"),
+		SentAt:      now,
 	}
 }
 
@@ -67,9 +76,33 @@ func (a Alert) headline() string {
 		return "New issue in " + a.Project.Name
 	case store.AlertRegression:
 		return "Regression in " + a.Project.Name
+	case store.AlertSpike:
+		return "Spike in " + a.Project.Name
 	default:
 		return "Test alert from Tracelet"
 	}
+}
+
+// facts reads like "SHOP-3 · 12 events · 1 user · release shop@1.5.0"; a spike leads with how
+// many events arrived how quickly.
+func (a Alert) facts() []string {
+	facts := []string{a.ShortID}
+	total := plural(a.Issue.TimesSeen, "event", "events")
+	if a.Reason == store.AlertSpike {
+		facts = append(facts, plural(a.SpikeEvents, "event", "events")+" in "+plural(a.SpikeMinutes, "minute", "minutes"))
+		total += " in all"
+	}
+	// A spike on a brand new issue already counts every event it has.
+	if a.Reason != store.AlertSpike || a.Issue.TimesSeen > a.SpikeEvents {
+		facts = append(facts, total)
+	}
+	if a.Issue.UsersSeen > 0 {
+		facts = append(facts, plural(a.Issue.UsersSeen, "user", "users"))
+	}
+	if a.Issue.LastRelease != "" {
+		facts = append(facts, "release "+a.Issue.LastRelease)
+	}
+	return facts
 }
 
 func plural(n int64, one, many string) string {

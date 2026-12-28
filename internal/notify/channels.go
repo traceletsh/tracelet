@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -27,13 +28,23 @@ const (
 	DeliveryHeader = "Tracelet-Delivery"
 )
 
-// slackHosts are where Slack serves incoming webhooks.
-var slackHosts = []string{"hooks.slack.com", "hooks.slack-gov.com"}
+var (
+	// slackHosts are where Slack serves incoming webhooks.
+	slackHosts   = []string{"hooks.slack.com", "hooks.slack-gov.com"}
+	discordHosts = []string{"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"}
+)
+
+// MaxRecipients bounds the addresses of one email channel.
+const MaxRecipients = 10
 
 // CheckURL reports what is wrong with a channel's URL, if anything.
 func CheckURL(kind store.ChannelKind, raw string) error {
 	if len(raw) > maxURLLength {
 		return fmt.Errorf("must be at most %d characters", maxURLLength)
+	}
+	if kind == store.ChannelEmail {
+		_, err := Recipients(raw)
+		return err
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -44,6 +55,10 @@ func CheckURL(kind store.ChannelKind, raw string) error {
 		if u.Scheme != "https" || !isSlackHost(u.Hostname()) || !strings.HasPrefix(u.Path, "/services/") {
 			return errors.New("must be a Slack incoming webhook URL, like https://hooks.slack.com/services/…")
 		}
+	case store.ChannelDiscord:
+		if u.Scheme != "https" || !isHost(u.Hostname(), discordHosts) || !strings.HasPrefix(u.Path, "/api/webhooks/") {
+			return errors.New("must be a Discord webhook URL, like https://discord.com/api/webhooks/…")
+		}
 	case store.ChannelWebhook:
 	default:
 		return fmt.Errorf("unknown channel kind %q", kind)
@@ -51,8 +66,41 @@ func CheckURL(kind store.ChannelKind, raw string) error {
 	return nil
 }
 
-func isSlackHost(host string) bool {
-	for _, h := range slackHosts {
+// Recipients reads the addresses of an email channel's mailto: URL.
+func Recipients(raw string) ([]string, error) {
+	list, ok := strings.CutPrefix(raw, "mailto:")
+	if !ok {
+		return nil, errors.New("must be a mailto: URL")
+	}
+	list, err := url.PathUnescape(list)
+	if err != nil {
+		return nil, errors.New("must be a list of email addresses")
+	}
+	var out []string
+	for part := range strings.SplitSeq(list, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		addr, err := mail.ParseAddress(part)
+		if err != nil || addr.Address != part {
+			return nil, fmt.Errorf("must be a list of email addresses; %q is not one", part)
+		}
+		out = append(out, part)
+	}
+	switch {
+	case len(out) == 0:
+		return nil, errors.New("must list at least one email address")
+	case len(out) > MaxRecipients:
+		return nil, fmt.Errorf("must list at most %d email addresses", MaxRecipients)
+	}
+	return out, nil
+}
+
+func isSlackHost(host string) bool { return isHost(host, slackHosts) }
+
+func isHost(host string, hosts []string) bool {
+	for _, h := range hosts {
 		if strings.EqualFold(host, h) {
 			return true
 		}
@@ -69,6 +117,8 @@ func request(ctx context.Context, ch store.AlertChannel, a Alert, userAgent stri
 	switch ch.Kind {
 	case store.ChannelSlack:
 		body, err = json.Marshal(slackMessage(a))
+	case store.ChannelDiscord:
+		body, err = json.Marshal(discordMessage(a))
 	case store.ChannelWebhook:
 		body, err = json.Marshal(webhookPayload(a))
 	default:
@@ -107,6 +157,7 @@ type webhookBody struct {
 	Organization webhookOrg      `json:"organization"`
 	Project      *webhookProject `json:"project,omitempty"`
 	Issue        *webhookIssue   `json:"issue,omitempty"`
+	Spike        *webhookSpike   `json:"spike,omitempty"`
 	URL          string          `json:"url"`
 }
 
@@ -119,6 +170,11 @@ type webhookProject struct {
 	Slug     string `json:"slug"`
 	Name     string `json:"name"`
 	Platform string `json:"platform"`
+}
+
+type webhookSpike struct {
+	Events  int64 `json:"events"`
+	Minutes int64 `json:"minutes"`
 }
 
 type webhookIssue struct {
@@ -139,6 +195,7 @@ type webhookIssue struct {
 var webhookTypes = map[store.AlertReason]string{
 	store.AlertNewIssue:   "issue.created",
 	store.AlertRegression: "issue.regressed",
+	store.AlertSpike:      "issue.spiked",
 	reasonTest:            "test",
 }
 
@@ -167,7 +224,46 @@ func webhookPayload(a Alert) webhookBody {
 		LastSeenAt:  a.Issue.LastSeenAt.UTC(),
 		Release:     a.Issue.LastRelease,
 	}
+	if a.Reason == store.AlertSpike {
+		b.Spike = &webhookSpike{Events: a.SpikeEvents, Minutes: a.SpikeMinutes}
+	}
 	return b
+}
+
+// Discord colours the embed's edge with the interface's colours: its error red for new issues,
+// its brand orange for regressions and spikes, grey for tests.
+var discordColors = map[store.AlertReason]int{
+	store.AlertNewIssue:   0xe7000b,
+	store.AlertRegression: 0xec5500,
+	store.AlertSpike:      0xec5500,
+	reasonTest:            0x8b8d98,
+}
+
+// discordMessage sends one embed. Mentions are turned off, so an issue title cannot ping
+// everyone in the channel.
+func discordMessage(a Alert) map[string]any {
+	embed := map[string]any{
+		"color":     discordColors[a.Reason],
+		"timestamp": a.SentAt.UTC().Format(time.RFC3339),
+	}
+	if a.Reason == reasonTest {
+		embed["title"] = "Test alert from Tracelet"
+		embed["description"] = truncate("Alerts for "+a.OrgName+" will arrive here.", 4000)
+		embed["url"] = a.URL
+	} else {
+		embed["author"] = map[string]any{"name": truncate(a.headline(), 256)}
+		embed["title"] = truncate(a.Issue.Title, 256)
+		embed["url"] = a.URL
+		if a.Issue.Culprit != "" {
+			embed["description"] = "`" + strings.ReplaceAll(truncate(a.Issue.Culprit, 300), "`", "'") + "`"
+		}
+		embed["footer"] = map[string]any{"text": truncate(strings.Join(a.facts(), " · "), 2048)}
+	}
+	return map[string]any{
+		"username":         "Tracelet",
+		"embeds":           []any{embed},
+		"allowed_mentions": map[string]any{"parse": []string{}},
+	}
 }
 
 // slackMessage uses Block Kit; Text is what notifications and old clients show.
@@ -187,13 +283,7 @@ func slackMessage(a Alert) map[string]any {
 	if a.Issue.Culprit != "" {
 		lines = append(lines, "`"+strings.ReplaceAll(slackEscape(truncate(a.Issue.Culprit, 300)), "`", "'")+"`")
 	}
-	facts := []string{a.ShortID, plural(a.Issue.TimesSeen, "event", "events")}
-	if a.Issue.UsersSeen > 0 {
-		facts = append(facts, plural(a.Issue.UsersSeen, "user", "users"))
-	}
-	if a.Issue.LastRelease != "" {
-		facts = append(facts, "release "+slackEscape(a.Issue.LastRelease))
-	}
+	facts := slackEscape(strings.Join(a.facts(), " · "))
 	return map[string]any{
 		"text": slackEscape(a.headline() + ": " + truncate(a.Issue.Title, 300)),
 		"blocks": []any{
@@ -202,7 +292,7 @@ func slackMessage(a Alert) map[string]any {
 			}},
 			section(strings.Join(lines, "\n")),
 			map[string]any{"type": "context", "elements": []any{
-				map[string]any{"type": "mrkdwn", "text": strings.Join(facts, " · ")},
+				map[string]any{"type": "mrkdwn", "text": facts},
 			}},
 		},
 	}

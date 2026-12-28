@@ -24,6 +24,8 @@ type Options struct {
 	KeysChanged func()
 	// Alerts sends test alerts from the channel settings.
 	Alerts AlertTester
+	// Email is whether this server can send email, which email alert channels need.
+	Email bool
 }
 
 type API struct {
@@ -37,6 +39,7 @@ type API struct {
 	limiter      *auth.Limiter
 	keysChanged  func()
 	alerts       AlertTester
+	email        bool
 	now          func() time.Time
 	handler      http.Handler
 }
@@ -56,6 +59,7 @@ func New(o Options) (*API, error) {
 		limiter:      auth.NewLimiter(o.Auth.LoginMaxAttempts, o.Auth.LoginWindow),
 		keysChanged:  o.KeysChanged,
 		alerts:       o.Alerts,
+		email:        o.Email,
 		now:          time.Now,
 	}
 

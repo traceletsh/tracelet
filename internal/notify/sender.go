@@ -33,6 +33,8 @@ type Options struct {
 	Config    config.Alerts
 	PublicURL *url.URL
 	Logger    *slog.Logger
+	// Mailer sends email alerts; without one, email channels fail.
+	Mailer Mailer
 }
 
 // Sender delivers queued alerts. Alerts are claimed with a lease, so several instances can run
@@ -133,6 +135,9 @@ func (s *Sender) Test(ctx context.Context, ch store.AlertChannel, orgSlug, orgNa
 }
 
 func (s *Sender) send(ctx context.Context, ch store.AlertChannel, a Alert) error {
+	if ch.Kind == store.ChannelEmail {
+		return s.sendEmail(ctx, ch, a)
+	}
 	req, err := request(ctx, ch, a, "Tracelet/"+version.Version)
 	if err != nil {
 		return err

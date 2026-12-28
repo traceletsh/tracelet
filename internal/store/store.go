@@ -34,6 +34,8 @@ type queries struct {
 	now     func() time.Time
 	// maxTagValues bounds the distinct values kept per tag key and issue.
 	maxTagValues int
+	// spikeCooldown is how long a spike rule stays quiet about an issue after alerting.
+	spikeCooldown time.Duration
 }
 
 func (q *queries) exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
@@ -67,6 +69,7 @@ const DefaultMaxTagValues = 1000
 func New(d *db.DB) *Store {
 	return &Store{db: d, queries: &queries{
 		dialect: d.Dialect, read: d.Read, write: d.Write, now: time.Now, maxTagValues: DefaultMaxTagValues,
+		spikeCooldown: DefaultSpikeCooldown,
 	}}
 }
 
@@ -74,6 +77,11 @@ func New(d *db.DB) *Store {
 // no bound. Values past the bound, typically of tags unique to each event such as a request
 // id, are not indexed; their events are still stored.
 func (s *Store) SetMaxTagValues(n int) { s.maxTagValues = n }
+
+// DefaultSpikeCooldown is how long a spike rule stays quiet about an issue unless set otherwise.
+const DefaultSpikeCooldown = time.Hour
+
+func (s *Store) SetSpikeCooldown(d time.Duration) { s.spikeCooldown = d }
 
 // SetClock replaces the store's clock; for tests.
 func (s *Store) SetClock(now func() time.Time) { s.now = now }
@@ -83,7 +91,7 @@ func (s *Store) tx(ctx context.Context, fn func(q *queries) error) error {
 	if err != nil {
 		return err
 	}
-	if err := fn(&queries{dialect: s.dialect, read: tx, write: tx, now: s.now, maxTagValues: s.maxTagValues}); err != nil {
+	if err := fn(&queries{dialect: s.dialect, read: tx, write: tx, now: s.now, maxTagValues: s.maxTagValues, spikeCooldown: s.spikeCooldown}); err != nil {
 		_ = tx.Rollback()
 		return err
 	}

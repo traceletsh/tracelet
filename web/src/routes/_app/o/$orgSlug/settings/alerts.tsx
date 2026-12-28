@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { BellRing, ChevronRight, MoreHorizontal, Plus, Send, Webhook } from 'lucide-react'
+import { BellRing, ChevronRight, Mail, MoreHorizontal, Plus, Send, Webhook } from 'lucide-react'
 import type * as React from 'react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import discordLogo from '@/assets/channels/discord.svg'
 import slackLogo from '@/assets/channels/slack.svg'
 import { CodeBlock } from '@/components/code-block'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -37,6 +38,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -52,16 +54,18 @@ import {
   channelKinds,
   channelNames,
   channelsQuery,
+  channelTarget,
   describeScope,
   describeTriggers,
+  mailtoURL,
   type Rule,
+  recipients,
   rulesQuery,
   type TestResult,
-  urlHost,
   webhookVerificationQuery,
 } from '@/lib/alerts'
 import { ApiError, api } from '@/lib/api'
-import { canManage, meQuery, type Organization } from '@/lib/auth'
+import { canManage, instanceQuery, meQuery, type Organization } from '@/lib/auth'
 import { preload } from '@/lib/preload'
 import { type Project, projectsQuery } from '@/lib/projects'
 import { timeAgo } from '@/lib/time'
@@ -77,6 +81,7 @@ export const Route = createFileRoute('/_app/o/$orgSlug/settings/alerts')({
       channelsQuery(params.orgSlug),
       rulesQuery(params.orgSlug),
       projectsQuery(params.orgSlug),
+      instanceQuery,
     )
   },
   component: AlertsSettings,
@@ -102,20 +107,27 @@ function AlertsSettings() {
   )
 }
 
+const channelLogos: Partial<Record<ChannelKind, string>> = {
+  slack: slackLogo,
+  discord: discordLogo,
+}
+
 function ChannelIcon({ kind, className }: { kind: ChannelKind; className?: string }) {
+  const logo = channelLogos[kind]
+  const Icon = kind === 'email' ? Mail : Webhook
   return (
     <span
       aria-hidden
       className={cn(
         'flex size-9 shrink-0 items-center justify-center rounded-md border',
-        kind === 'slack' ? 'bg-white p-2 dark:bg-zinc-100' : 'bg-muted p-2 text-muted-foreground',
+        logo ? 'bg-white p-2 dark:bg-zinc-100' : 'bg-muted p-2 text-muted-foreground',
         className,
       )}
     >
-      {kind === 'slack' ? (
-        <img src={slackLogo} alt="" className="size-full object-contain" />
+      {logo ? (
+        <img src={logo} alt="" className="size-full object-contain" />
       ) : (
-        <Webhook className="size-full" />
+        <Icon className="size-full" />
       )}
     </span>
   )
@@ -189,7 +201,7 @@ function ChannelsCard({ org }: { org: Organization }) {
         <FormError error={channels.error} />
         {channels.isSuccess && list.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            No channels yet. Add a Slack channel or a webhook to start getting alerts.
+            No channels yet. Add Slack, Discord, email or a webhook to start getting alerts.
           </p>
         )}
         {list.length > 0 && (
@@ -200,7 +212,7 @@ function ChannelsCard({ org }: { org: Organization }) {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{c.name}</div>
                   <div className="truncate text-sm text-muted-foreground">
-                    {channelKind(c.kind).label} · {urlHost(c.url)}
+                    {channelKind(c.kind).label} · {channelTarget(c)}
                   </div>
                   <div className="flex min-w-0 text-sm text-muted-foreground">
                     <DeliveryStatus channel={c} />
@@ -260,6 +272,13 @@ function ChannelsCard({ org }: { org: Organization }) {
   )
 }
 
+const namePlaceholders: Record<ChannelKind, string> = {
+  slack: '#alerts',
+  discord: '#alerts',
+  email: 'On-call team',
+  webhook: 'On-call pager',
+}
+
 function ChannelDialog({
   org,
   channel,
@@ -273,6 +292,7 @@ function ChannelDialog({
 }) {
   const editing = channel !== 'new' && channel !== null ? channel : null
   const [kind, setKind] = useState<ChannelKind>('slack')
+  const emailEnabled = useQuery(instanceQuery).data?.email_enabled ?? false
   const save = useMutation({
     mutationFn: (body: Record<string, string>) =>
       editing
@@ -331,7 +351,9 @@ function ChannelDialog({
             className="grid gap-4"
             onSubmit={(e) => {
               e.preventDefault()
-              save.mutate(formValues(e.currentTarget))
+              const values = formValues(e.currentTarget)
+              if (current.value === 'email') values.url = mailtoURL(values.url)
+              save.mutate(values)
             }}
           >
             <DialogHeader>
@@ -341,24 +363,38 @@ function ChannelDialog({
             {!editing && (
               <fieldset className="grid grid-cols-2 gap-2">
                 <legend className="sr-only">Kind</legend>
-                {channelKinds.map((k) => (
-                  <button
-                    key={k.value}
-                    type="button"
-                    aria-pressed={kind === k.value}
-                    onClick={() => {
-                      setKind(k.value)
-                      save.reset()
-                    }}
-                    className={cn(
-                      'flex items-center gap-3 rounded-md border p-3 text-left text-sm font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                      kind === k.value && 'border-primary bg-accent',
-                    )}
-                  >
-                    <ChannelIcon kind={k.value} className="size-8" />
-                    {k.label}
-                  </button>
-                ))}
+                {channelKinds.map((k) => {
+                  const unavailable = k.value === 'email' && !emailEnabled
+                  return (
+                    <button
+                      key={k.value}
+                      type="button"
+                      aria-pressed={kind === k.value}
+                      disabled={unavailable}
+                      onClick={() => {
+                        setKind(k.value)
+                        save.reset()
+                      }}
+                      className={cn(
+                        'flex items-center gap-3 rounded-md border p-3 text-left text-sm font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60',
+                        kind === k.value && 'border-primary bg-accent',
+                      )}
+                    >
+                      <ChannelIcon kind={k.value} className="size-8" />
+                      <span className="grid min-w-0 gap-0.5">
+                        {k.label}
+                        {unavailable && (
+                          <span className="text-xs font-normal text-muted-foreground">
+                            Needs SMTP on the server
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  )
+                })}
+                {save.error instanceof ApiError && save.error.fields.kind && (
+                  <p className="col-span-2 text-sm text-destructive">{save.error.fields.kind}</p>
+                )}
               </fieldset>
             )}
             <FormError error={save.error} />
@@ -366,7 +402,7 @@ function ChannelDialog({
               key={`name-${current.value}`}
               name="name"
               label="Name"
-              placeholder={current.value === 'slack' ? '#alerts' : 'On-call pager'}
+              placeholder={namePlaceholders[current.value]}
               defaultValue={editing?.name}
               maxLength={64}
               required
@@ -377,9 +413,11 @@ function ChannelDialog({
               key={`url-${current.value}`}
               name="url"
               label={current.urlLabel}
-              type="url"
+              type={current.value === 'email' ? 'text' : 'url'}
               placeholder={current.placeholder}
-              defaultValue={editing?.url}
+              defaultValue={
+                editing?.kind === 'email' ? recipients(editing.url).join(', ') : editing?.url
+              }
               required
               error={save.error}
             />
@@ -464,7 +502,7 @@ function RulesCard({ org }: { org: Organization }) {
         {rules.isSuccess && list.length === 0 && (
           <p className="text-sm text-muted-foreground">
             {channelList.length
-              ? 'No rules yet. Add one to be alerted about new issues and regressions.'
+              ? 'No rules yet. Add one to be alerted about new issues, regressions or spikes.'
               : 'Add a channel first, then a rule that sends to it.'}
           </p>
         )}
@@ -544,6 +582,7 @@ function RulesCard({ org }: { org: Organization }) {
 }
 
 const allProjects = 'all'
+const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 
 function RuleDialog({
   org,
@@ -563,16 +602,24 @@ function RuleDialog({
   const [project, setProject] = useState(rule?.project_id?.toString() ?? allProjects)
   const [onNew, setOnNew] = useState(rule?.on_new_issue ?? true)
   const [onRegression, setOnRegression] = useState(rule?.on_regression ?? true)
+  const [onSpike, setOnSpike] = useState(rule?.on_spike ?? false)
+  const [spikeEvents, setSpikeEvents] = useState(String(rule?.spike_events ?? 100))
+  const [spikeMinutes, setSpikeMinutes] = useState(String(rule?.spike_minutes ?? 10))
   const [selected, setSelected] = useState<number[]>(
     rule?.channel_ids ?? (channels.length === 1 ? [channels[0].id] : []),
   )
   const save = useMutation({
-    mutationFn: (name: string) => {
+    mutationFn: (values: Record<string, string>) => {
       const body = {
-        name,
-        project_id: project === allProjects ? null : Number(project),
+        name: values.name,
+        project_id: projectId,
         on_new_issue: onNew,
         on_regression: onRegression,
+        on_spike: onSpike,
+        ...(onSpike && {
+          spike_events: Number(spikeEvents),
+          spike_minutes: Number(spikeMinutes),
+        }),
         channel_ids: selected,
       }
       return rule
@@ -587,15 +634,29 @@ function RuleDialog({
   })
   const fieldError = (name: string) =>
     save.error instanceof ApiError ? save.error.fields[name] : undefined
+  const triggers = describeTriggers({
+    on_new_issue: onNew,
+    on_regression: onRegression,
+    on_spike: onSpike,
+    spike_events: Number(spikeEvents),
+    spike_minutes: Number(spikeMinutes),
+  })
+  const projectId = project === allProjects ? null : Number(project)
+  const summary =
+    !onNew && !onRegression && !onSpike
+      ? 'Choose at least one thing to alert on.'
+      : !selected.length
+        ? 'Choose at least one channel to send to.'
+        : `${triggers} in ${describeScope(projectId, projects)} go to ${listFormat.format(channels.filter((c) => selected.includes(c.id)).map((c) => c.name))}.`
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <form
           className="grid gap-5"
           onSubmit={(e) => {
             e.preventDefault()
-            save.mutate(formValues(e.currentTarget).name)
+            save.mutate(formValues(e.currentTarget))
           }}
         >
           <DialogHeader>
@@ -632,45 +693,103 @@ function RuleDialog({
               <p className="text-sm text-destructive">{fieldError('project_id')}</p>
             )}
           </div>
-          <fieldset className="grid gap-3">
+          <fieldset className="grid gap-2">
             <legend className="mb-2 text-sm font-medium">Alert on</legend>
-            <CheckOption
-              id="rule-new"
-              checked={onNew}
-              onChange={setOnNew}
-              label="New issues"
-              description="The first time an error is seen."
-            />
-            <CheckOption
-              id="rule-regression"
-              checked={onRegression}
-              onChange={setOnRegression}
-              label="Regressions"
-              description="A resolved issue happens again."
-            />
+            <div className="divide-y overflow-hidden rounded-md border">
+              <CheckOption
+                id="rule-new"
+                checked={onNew}
+                onChange={setOnNew}
+                label="New issues"
+                description="The first time an error is seen."
+              />
+              <CheckOption
+                id="rule-regression"
+                checked={onRegression}
+                onChange={setOnRegression}
+                label="Regressions"
+                description="A resolved issue happens again."
+              />
+              <CheckOption
+                id="rule-spike"
+                checked={onSpike}
+                onChange={setOnSpike}
+                label="Spikes"
+                description="Many events for one issue in a short time."
+              >
+                {onSpike && (
+                  <div className="grid gap-1.5 pl-7">
+                    <div className="flex items-center gap-2 text-sm">
+                      <Input
+                        name="spike_events"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={1000000}
+                        required
+                        value={spikeEvents}
+                        onChange={(e) => setSpikeEvents(e.target.value)}
+                        aria-label="Events"
+                        aria-invalid={fieldError('spike_events') ? true : undefined}
+                        className="h-8 w-20 bg-background"
+                      />
+                      <span className="shrink-0">events in</span>
+                      <Input
+                        name="spike_minutes"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={1440}
+                        required
+                        value={spikeMinutes}
+                        onChange={(e) => setSpikeMinutes(e.target.value)}
+                        aria-label="Minutes"
+                        aria-invalid={fieldError('spike_minutes') ? true : undefined}
+                        className="h-8 w-16 bg-background"
+                      />
+                      <span className="shrink-0">
+                        {spikeMinutes === '1' ? 'minute' : 'minutes'}
+                      </span>
+                    </div>
+                    {fieldError('spike_events') || fieldError('spike_minutes') ? (
+                      <p className="text-sm text-destructive">
+                        {fieldError('spike_events') ?? fieldError('spike_minutes')}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        The same issue alerts again only after a cooldown.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </CheckOption>
+            </div>
             {fieldError('triggers') && (
               <p className="text-sm text-destructive">{fieldError('triggers')}</p>
             )}
           </fieldset>
-          <fieldset className="grid gap-3">
+          <fieldset className="grid gap-2">
             <legend className="mb-2 text-sm font-medium">Send to</legend>
-            {channels.map((c) => (
-              <CheckOption
-                key={c.id}
-                id={`rule-channel-${c.id}`}
-                checked={selected.includes(c.id)}
-                onChange={(on) =>
-                  setSelected((s) => (on ? [...s, c.id] : s.filter((id) => id !== c.id)))
-                }
-                label={c.name}
-                description={`${channelKind(c.kind).label} · ${urlHost(c.url)}`}
-                icon={<ChannelIcon kind={c.kind} className="size-7 p-1.5" />}
-              />
-            ))}
+            <div className="divide-y overflow-hidden rounded-md border">
+              {channels.map((c) => (
+                <CheckOption
+                  key={c.id}
+                  id={`rule-channel-${c.id}`}
+                  checked={selected.includes(c.id)}
+                  onChange={(on) =>
+                    setSelected((s) => (on ? [...s, c.id] : s.filter((id) => id !== c.id)))
+                  }
+                  label={c.name}
+                  description={`${channelKind(c.kind).label} · ${channelTarget(c)}`}
+                  icon={<ChannelIcon kind={c.kind} className="size-7 p-1.5" />}
+                />
+              ))}
+            </div>
             {fieldError('channel_ids') && (
               <p className="text-sm text-destructive">{fieldError('channel_ids')}</p>
             )}
           </fieldset>
+          <p className="rounded-md bg-muted px-3 py-2.5 text-sm text-muted-foreground">{summary}</p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
@@ -692,6 +811,7 @@ function CheckOption({
   label,
   description,
   icon,
+  children,
 }: {
   id: string
   checked: boolean
@@ -699,15 +819,19 @@ function CheckOption({
   label: string
   description: string
   icon?: React.ReactNode
+  children?: React.ReactNode
 }) {
   return (
-    <div className="flex items-center gap-3">
-      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} />
-      {icon}
-      <Label htmlFor={id} className="grid gap-0.5 font-normal">
-        <span className="font-medium">{label}</span>
-        <span className="text-muted-foreground">{description}</span>
-      </Label>
+    <div className={cn('grid gap-3 px-3 py-2.5 transition-colors', checked && 'bg-accent/60')}>
+      <div className="flex items-center gap-3">
+        <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+        {icon}
+        <Label htmlFor={id} className="grid min-w-0 flex-1 cursor-pointer gap-0.5 font-normal">
+          <span className="truncate font-medium">{label}</span>
+          <span className={cn('text-muted-foreground', icon && 'truncate')}>{description}</span>
+        </Label>
+      </div>
+      {children}
     </div>
   )
 }
@@ -744,7 +868,8 @@ function WebhookVerification({ defaultOpen = false }: { defaultOpen?: boolean })
               <div className="grid gap-0.5">
                 <dt className="font-mono text-xs">{v.delivery_header}: 42</dt>
                 <dd className="text-muted-foreground">
-                  The same on every retry of an alert, so you can skip one you already handled. Test alerts get their own, starting with test-.
+                  The same on every retry of an alert, so you can skip one you already handled. Test
+                  alerts get their own, starting with test-.
                 </dd>
               </div>
             </dl>
