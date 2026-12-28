@@ -1,0 +1,52 @@
+version: 2
+
+project_name: tracelet
+
+before:
+  hooks:
+    - make web-install
+    - make web-build
+
+builds:
+  - main: ./cmd/tracelet
+    binary: tracelet
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    tags: [webui]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/tracelet-sh/tracelet/internal/version.Version={{ .Version }}
+      - -X github.com/tracelet-sh/tracelet/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/tracelet-sh/tracelet/internal/version.Date={{ .Date }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: git
+  sort: asc
+  filters:
+    include:
+      - '^feat(\(.+\))?!?:'
+      - '^fix(\(.+\))?!?:'
+  groups:
+    - title: Features
+      regexp: '^feat(\(.+\))?!?:'
+      order: 0
+    - title: Fixes
+      regexp: '^fix(\(.+\))?!?:'
+      order: 1
+
+release:
+  footer: |
+    Docker image: `ghcr.io/tracelet-sh/tracelet:{{ .Version }}`

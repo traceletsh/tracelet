@@ -2,31 +2,41 @@
 
 **Open-source error tracking and observability for small teams, solo developers and indie builders.**
 
-Tracelet tells you what broke, who it affects and what changed. It works with the Sentry SDKs you
-already use, speaks OpenTelemetry natively, and runs anywhere from a $5 VPS to the cloud.
+Tracelet tells you what broke, who it affects and what changed.
 
 > [!WARNING]
 > Tracelet is in early development.
 
-## Why Tracelet
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/issue-dark.png">
+  <img alt="An issue in Tracelet, showing the failing code, its frequency and what its events share" src="docs/screenshots/issue-light.png">
+</picture>
 
-- **Works with Sentry SDKs.** Point the Sentry SDK you already use at Tracelet by changing the DSN.
+## Features
+
+- **Sentry SDK compatible.** Point an existing Sentry SDK at Tracelet by changing the DSN.
 - **OpenTelemetry native.** Send OTLP traces, logs and metrics.
-- **Made for humans.** "Checkout is failing for 3% of users since v1.4.2" beats a wall of stack traces. Everyone on the team gets it.
-- **Up and running in a minute.** One container, nothing else to install. SQLite, Postgres or ClickHouse: pick what fits.
-- **Open source.** AGPL-3.0. Self-host it for free, forever. A hosted version is at [tracelet.sh](https://tracelet.sh).
+- **Issues and triage.** The failing code and its impact on one page, ready to assign or resolve.
+- **Simple to run.** A single container, backed by SQLite, Postgres or ClickHouse.
+- **Open source.** Licensed under AGPL-3.0 and free to self-host. A hosted version is available at
+  [tracelet.sh](https://tracelet.sh).
 
 ## Quick start
 
-With Docker Compose:
+With Docker:
 
 ```sh
-git clone https://github.com/tracelet-sh/tracelet.git
-cd tracelet
+docker run -d --name tracelet -p 8080:8080 -v tracelet-data:/data ghcr.io/tracelet-sh/tracelet
+```
+
+Or with Docker Compose, from a clone of this repository:
+
+```sh
 docker compose up -d
 ```
 
-Then open <http://localhost:8080>.
+Open <http://localhost:8080>, create a project and set its DSN in your Sentry SDK.
+Binaries for Linux and macOS are on the [releases page](https://github.com/tracelet-sh/tracelet/releases).
 
 ## Development
 
