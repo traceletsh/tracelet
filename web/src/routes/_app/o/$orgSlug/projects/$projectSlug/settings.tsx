@@ -68,7 +68,7 @@ function ProjectSettings() {
   const project = useProject()
   const manager = canManage(org.role)
   return (
-    <div className="grid gap-6">
+    <div className="grid w-full max-w-4xl gap-6">
       <GeneralCard orgSlug={org.slug} project={project} editable={manager} />
       <KeysCard orgSlug={org.slug} project={project} editable={manager} />
       {manager && <DeleteCard orgSlug={org.slug} project={project} />}

@@ -31,7 +31,7 @@ export const Route = createFileRoute('/_app/o/$orgSlug/')({
 function Overview() {
   const org = useOrganization()
   return (
-    <div className="mx-auto grid max-w-4xl gap-8">
+    <div className="page-wide grid gap-8">
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">{org.name}</h1>
         <p className="text-muted-foreground">
@@ -63,7 +63,7 @@ function ProjectsSummary({ org }: { org: Organization }) {
     )
   }
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {projects.data.map((p) => (
         <ProjectCard key={p.id} orgSlug={org.slug} project={p} />
       ))}
@@ -93,7 +93,7 @@ function GettingStarted({ org }: { org: Organization }) {
   const firstProject = projects.data?.[0]
 
   return (
-    <Card>
+    <Card className="w-full max-w-4xl">
       <CardHeader>
         <CardTitle>Getting started</CardTitle>
         <CardDescription>

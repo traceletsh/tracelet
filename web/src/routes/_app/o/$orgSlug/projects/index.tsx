@@ -34,7 +34,7 @@ function Projects() {
   const manager = canManage(org.role)
 
   return (
-    <div className="mx-auto grid max-w-4xl gap-6">
+    <div className="page-wide grid gap-6">
       <div className="flex items-end justify-between gap-4">
         <div className="grid gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
@@ -46,12 +46,12 @@ function Projects() {
       </div>
       <FormError error={projects.error} />
       {projects.isPending ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           <Skeleton className="h-20" />
           <Skeleton className="h-20" />
         </div>
       ) : projects.data?.length ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {projects.data.map((p) => (
             <ProjectCard key={p.id} orgSlug={org.slug} project={p} />
           ))}

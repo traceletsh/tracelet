@@ -53,7 +53,7 @@ function Setup() {
 
   const g = guide(platform, key.dsn)
   return (
-    <div className="grid gap-6">
+    <div className="grid w-full max-w-4xl gap-6">
       <Card>
         <CardHeader>
           <CardTitle>DSN</CardTitle>

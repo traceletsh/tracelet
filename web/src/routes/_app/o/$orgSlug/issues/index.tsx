@@ -158,7 +158,7 @@ function Issues() {
   const sortedBy = (sort: IssueFilters['sort']) => filters.sort === sort && 'text-foreground'
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6">
+    <div className="page-wide grid gap-6">
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Issues</h1>
         <p className="text-muted-foreground">Errors and messages, grouped by their cause.</p>

@@ -9,7 +9,7 @@ export const Route = createFileRoute('/_app/o/$orgSlug/settings')({
 function SettingsLayout() {
   const { orgSlug } = Route.useParams()
   return (
-    <div className="mx-auto grid max-w-4xl gap-6">
+    <div className="page-narrow grid gap-6">
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="text-muted-foreground">

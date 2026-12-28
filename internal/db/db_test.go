@@ -1,8 +1,10 @@
 package db_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -76,6 +78,54 @@ func TestConcurrentMigrationsOnPostgres(t *testing.T) {
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
 		t.Fatalf("concurrent migrations: %v", err)
+	}
+}
+
+// Advisory locks span the database, so each schema takes its own: migrating one install never
+// waits for another in the same database, while instances of one install still take turns.
+func TestMigrationLockIsPerSchema(t *testing.T) {
+	held, other := dbtest.URL(t), dbtest.URL(t)
+	if !strings.HasPrefix(held, "postgres") {
+		t.Skip("only Postgres migrations take a lock")
+	}
+	schema := func(u string) string {
+		parsed, err := url.Parse(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parsed.Query().Get("search_path")
+	}
+	open := func(u string) *db.DB {
+		d, err := db.Open(t.Context(), dbtest.Config(u))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = d.Close() })
+		return d
+	}
+	if db.MigrationLockID(schema(held)) == db.MigrationLockID(schema(other)) {
+		t.Fatal("two schemas share a lock")
+	}
+
+	holder := open(held)
+	conn, err := holder.Write.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(t.Context(), `SELECT pg_advisory_lock($1)`, db.MigrationLockID(schema(held))); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if _, err := open(other).Migrate(ctx); err != nil {
+		t.Fatalf("another schema waited for the lock: %v", err)
+	}
+	ctx, cancel = context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if _, err := open(held).Migrate(ctx); err == nil {
+		t.Fatal("migrated while another instance held the schema's lock")
 	}
 }
 

@@ -97,7 +97,7 @@ function IssuePage() {
   const pinned = useScrolledPast(header)
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6">
+    <div className="page-wide grid gap-6">
       <PinnedBar visible={pinned}>
         <LevelMark level={issue.level} className="size-2" />
         <span className="font-mono text-xs text-muted-foreground">{issue.short_id}</span>

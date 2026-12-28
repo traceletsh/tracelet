@@ -33,7 +33,7 @@ function ProjectLayout() {
   const { orgSlug, projectSlug } = Route.useParams()
   const project = useProject()
   return (
-    <div className="mx-auto grid max-w-4xl gap-6">
+    <div className="page-wide grid gap-6">
       <div className="flex items-center gap-4">
         <PlatformIcon platform={project.platform} className="size-12 p-2" />
         <div className="grid min-w-0 gap-0.5">
