@@ -27,6 +27,7 @@ import { Route as AppOOrgSlugSettingsIndexRouteImport } from './routes/_app/o/$o
 import { Route as AppOOrgSlugSettingsAlertsRouteImport } from './routes/_app/o/$orgSlug/settings/alerts'
 import { Route as AppOOrgSlugSettingsAppearanceRouteImport } from './routes/_app/o/$orgSlug/settings/appearance'
 import { Route as AppOOrgSlugSettingsMembersRouteImport } from './routes/_app/o/$orgSlug/settings/members'
+import { Route as AppOOrgSlugSettingsNotificationsRouteImport } from './routes/_app/o/$orgSlug/settings/notifications'
 import { Route as AppOOrgSlugProjectsProjectSlugIndexRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/index'
 import { Route as AppOOrgSlugProjectsProjectSlugSettingsRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/settings'
 import { Route as AppOOrgSlugProjectsProjectSlugSetupRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/setup'
@@ -127,6 +128,12 @@ const AppOOrgSlugSettingsMembersRoute =
     path: '/members',
     getParentRoute: () => AppOOrgSlugSettingsRoute,
   } as any)
+const AppOOrgSlugSettingsNotificationsRoute =
+  AppOOrgSlugSettingsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AppOOrgSlugSettingsRoute,
+  } as any)
 const AppOOrgSlugProjectsProjectSlugIndexRoute =
   AppOOrgSlugProjectsProjectSlugIndexRouteImport.update({
     id: '/',
@@ -161,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/o/$orgSlug/settings/alerts': typeof AppOOrgSlugSettingsAlertsRoute
   '/o/$orgSlug/settings/appearance': typeof AppOOrgSlugSettingsAppearanceRoute
   '/o/$orgSlug/settings/members': typeof AppOOrgSlugSettingsMembersRoute
+  '/o/$orgSlug/settings/notifications': typeof AppOOrgSlugSettingsNotificationsRoute
   '/o/$orgSlug/issues/': typeof AppOOrgSlugIssuesIndexRoute
   '/o/$orgSlug/projects/': typeof AppOOrgSlugProjectsIndexRoute
   '/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
@@ -180,6 +188,7 @@ export interface FileRoutesByTo {
   '/o/$orgSlug/settings/alerts': typeof AppOOrgSlugSettingsAlertsRoute
   '/o/$orgSlug/settings/appearance': typeof AppOOrgSlugSettingsAppearanceRoute
   '/o/$orgSlug/settings/members': typeof AppOOrgSlugSettingsMembersRoute
+  '/o/$orgSlug/settings/notifications': typeof AppOOrgSlugSettingsNotificationsRoute
   '/o/$orgSlug/issues': typeof AppOOrgSlugIssuesIndexRoute
   '/o/$orgSlug/projects': typeof AppOOrgSlugProjectsIndexRoute
   '/o/$orgSlug/settings': typeof AppOOrgSlugSettingsIndexRoute
@@ -204,6 +213,7 @@ export interface FileRoutesById {
   '/_app/o/$orgSlug/settings/alerts': typeof AppOOrgSlugSettingsAlertsRoute
   '/_app/o/$orgSlug/settings/appearance': typeof AppOOrgSlugSettingsAppearanceRoute
   '/_app/o/$orgSlug/settings/members': typeof AppOOrgSlugSettingsMembersRoute
+  '/_app/o/$orgSlug/settings/notifications': typeof AppOOrgSlugSettingsNotificationsRoute
   '/_app/o/$orgSlug/issues/': typeof AppOOrgSlugIssuesIndexRoute
   '/_app/o/$orgSlug/projects/': typeof AppOOrgSlugProjectsIndexRoute
   '/_app/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
@@ -228,6 +238,7 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/settings/alerts'
     | '/o/$orgSlug/settings/appearance'
     | '/o/$orgSlug/settings/members'
+    | '/o/$orgSlug/settings/notifications'
     | '/o/$orgSlug/issues/'
     | '/o/$orgSlug/projects/'
     | '/o/$orgSlug/settings/'
@@ -247,6 +258,7 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/settings/alerts'
     | '/o/$orgSlug/settings/appearance'
     | '/o/$orgSlug/settings/members'
+    | '/o/$orgSlug/settings/notifications'
     | '/o/$orgSlug/issues'
     | '/o/$orgSlug/projects'
     | '/o/$orgSlug/settings'
@@ -270,6 +282,7 @@ export interface FileRouteTypes {
     | '/_app/o/$orgSlug/settings/alerts'
     | '/_app/o/$orgSlug/settings/appearance'
     | '/_app/o/$orgSlug/settings/members'
+    | '/_app/o/$orgSlug/settings/notifications'
     | '/_app/o/$orgSlug/issues/'
     | '/_app/o/$orgSlug/projects/'
     | '/_app/o/$orgSlug/settings/'
@@ -414,6 +427,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOOrgSlugSettingsMembersRouteImport
       parentRoute: typeof AppOOrgSlugSettingsRoute
     }
+    '/_app/o/$orgSlug/settings/notifications': {
+      id: '/_app/o/$orgSlug/settings/notifications'
+      path: '/notifications'
+      fullPath: '/o/$orgSlug/settings/notifications'
+      preLoaderRoute: typeof AppOOrgSlugSettingsNotificationsRouteImport
+      parentRoute: typeof AppOOrgSlugSettingsRoute
+    }
     '/_app/o/$orgSlug/projects/$projectSlug/': {
       id: '/_app/o/$orgSlug/projects/$projectSlug/'
       path: '/'
@@ -442,6 +462,7 @@ interface AppOOrgSlugSettingsRouteChildren {
   AppOOrgSlugSettingsAlertsRoute: typeof AppOOrgSlugSettingsAlertsRoute
   AppOOrgSlugSettingsAppearanceRoute: typeof AppOOrgSlugSettingsAppearanceRoute
   AppOOrgSlugSettingsMembersRoute: typeof AppOOrgSlugSettingsMembersRoute
+  AppOOrgSlugSettingsNotificationsRoute: typeof AppOOrgSlugSettingsNotificationsRoute
   AppOOrgSlugSettingsIndexRoute: typeof AppOOrgSlugSettingsIndexRoute
 }
 
@@ -449,6 +470,7 @@ const AppOOrgSlugSettingsRouteChildren: AppOOrgSlugSettingsRouteChildren = {
   AppOOrgSlugSettingsAlertsRoute: AppOOrgSlugSettingsAlertsRoute,
   AppOOrgSlugSettingsAppearanceRoute: AppOOrgSlugSettingsAppearanceRoute,
   AppOOrgSlugSettingsMembersRoute: AppOOrgSlugSettingsMembersRoute,
+  AppOOrgSlugSettingsNotificationsRoute: AppOOrgSlugSettingsNotificationsRoute,
   AppOOrgSlugSettingsIndexRoute: AppOOrgSlugSettingsIndexRoute,
 }
 

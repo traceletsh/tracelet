@@ -16,8 +16,8 @@ function SettingsLayout() {
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="text-muted-foreground">
-          Manage your organization, who has access to it, its alerts, and how Tracelet looks for
-          you.
+          Manage your organization, its members and alerts, and your own notifications and
+          appearance.
         </p>
       </div>
       <TabNav>
@@ -31,6 +31,9 @@ function SettingsLayout() {
         </Link>
         <Link to="/o/$orgSlug/settings/members" params={{ orgSlug }} className={tabLinkClass}>
           Members
+        </Link>
+        <Link to="/o/$orgSlug/settings/notifications" params={{ orgSlug }} className={tabLinkClass}>
+          Notifications
         </Link>
         {canManage(org.role) && (
           <Link to="/o/$orgSlug/settings/alerts" params={{ orgSlug }} className={tabLinkClass}>

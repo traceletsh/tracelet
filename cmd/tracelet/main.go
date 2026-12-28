@@ -133,6 +133,13 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	workers.Go(func() { janitor.Run(background) })
 	workers.Go(func() { waker.Run(background) })
 	workers.Go(func() { sender.Run(background) })
+	summaries := notify.NewSummarizer(notify.SummaryOptions{
+		Store: st, Config: cfg.WeeklySummary, Alerts: cfg.Alerts, PublicURL: cfg.PublicURL, Logger: logger, Mailer: mailer,
+	})
+	weeklySummary := cfg.WeeklySummary.Enabled && mailer != nil
+	if weeklySummary {
+		workers.Go(func() { summaries.Run(background) })
+	}
 	// Runs after the queue writer has flushed and before the database closes.
 	defer func() {
 		stopBackground()
@@ -167,6 +174,10 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		KeysChanged: keys.Invalidate,
 		Alerts:      sender,
 		Email:       cfg.SMTP.Enabled(),
+		Summaries:   summaries,
+		WeeklySummary: api.WeeklySummary{
+			Enabled: weeklySummary, Day: cfg.WeeklySummary.Day, Hour: cfg.WeeklySummary.Hour,
+		},
 	})
 	if err != nil {
 		return err

@@ -99,6 +99,10 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Alerts != wantAlerts {
 		t.Errorf("Alerts = %+v, want %+v", cfg.Alerts, wantAlerts)
 	}
+	wantSummary := WeeklySummary{Enabled: true, Day: time.Monday, Hour: 9, PollInterval: 5 * time.Minute}
+	if cfg.WeeklySummary != wantSummary {
+		t.Errorf("WeeklySummary = %+v, want %+v", cfg.WeeklySummary, wantSummary)
+	}
 	wantRetention := Retention{Days: 90, MaxEventsPerIssue: 10000, Interval: time.Hour}
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
@@ -177,6 +181,10 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_SMTP_PASSWORD":                  "p",
 		"TRACELET_SMTP_FROM":                      "Tracelet <alerts@example.com>",
 		"TRACELET_SMTP_SECURITY":                  "tls",
+		"TRACELET_WEEKLY_SUMMARY_ENABLED":         "false",
+		"TRACELET_WEEKLY_SUMMARY_DAY":             "Friday",
+		"TRACELET_WEEKLY_SUMMARY_HOUR":            "0",
+		"TRACELET_WEEKLY_SUMMARY_POLL_INTERVAL":   "1m",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -270,6 +278,10 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.SMTP != wantSMTP || !cfg.SMTP.Enabled() {
 		t.Errorf("SMTP = %+v, want %+v", cfg.SMTP, wantSMTP)
 	}
+	wantSummary := WeeklySummary{Enabled: false, Day: time.Friday, Hour: 0, PollInterval: time.Minute}
+	if cfg.WeeklySummary != wantSummary {
+		t.Errorf("WeeklySummary = %+v, want %+v", cfg.WeeklySummary, wantSummary)
+	}
 	wantRetention := Retention{Days: 14, MaxEventsPerIssue: 500, Interval: 15 * time.Minute}
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
@@ -324,6 +336,8 @@ func TestLoadInvalid(t *testing.T) {
 		"zero max conns":       {map[string]string{"TRACELET_DB_MAX_OPEN_CONNS": "0"}, "TRACELET_DB_MAX_OPEN_CONNS"},
 		"bad smtp from":        {map[string]string{"TRACELET_SMTP_FROM": "not an address"}, "TRACELET_SMTP_FROM"},
 		"bad smtp security":    {map[string]string{"TRACELET_SMTP_SECURITY": "ssl"}, "TRACELET_SMTP_SECURITY"},
+		"bad summary day":      {map[string]string{"TRACELET_WEEKLY_SUMMARY_DAY": "mon"}, "TRACELET_WEEKLY_SUMMARY_DAY"},
+		"bad summary hour":     {map[string]string{"TRACELET_WEEKLY_SUMMARY_HOUR": "24"}, "TRACELET_WEEKLY_SUMMARY_HOUR"},
 		"zero login attempts":  {map[string]string{"TRACELET_LOGIN_MAX_ATTEMPTS": "0"}, "TRACELET_LOGIN_MAX_ATTEMPTS"},
 		"negative session ttl": {map[string]string{"TRACELET_SESSION_TTL": "-1h"}, "TRACELET_SESSION_TTL"},
 		"bad bool":             {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},

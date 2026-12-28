@@ -13,6 +13,7 @@ type RetentionStore interface {
 	ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int) (store.RetentionResult, error)
 	PurgeFailedEvents(ctx context.Context, before time.Time) (int64, error)
 	PurgeDeliveries(ctx context.Context, before time.Time) (int64, error)
+	PurgeWeeklySummaries(ctx context.Context, before time.Time) (int64, error)
 }
 
 // Janitor deletes stored data past its retention, once at start and then periodically. Running
@@ -21,7 +22,8 @@ type Janitor struct {
 	Store           RetentionStore
 	Retention       config.Retention
 	FailedRetention time.Duration
-	// AlertRetention is how long sent and failed alerts are kept.
+	// AlertRetention is how long sent and failed alerts, and the record of weekly summaries, are
+	// kept.
 	AlertRetention time.Duration
 	Logger         *slog.Logger
 	now            func() time.Time
@@ -57,8 +59,12 @@ func (j *Janitor) RunOnce(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		j.Logger.Error("delete old alerts", slog.Any("error", err))
 	}
-	if res.Events > 0 || res.Issues > 0 || failed > 0 || alerts > 0 {
+	summaries, err := j.Store.PurgeWeeklySummaries(ctx, now().Add(-j.AlertRetention))
+	if err != nil && ctx.Err() == nil {
+		j.Logger.Error("delete old weekly summaries", slog.Any("error", err))
+	}
+	if res.Events > 0 || res.Issues > 0 || failed > 0 || alerts > 0 || summaries > 0 {
 		j.Logger.Info("deleted expired data", slog.Int64("events", res.Events), slog.Int64("issues", res.Issues),
-			slog.Int64("failed_events", failed), slog.Int64("alerts", alerts))
+			slog.Int64("failed_events", failed), slog.Int64("alerts", alerts), slog.Int64("weekly_summaries", summaries))
 	}
 }

@@ -19,6 +19,7 @@ func (a *API) instance(w http.ResponseWriter, r *http.Request) error {
 		"signup_enabled":      a.cfg.AllowSignup,
 		"password_min_length": a.cfg.PasswordMinLength,
 		"email_enabled":       a.email,
+		"weekly_summary":      a.weeklySummary.json(),
 	})
 	return nil
 }

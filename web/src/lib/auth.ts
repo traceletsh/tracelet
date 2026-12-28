@@ -30,7 +30,12 @@ export interface Instance {
   signup_enabled: boolean
   password_min_length: number
   email_enabled: boolean
+  /** When the weekly summary email goes out, in UTC; enabled needs SMTP. */
+  weekly_summary: { enabled: boolean; day: Weekday; hour: number }
 }
+
+export type Weekday =
+  'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'
 
 export const instanceQuery = queryOptions({
   queryKey: ['instance'],

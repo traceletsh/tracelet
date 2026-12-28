@@ -26,18 +26,20 @@ type Config struct {
 	PublicURL *url.URL
 	// IngestURL is where SDKs send events, so it is the host in every DSN. It can differ from
 	// PublicURL when ingestion has its own hostname.
-	IngestURL  *url.URL
-	DataDir    string
-	DB         DB
-	Auth       Auth
-	Ingest     Ingest
-	Digest     Digest
-	Alerts     Alerts
-	SMTP       SMTP
-	Retention  Retention
-	LogLevel   slog.Level
-	LogFormat  LogFormat
-	WebEnabled bool
+	IngestURL *url.URL
+	DataDir   string
+	DB        DB
+	Auth      Auth
+	Ingest    Ingest
+	Digest    Digest
+	Alerts    Alerts
+	SMTP      SMTP
+	// WeeklySummary is the email that tells each member how their projects did last week.
+	WeeklySummary WeeklySummary
+	Retention     Retention
+	LogLevel      slog.Level
+	LogFormat     LogFormat
+	WebEnabled    bool
 }
 
 type HTTP struct {
@@ -125,6 +127,16 @@ type Alerts struct {
 	// AllowPrivateNetworks lets channels point at loopback and private addresses. Turn it off
 	// where people outside your network can add channels.
 	AllowPrivateNetworks bool
+}
+
+// WeeklySummary schedules the weekly summary email. It goes out once a week at Hour on Day,
+// in UTC, and needs SMTP.
+type WeeklySummary struct {
+	Enabled bool
+	Day     time.Weekday
+	Hour    int
+	// PollInterval is how often the server checks whether a summary is due or needs a retry.
+	PollInterval time.Duration
 }
 
 type SMTPSecurity string
@@ -239,6 +251,12 @@ func Load(getenv func(string) string) (*Config, error) {
 		Password: l.string("TRACELET_SMTP_PASSWORD", ""),
 		From:     l.email("TRACELET_SMTP_FROM"),
 		Security: l.smtpSecurity("TRACELET_SMTP_SECURITY", SMTPStartTLS),
+	}
+	cfg.WeeklySummary = WeeklySummary{
+		Enabled:      l.bool("TRACELET_WEEKLY_SUMMARY_ENABLED", true),
+		Day:          l.weekday("TRACELET_WEEKLY_SUMMARY_DAY", time.Monday),
+		Hour:         l.hour("TRACELET_WEEKLY_SUMMARY_HOUR", 9),
+		PollInterval: l.duration("TRACELET_WEEKLY_SUMMARY_POLL_INTERVAL", 5*time.Minute),
 	}
 	cfg.Retention = Retention{
 		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),
@@ -449,6 +467,33 @@ func (l *loader) smtpSecurity(key string, def SMTPSecurity) SMTPSecurity {
 		l.fail(key, fmt.Errorf("must be %q, %q or %q, got %q", SMTPStartTLS, SMTPTLS, SMTPNone, v))
 		return def
 	}
+}
+
+func (l *loader) weekday(key string, def time.Weekday) time.Weekday {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	for d := time.Sunday; d <= time.Saturday; d++ {
+		if strings.EqualFold(v, d.String()) {
+			return d
+		}
+	}
+	l.fail(key, fmt.Errorf("must be a day of the week such as monday, got %q", v))
+	return def
+}
+
+func (l *loader) hour(key string, def int) int {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	h, err := strconv.Atoi(v)
+	if err != nil || h < 0 || h > 23 {
+		l.fail(key, fmt.Errorf("must be an hour from 0 to 23, got %q", v))
+		return def
+	}
+	return h
 }
 
 func (l *loader) publicURL(key, def string) *url.URL {

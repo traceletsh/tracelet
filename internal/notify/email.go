@@ -157,7 +157,7 @@ func buildMessage(from string, to []string, subject, text, html string, now time
 }
 
 var emailHTML = template.Must(template.New("alert").Parse(`<!doctype html>
-<html><body style="margin:0;padding:24px;background:#f6f6f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#18181b">
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:24px;background:#f6f6f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#18181b">
 <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e4e4e7;border-radius:8px;padding:24px">
 <p style="margin:0 0 8px;font-size:13px;color:#71717a">{{.Headline}}</p>
 {{if .Title}}<p style="margin:0 0 8px;font-size:17px;font-weight:600"><a href="{{.URL}}" style="color:#18181b;text-decoration:none">{{.Title}}</a></p>{{end}}
