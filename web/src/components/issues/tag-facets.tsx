@@ -17,8 +17,9 @@ import { issueTagsQuery, issueTagValuesQuery, orderFacets, share, type TagFacet 
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
-// Each of a tag's top values gets its own shade; whatever is left is the bar's background.
-const shades = ['bg-primary', 'bg-primary/70', 'bg-primary/50', 'bg-primary/35', 'bg-primary/20']
+// A tag's top values take the series colours in order, most common first; the rest share grey.
+const shades = ['bg-series-1', 'bg-series-2', 'bg-series-3', 'bg-series-4', 'bg-series-5']
+const otherShade = 'bg-muted-foreground/25'
 
 const events = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'event' : 'events'}`
 
@@ -70,22 +71,32 @@ function FacetRow({
             )}
           />
           <span className="shrink-0 text-muted-foreground">{facet.key}</span>
-          <span className="min-w-0 flex-1 truncate text-right font-mono" title={top.value}>
-            {top.value}
+          <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+            <span className={cn('size-2 shrink-0 rounded-sm', shades[0])} />
+            <span className="truncate font-mono" title={top.value}>
+              {top.value}
+            </span>
           </span>
           <span className="w-9 shrink-0 text-right text-muted-foreground tabular-nums">
             {share(top.count, facet.total)}%
           </span>
         </span>
-        <span className="ml-5 flex h-1.5 overflow-hidden rounded-full bg-muted">
+        <span className="ml-5 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
           {facet.values.map((v, i) => (
             <span
               key={v.value}
               className={shades[i]}
-              style={{ width: `${(v.count / facet.total) * 100}%` }}
+              style={{ flex: `${v.count} 1 0` }}
               title={`${v.value} · ${share(v.count, facet.total)}% · ${events(v.count)}`}
             />
           ))}
+          {rest > 0 && (
+            <span
+              className={otherShade}
+              style={{ flex: `${rest} 1 0` }}
+              title={`other values · ${share(rest, facet.total)}% · ${events(rest)}`}
+            />
+          )}
         </span>
       </button>
       {open && (
@@ -104,7 +115,7 @@ function FacetRow({
             ))}
             {rest > 0 && (
               <li className="flex items-center gap-2 text-muted-foreground">
-                <span className="size-2 shrink-0 rounded-sm bg-muted" />
+                <span className={cn('size-2 shrink-0 rounded-sm', otherShade)} />
                 <span className="flex-1">
                   {(facet.distinct - facet.values.length).toLocaleString()} other values
                 </span>

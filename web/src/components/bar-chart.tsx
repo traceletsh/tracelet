@@ -80,7 +80,7 @@ export function BarChart({
               <div
                 className={cn(
                   'w-[70%] max-w-12 rounded-t-sm transition-colors',
-                  b.value ? 'bg-primary group-hover:bg-primary/80' : 'bg-muted-foreground/20',
+                  b.value ? 'bg-brand group-hover:bg-brand/80' : 'bg-muted-foreground/20',
                   active === i && 'ring-2 ring-ring/50',
                 )}
                 style={{ height: b.value ? `max(2px, ${at(b.value)})` : '1px' }}

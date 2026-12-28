@@ -171,6 +171,9 @@ function IssueName({ orgSlug, id }: { orgSlug: string; id: string }) {
   return issue.data?.short_id ?? id
 }
 
+// The page you are on is marked in the brand colour, like the dot in the logo.
+const navItem = 'data-[active=true]:[&>svg]:text-brand'
+
 function AppSidebar() {
   const org = useOrganization()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -192,6 +195,7 @@ function AppSidebar() {
                 <SidebarMenuButton
                   asChild
                   tooltip="Overview"
+                  className={navItem}
                   isActive={pathname.replace(/\/$/, '') === base}
                 >
                   <Link to="/o/$orgSlug" params={{ orgSlug: org.slug }}>
@@ -201,7 +205,7 @@ function AppSidebar() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Issues" isActive={inIssues}>
+                <SidebarMenuButton asChild tooltip="Issues" className={navItem} isActive={inIssues}>
                   <Link to="/o/$orgSlug/issues" params={{ orgSlug: org.slug }}>
                     <Bug />
                     <span>Issues</span>
@@ -209,7 +213,12 @@ function AppSidebar() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Projects" isActive={inProjects}>
+                <SidebarMenuButton
+                  asChild
+                  tooltip="Projects"
+                  className={navItem}
+                  isActive={inProjects}
+                >
                   <Link to="/o/$orgSlug/projects" params={{ orgSlug: org.slug }}>
                     <FolderKanban />
                     <span>Projects</span>
@@ -217,7 +226,12 @@ function AppSidebar() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Settings" isActive={inSettings}>
+                <SidebarMenuButton
+                  asChild
+                  tooltip="Settings"
+                  className={navItem}
+                  isActive={inSettings}
+                >
                   <Link to="/o/$orgSlug/settings" params={{ orgSlug: org.slug }}>
                     <Settings />
                     <span>Settings</span>

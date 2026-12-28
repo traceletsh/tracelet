@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 const levelColors: Record<Level, string> = {
   fatal: 'bg-red-700',
   error: 'bg-red-500',
-  warning: 'bg-amber-500',
+  warning: 'bg-yellow-500',
   info: 'bg-sky-500',
   debug: 'bg-muted-foreground/60',
 }
@@ -115,7 +115,7 @@ export function Sparkline({
       preserveAspectRatio="none"
       role="img"
       aria-label={label}
-      className={cn('h-6 w-24 text-primary', className)}
+      className={cn('h-6 w-24 text-brand', className)}
     >
       {values.map((v, i) => {
         const h = v === 0 ? 1 : Math.max(2, (v / max) * 24)

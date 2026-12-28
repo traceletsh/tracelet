@@ -153,8 +153,8 @@ function EventStatus({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: s
       <Card>
         <CardContent className="flex items-center gap-4">
           <span className="relative flex size-3 shrink-0" aria-hidden>
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
-            <span className="relative inline-flex size-3 rounded-full bg-primary" />
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand/60" />
+            <span className="relative inline-flex size-3 rounded-full bg-brand" />
           </span>
           <div className="grid gap-0.5" role="status">
             <p className="text-sm font-medium">Waiting for your first event…</p>
