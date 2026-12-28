@@ -55,6 +55,9 @@ function FacetRow({
   const [open, setOpen] = useState(false)
   const top = facet.values[0]
   const rest = facet.total - facet.values.reduce((n, v) => n + v.count, 0)
+  // A tag every event shares has nothing to tell apart, so it stays grey and lets the tags
+  // that split stand out.
+  const colour = (i: number) => (facet.distinct === 1 ? otherShade : shades[i])
   return (
     <div className="grid">
       <button
@@ -72,7 +75,7 @@ function FacetRow({
           />
           <span className="shrink-0 text-muted-foreground">{facet.key}</span>
           <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
-            <span className={cn('size-2 shrink-0 rounded-sm', shades[0])} />
+            <span className={cn('size-2 shrink-0 rounded-sm', colour(0))} />
             <span className="truncate font-mono" title={top.value}>
               {top.value}
             </span>
@@ -85,7 +88,7 @@ function FacetRow({
           {facet.values.map((v, i) => (
             <span
               key={v.value}
-              className={shades[i]}
+              className={colour(i)}
               style={{ flex: `${v.count} 1 0` }}
               title={`${v.value} · ${share(v.count, facet.total)}% · ${events(v.count)}`}
             />
@@ -104,7 +107,7 @@ function FacetRow({
           <ul className="grid gap-1 text-xs">
             {facet.values.map((v, i) => (
               <li key={v.value} className="flex items-center gap-2">
-                <span className={cn('size-2 shrink-0 rounded-sm', shades[i])} />
+                <span className={cn('size-2 shrink-0 rounded-sm', colour(i))} />
                 <span className="min-w-0 flex-1 truncate font-mono" title={v.value}>
                   {v.value}
                 </span>
@@ -208,21 +211,5 @@ function AllValues({
         </div>
       </DialogContent>
     </Dialog>
-  )
-}
-
-// StandsOut names what most of the issue's events share, such as "only in production".
-export function StandsOut({ phrases }: { phrases: string[] }) {
-  if (!phrases.length) return null
-  return (
-    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-5 text-sm">
-      <span className="text-muted-foreground">Mostly:</span>
-      {phrases.map((p, i) => (
-        <span key={p} className="flex items-center gap-1.5">
-          {i > 0 && <span className="text-muted-foreground">·</span>}
-          {p}
-        </span>
-      ))}
-    </p>
   )
 }

@@ -28,6 +28,13 @@ describe('StackTrace', () => {
     expect(screen.getByText('_run_code')).toBeInTheDocument()
   })
 
+  it('can start with every frame closed', () => {
+    render(<StackTrace frames={frames} platform="python" openNearest={false} />)
+    expect(screen.queryByText(/return sum\(cart\.values\(\)\)/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('shop.py'))
+    expect(screen.getByText(/return sum\(cart\.values\(\)\)/)).toBeInTheDocument()
+  })
+
   it('shows library frames in line when asked', () => {
     render(<StackTrace frames={frames} platform="python" />)
     fireEvent.click(screen.getByRole('button', { name: 'Show library frames' }))

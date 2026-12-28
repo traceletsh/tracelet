@@ -1,6 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { api } from './api'
-import { timeAgo } from './time'
 
 export type IssueStatus = 'unresolved' | 'resolved' | 'ignored'
 export type IssueSort = 'last_seen' | 'first_seen' | 'events' | 'users'
@@ -361,24 +360,6 @@ const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFracti
 // formatCount keeps counts short in lists: 999, 1.2K, 3.4M.
 export function formatCount(n: number): string {
   return n < 1000 ? String(n) : compact.format(n)
-}
-
-function times(n: number): string {
-  if (n === 1) return 'once'
-  if (n === 2) return 'twice'
-  return `${n.toLocaleString()} times`
-}
-
-// impactSummary says in one sentence how much an issue matters, e.g. "Happened 42 times to 7
-// users, first 3 days ago and most recently 5 minutes ago."
-export function impactSummary(issue: Issue, now: Date = new Date()): string {
-  const users = issue.users
-    ? ` to ${issue.users.toLocaleString()} ${issue.users === 1 ? 'user' : 'users'}`
-    : ''
-  const last = timeAgo(issue.last_seen_at, now)
-  if (issue.events === 1) return `Happened once${users}, ${last}.`
-  const first = timeAgo(issue.first_seen_at, now)
-  return `Happened ${times(issue.events)}${users}, first ${first} and most recently ${last}.`
 }
 
 // splitTitle separates an error title into its type and message, "TypeError" and "x is not a

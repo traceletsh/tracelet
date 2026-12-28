@@ -17,13 +17,16 @@ import { cn } from '@/lib/utils'
 import { KeyValues } from './issue-bits'
 
 // Exceptions shows a chain with the exception that was raised first and what caused it below,
-// as Sentry SDKs send the cause first.
+// as Sentry SDKs send the cause first. With openRaised false, the raised exception's frames
+// start closed, for a page that already shows its code.
 export function Exceptions({
   exceptions,
   platform,
+  openRaised = true,
 }: {
   exceptions: Exception[]
   platform: string
+  openRaised?: boolean
 }) {
   const ordered = [...exceptions].reverse()
   return (
@@ -53,7 +56,11 @@ export function Exceptions({
             )}
           </div>
           {x.stacktrace?.frames.length ? (
-            <StackTrace frames={x.stacktrace.frames} platform={platform} />
+            <StackTrace
+              frames={x.stacktrace.frames}
+              platform={platform}
+              openNearest={i > 0 || openRaised}
+            />
           ) : null}
         </div>
       ))}
@@ -61,13 +68,21 @@ export function Exceptions({
   )
 }
 
-export function StackTrace({ frames, platform }: { frames: Frame[]; platform: string }) {
+export function StackTrace({
+  frames,
+  platform,
+  openNearest = true,
+}: {
+  frames: Frame[]
+  platform: string
+  openNearest?: boolean
+}) {
   const [showAll, setShowAll] = useState(false)
   const rows = stackRows(frames, showAll)
   const foldable = frames.some((f) => f.in_app) && frames.some((f) => !f.in_app)
   // The frame that raised, or the app's frame nearest to it, opens on its own.
-  const opened = rows.find((r) => r.kind === 'frame' && hasContext(r.frame))
-  const openIndex = opened?.kind === 'frame' ? opened.index : -1
+  const opened = openNearest && rows.find((r) => r.kind === 'frame' && hasContext(r.frame))
+  const openIndex = opened && opened.kind === 'frame' ? opened.index : -1
 
   return (
     <div className="grid gap-2">
@@ -189,41 +204,9 @@ function useHighlighted(lines: string[], language: string): string[] {
 }
 
 function FrameContext({ frame, platform }: { frame: Frame; platform: string }) {
-  const lines = contextLines(frame)
-  const html = useHighlighted(
-    lines.map((l) => l.text),
-    frameLanguage(frame, platform),
-  )
   return (
     <div className="grid gap-3 border-t pb-3">
-      {lines.length > 0 && (
-        <pre className="overflow-x-auto bg-zinc-950 py-2 font-mono text-[13px] leading-5 text-zinc-100 [tab-size:4]">
-          {lines.map((l, i) => (
-            <div
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-              key={i}
-              className={cn(
-                'flex min-w-fit border-l-2 border-transparent pr-4',
-                l.current && 'border-red-500 bg-red-500/20',
-              )}
-            >
-              <span
-                className={cn(
-                  'w-14 shrink-0 pr-3 text-right text-zinc-500 select-none',
-                  l.current && 'text-zinc-200',
-                )}
-              >
-                {l.number ?? ''}
-              </span>
-              <code
-                className="whitespace-pre"
-                // biome-ignore lint/security/noDangerouslySetInnerHtml: highlighting escapes the code
-                dangerouslySetInnerHTML={{ __html: html[i] ?? '' }}
-              />
-            </div>
-          ))}
-        </pre>
-      )}
+      <CodeLines frame={frame} platform={platform} />
       {frame.vars && Object.keys(frame.vars).length > 0 && (
         <div className="grid gap-2 px-4">
           <p className="text-xs font-medium text-muted-foreground">Local variables</p>
@@ -231,6 +214,57 @@ function FrameContext({ frame, platform }: { frame: Frame; platform: string }) {
         </div>
       )}
     </div>
+  )
+}
+
+// CodeLines shows a frame's source around the failing line, highlighted, the line marked.
+export function CodeLines({
+  frame,
+  platform,
+  className,
+}: {
+  frame: Frame
+  platform: string
+  className?: string
+}) {
+  const lines = contextLines(frame)
+  const html = useHighlighted(
+    lines.map((l) => l.text),
+    frameLanguage(frame, platform),
+  )
+  if (!lines.length) return null
+  return (
+    <pre
+      className={cn(
+        'overflow-x-auto bg-zinc-950 py-2 font-mono text-[13px] leading-5 text-zinc-100 [tab-size:4]',
+        className,
+      )}
+    >
+      {lines.map((l, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+          key={i}
+          className={cn(
+            'flex min-w-fit border-l-2 border-transparent pr-4',
+            l.current && 'border-red-500 bg-red-500/20',
+          )}
+        >
+          <span
+            className={cn(
+              'w-14 shrink-0 pr-3 text-right text-zinc-500 select-none',
+              l.current && 'text-zinc-200',
+            )}
+          >
+            {l.number ?? ''}
+          </span>
+          <code
+            className="whitespace-pre"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: highlighting escapes the code
+            dangerouslySetInnerHTML={{ __html: html[i] ?? '' }}
+          />
+        </div>
+      ))}
+    </pre>
   )
 }
 

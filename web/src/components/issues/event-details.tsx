@@ -8,21 +8,18 @@ import { KeyValues, LevelMark, Section } from './issue-bits'
 
 const breadcrumbsShown = 10
 
-// Breadcrumbs lists what happened before the event, oldest first, so the last row is what came
-// right before it, each timed from the event. Only the latest few show until asked for more.
-export function Breadcrumbs({
-  breadcrumbs,
-  eventTimestamp,
-}: {
-  breadcrumbs: Breadcrumb[]
-  eventTimestamp: string
-}) {
+// Timeline tells what led to the error: the breadcrumbs the SDK recorded, oldest first, each
+// timed from the error, ending with the error itself. Only the latest few show until asked
+// for more. Logs and spans of the same moment will join it.
+export function Timeline({ breadcrumbs, event }: { breadcrumbs: Breadcrumb[]; event: EventData }) {
   const [all, setAll] = useState(false)
   const hidden = all ? 0 : Math.max(0, breadcrumbs.length - breadcrumbsShown)
   const shown = breadcrumbs.map((b, position) => ({ b, position })).slice(hidden)
+  const main = event.exceptions?.[event.exceptions.length - 1]
+  const what = main ? [main.type, main.value].filter(Boolean).join(': ') : event.message
   return (
     <Section
-      title="Breadcrumbs"
+      title="Timeline"
       action={
         hidden > 0 && (
           <Button variant="ghost" size="xs" onClick={() => setAll(true)}>
@@ -31,40 +28,83 @@ export function Breadcrumbs({
         )
       }
     >
-      <ol className="divide-y overflow-hidden rounded-lg border text-sm">
+      <ol className="grid text-sm">
         {shown.map(({ b, position }) => (
-          <li
+          <TimelineItem
             key={position}
-            className="grid grid-cols-[6.5rem_8rem_1fr] items-start gap-3 px-3 py-2"
+            at={
+              <time
+                dateTime={b.timestamp}
+                title={`${clock(b.timestamp)}, ${beforeEvent(b.timestamp, event.timestamp)}`}
+              >
+                {timeOfDay(b.timestamp)}
+              </time>
+            }
+            mark={<LevelMark level={b.level ?? 'info'} className="size-2" />}
           >
-            <time
-              dateTime={b.timestamp}
-              title={clock(b.timestamp)}
-              className="text-xs text-muted-foreground tabular-nums"
-            >
-              {beforeEvent(b.timestamp, eventTimestamp)}
-            </time>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <LevelMark level={b.level ?? 'info'} className="size-1.5" />
-              <span className="truncate text-xs font-medium">
-                {b.category || b.type || 'default'}
-              </span>
-            </span>
-            <div className="grid min-w-0 gap-1">
-              {b.message && <p className="break-words">{b.message}</p>}
-              {b.data && Object.keys(b.data).length > 0 && (
-                <p className="font-mono text-xs break-words text-muted-foreground">
-                  {Object.entries(b.data)
-                    .map(([k, v]) => `${k}=${formatValue(v)}`)
-                    .join('  ')}
-                </p>
-              )}
-            </div>
-          </li>
+            <p className="text-xs font-medium text-muted-foreground">
+              {b.category || b.type || 'default'}
+            </p>
+            {b.message && <p className="wrap-anywhere">{b.message}</p>}
+            {b.data && Object.keys(b.data).length > 0 && (
+              <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
+                {Object.entries(b.data)
+                  .map(([k, v]) => `${k}=${formatValue(v)}`)
+                  .join('  ')}
+              </p>
+            )}
+          </TimelineItem>
         ))}
+        <TimelineItem
+          last
+          at={
+            <time dateTime={event.timestamp} title={clock(event.timestamp)}>
+              {timeOfDay(event.timestamp)}
+            </time>
+          }
+          mark={<span className="size-3 rounded-full bg-brand ring-4 ring-brand/20" />}
+        >
+          <p className="text-xs font-medium text-brand">
+            {event.exceptions?.length ? 'error raised' : 'event captured'}
+          </p>
+          {what && <p className="font-medium wrap-anywhere">{what}</p>}
+        </TimelineItem>
       </ol>
     </Section>
   )
+}
+
+function TimelineItem({
+  at,
+  mark,
+  last,
+  children,
+}: {
+  at: React.ReactNode
+  mark: React.ReactNode
+  last?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <li className="grid grid-cols-[6.5rem_1rem_minmax(0,1fr)] gap-3">
+      <span className="pt-0.5 text-right text-xs text-muted-foreground tabular-nums">{at}</span>
+      <span className="relative flex justify-center">
+        <span
+          className={cn('absolute top-0 w-px bg-border', last ? 'h-2' : 'bottom-0')}
+          aria-hidden
+        />
+        <span className="relative mt-1 flex size-3 items-center justify-center">{mark}</span>
+      </span>
+      <div className={cn('grid gap-0.5', !last && 'pb-4')}>{children}</div>
+    </li>
+  )
+}
+
+// timeOfDay is the time to the millisecond, as the steps before an error are often less than a
+// second apart.
+function timeOfDay(iso: string): string {
+  const d = new Date(iso)
+  return `${d.toLocaleTimeString(undefined, { hour12: false })}.${String(d.getMilliseconds()).padStart(3, '0')}`
 }
 
 function clock(iso: string): string {

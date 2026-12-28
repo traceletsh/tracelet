@@ -16,28 +16,22 @@ import { CodeBlock } from '@/components/code-block'
 import { useCopy } from '@/components/copy-field'
 import { FormError } from '@/components/form'
 import {
-  Breadcrumbs,
   Contexts,
   Extra,
   MessageBlock,
   RequestPanel,
   Tags,
+  Timeline,
   UserPanel,
 } from '@/components/issues/event-details'
 import { IssueActions, IssuePriorityMenu } from '@/components/issues/issue-actions'
-import {
-  LevelBadge,
-  LevelMark,
-  Section,
-  Sparkline,
-  StatusBadge,
-} from '@/components/issues/issue-bits'
+import { LevelBadge, LevelMark, Section, StatusBadge } from '@/components/issues/issue-bits'
+import { IssueSummary } from '@/components/issues/issue-summary'
 import { Exceptions, StackTrace } from '@/components/issues/stack-trace'
-import { StandsOut, TagFacets } from '@/components/issues/tag-facets'
+import { TagFacets } from '@/components/issues/tag-facets'
 import { PlatformIcon } from '@/components/platform-icon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -49,18 +43,14 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { isApiError } from '@/lib/api'
 import {
-  dayLabel,
   type EventData,
-  type Issue,
   type IssueEvent,
-  impactSummary,
   issueEventQuery,
   issueQuery,
-  localDays,
   splitTitle,
 } from '@/lib/issues'
 import { preload } from '@/lib/preload'
-import { issueTagsQuery, standsOut } from '@/lib/tags'
+import { issueTagsQuery, orderFacets } from '@/lib/tags'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
@@ -96,7 +86,7 @@ function IssuePage() {
     ...issueEventQuery(orgSlug, issueId, eventParam ?? 'latest'),
     placeholderData: keepPreviousData,
   })
-  const tags = useQuery(issueTagsQuery(orgSlug, issueId))
+  const facets = orderFacets(useQuery(issueTagsQuery(orgSlug, issueId)).data ?? [])
   const { type, message } = splitTitle(issue)
   const header = useRef<HTMLElement>(null)
   const pinned = useScrolledPast(header)
@@ -163,11 +153,16 @@ function IssuePage() {
             </Badge>
           )}
         </div>
-        <p className="pl-5 text-muted-foreground">{impactSummary(issue)}</p>
-        <StandsOut phrases={standsOut(tags.data ?? [])} />
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <IssueSummary issue={issue} event={event.data} facets={facets} />
+
+      <div
+        className={cn(
+          'grid items-start gap-6',
+          facets.length > 0 && 'lg:grid-cols-[minmax(0,1fr)_18rem]',
+        )}
+      >
         <div className="grid min-w-0 gap-6">
           {event.isPending ? (
             <Skeleton className="h-96" />
@@ -187,10 +182,7 @@ function IssuePage() {
             )
           )}
         </div>
-        <div className="grid gap-6">
-          <IssueStats issue={issue} />
-          <TagFacets orgSlug={orgSlug} issueId={issueId} />
-        </div>
+        {facets.length > 0 && <TagFacets orgSlug={orgSlug} issueId={issueId} />}
       </div>
     </div>
   )
@@ -268,88 +260,24 @@ function EventBody({ event }: { event: EventData }) {
     <div className="grid gap-8">
       {exceptions.length > 0 && (
         <Section title={exceptions.length > 1 ? 'Exceptions' : 'Exception'}>
-          <Exceptions exceptions={exceptions} platform={platform} />
+          {/* The summary above already shows the raised exception's code. */}
+          <Exceptions exceptions={exceptions} platform={platform} openRaised={false} />
         </Section>
       )}
       {event.message && event.message !== mainValue && <MessageBlock message={event.message} />}
       {!exceptions.length && event.stacktrace?.frames.length ? (
         <Section title="Stack trace">
-          <StackTrace frames={event.stacktrace.frames} platform={platform} />
+          <StackTrace frames={event.stacktrace.frames} platform={platform} openNearest={false} />
         </Section>
       ) : null}
       <Tags event={event} />
       {event.breadcrumbs?.length ? (
-        <Breadcrumbs breadcrumbs={event.breadcrumbs} eventTimestamp={event.timestamp} />
+        <Timeline breadcrumbs={event.breadcrumbs} event={event} />
       ) : null}
       {event.request && <RequestPanel request={event.request} />}
       {event.user && <UserPanel user={event.user} />}
       {event.contexts && <Contexts contexts={event.contexts} />}
       {event.extra && <Extra extra={event.extra} />}
-    </div>
-  )
-}
-
-function IssueStats({ issue }: { issue: Issue }) {
-  const last24h = issue.stats_24h.reduce((a, b) => a + b, 0)
-  const days = issue.hourly_30d ? localDays(issue.hourly_30d, 30) : null
-  const last30d = (issue.hourly_30d ?? []).reduce((a, b) => a + b, 0)
-  return (
-    <Card className="gap-0 py-0">
-      <CardContent className="grid gap-5 p-5">
-        <div className="grid grid-cols-2 gap-4">
-          <Stat label="Events" value={issue.events.toLocaleString()} />
-          <Stat label="Users" value={issue.users.toLocaleString()} />
-        </div>
-        <div className="grid gap-2">
-          <p className="flex justify-between text-xs text-muted-foreground">
-            <span>Last 24 hours</span>
-            <span className="tabular-nums">{last24h.toLocaleString()}</span>
-          </p>
-          <Sparkline
-            values={issue.stats_24h}
-            label={`${last24h} events in the last 24 hours`}
-            describe={(i, v) => `${v} ${23 - i === 0 ? 'this hour' : `${23 - i}h ago`}`}
-            className="h-10 w-full"
-          />
-        </div>
-        {days && (
-          <div className="grid gap-2">
-            <p className="flex justify-between text-xs text-muted-foreground">
-              <span>Last 30 days</span>
-              <span className="tabular-nums">{last30d.toLocaleString()}</span>
-            </p>
-            <Sparkline
-              values={days.map((d) => d.count)}
-              label={`${last30d} events in the last 30 days`}
-              describe={(i, v) => `${v} ${dayLabel(days[i].day, days.length - 1 - i)}`}
-              className="h-10 w-full"
-            />
-          </div>
-        )}
-        <div className="grid gap-3 border-t pt-4 text-sm">
-          <Seen label="First seen" at={issue.first_seen_at} release={issue.first_release} />
-          <Seen label="Last seen" at={issue.last_seen_at} release={issue.last_release} />
-        </div>
-      </CardContent>
-    </Card>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid gap-0.5">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-2xl font-semibold tabular-nums">{value}</p>
-    </div>
-  )
-}
-
-function Seen({ label, at, release }: { label: string; at: string; release: string | null }) {
-  return (
-    <div className="grid gap-0.5">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p title={new Date(at).toLocaleString()}>{timeAgo(at)}</p>
-      {release && <p className="truncate font-mono text-xs text-muted-foreground">in {release}</p>}
     </div>
   )
 }

@@ -7,7 +7,6 @@ import {
   formatValue,
   frameLanguage,
   type Issue,
-  impactSummary,
   listParam,
   localDays,
   parseIssueFilters,
@@ -17,8 +16,6 @@ import {
   splitTitle,
   stackRows,
 } from './issues'
-
-const now = new Date('2026-12-20T12:00:00Z')
 
 function issue(over: Partial<Issue> = {}): Issue {
   return {
@@ -47,21 +44,6 @@ function issue(over: Partial<Issue> = {}): Issue {
     ...over,
   }
 }
-
-describe('impactSummary', () => {
-  it('reads as one sentence', () => {
-    expect(impactSummary(issue(), now)).toBe(
-      'Happened 42 times to 7 users, first 3 days ago and most recently 5 minutes ago.',
-    )
-    expect(impactSummary(issue({ events: 2, users: 1 }), now)).toBe(
-      'Happened twice to 1 user, first 3 days ago and most recently 5 minutes ago.',
-    )
-  })
-
-  it('leaves out users when none were identified, and the span for a single event', () => {
-    expect(impactSummary(issue({ events: 1, users: 0 }), now)).toBe('Happened once, 5 minutes ago.')
-  })
-})
 
 describe('splitTitle', () => {
   it('separates the error type from its message', () => {
