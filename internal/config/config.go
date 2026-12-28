@@ -31,6 +31,7 @@ type Config struct {
 	Auth       Auth
 	Ingest     Ingest
 	Digest     Digest
+	Alerts     Alerts
 	Retention  Retention
 	LogLevel   slog.Level
 	LogFormat  LogFormat
@@ -101,6 +102,25 @@ type Digest struct {
 	// SnoozeInterval is how often issues ignored until a time are checked; they come back
 	// within it of that time.
 	SnoozeInterval time.Duration
+}
+
+// Alerts tunes how alerts are sent to their channels.
+type Alerts struct {
+	BatchSize int
+	// PollInterval is how often the sender looks for alerts; new ones also wake it at once.
+	PollInterval time.Duration
+	// Lease is how long a claimed batch stays reserved; it must outlast sending the batch.
+	Lease time.Duration
+	// Timeout bounds one request to a channel.
+	Timeout     time.Duration
+	MaxAttempts int
+	// RetryDelay is the wait before the first retry; it doubles with each attempt.
+	RetryDelay time.Duration
+	// Retention is how long sent and failed alerts are kept to show how a channel is doing.
+	Retention time.Duration
+	// AllowPrivateNetworks lets channels point at loopback and private addresses. Turn it off
+	// where people outside your network can add channels.
+	AllowPrivateNetworks bool
 }
 
 // Retention decides how long stored events are kept.
@@ -176,6 +196,16 @@ func Load(getenv func(string) string) (*Config, error) {
 		MaxEventAge:     l.duration("TRACELET_DIGEST_MAX_EVENT_AGE", 30*day),
 		MaxTagValues:    l.limit("TRACELET_DIGEST_MAX_TAG_VALUES", 1000),
 		SnoozeInterval:  l.duration("TRACELET_DIGEST_SNOOZE_INTERVAL", time.Minute),
+	}
+	cfg.Alerts = Alerts{
+		BatchSize:            l.positiveInt("TRACELET_ALERTS_BATCH_SIZE", 20),
+		PollInterval:         l.duration("TRACELET_ALERTS_POLL_INTERVAL", 10*time.Second),
+		Lease:                l.duration("TRACELET_ALERTS_LEASE", 5*time.Minute),
+		Timeout:              l.duration("TRACELET_ALERTS_TIMEOUT", 10*time.Second),
+		MaxAttempts:          l.positiveInt("TRACELET_ALERTS_MAX_ATTEMPTS", 8),
+		RetryDelay:           l.duration("TRACELET_ALERTS_RETRY_DELAY", 30*time.Second),
+		Retention:            l.duration("TRACELET_ALERTS_RETENTION", 30*day),
+		AllowPrivateNetworks: l.bool("TRACELET_ALERTS_ALLOW_PRIVATE_NETWORKS", true),
 	}
 	cfg.Retention = Retention{
 		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),

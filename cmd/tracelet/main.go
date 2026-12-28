@@ -19,6 +19,7 @@ import (
 	"github.com/tracelet-sh/tracelet/internal/ingest"
 	"github.com/tracelet-sh/tracelet/internal/ingest/sentry"
 	"github.com/tracelet-sh/tracelet/internal/logging"
+	"github.com/tracelet-sh/tracelet/internal/notify"
 	"github.com/tracelet-sh/tracelet/internal/queue"
 	"github.com/tracelet-sh/tracelet/internal/server"
 	"github.com/tracelet-sh/tracelet/internal/store"
@@ -105,16 +106,19 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 
 	st := store.New(database)
 	st.SetMaxTagValues(cfg.Digest.MaxTagValues)
+	sender := notify.New(notify.Options{Store: st, Config: cfg.Alerts, PublicURL: cfg.PublicURL, Logger: logger})
 	digester := digest.New(digest.Options{
-		Store:    st,
-		Decoders: map[string]digest.Decoder{store.KindSentryEvent: sentry.Normalize},
-		Config:   cfg.Digest,
-		Logger:   logger,
+		Store:        st,
+		Decoders:     map[string]digest.Decoder{store.KindSentryEvent: sentry.Normalize},
+		Config:       cfg.Digest,
+		Logger:       logger,
+		AlertsQueued: sender.Notify,
 	})
 	janitor := &digest.Janitor{
 		Store:           st,
 		Retention:       cfg.Retention,
 		FailedRetention: cfg.Digest.FailedRetention,
+		AlertRetention:  cfg.Alerts.Retention,
 		Logger:          logger,
 	}
 	waker := &digest.Waker{Store: st, Interval: cfg.Digest.SnoozeInterval, Logger: logger}
@@ -123,6 +127,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	workers.Go(func() { digester.Run(background) })
 	workers.Go(func() { janitor.Run(background) })
 	workers.Go(func() { waker.Run(background) })
+	workers.Go(func() { sender.Run(background) })
 	// Runs after the queue writer has flushed and before the database closes.
 	defer func() {
 		stopBackground()
@@ -155,6 +160,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Logger:      logger,
 		Passwords:   auth.DefaultPasswordParams,
 		KeysChanged: keys.Invalidate,
+		Alerts:      sender,
 	})
 	if err != nil {
 		return err

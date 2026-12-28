@@ -350,6 +350,36 @@ func TestWrongClocksUseReceiveTime(t *testing.T) {
 	}
 }
 
+func TestAlertsWakeTheSender(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	ch, err := e.store.CreateAlertChannel(ctx, e.project.OrganizationID, "slack", store.ChannelSlack, "https://hooks.slack.com/services/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.store.CreateAlertRule(ctx, store.AlertRule{OrganizationID: e.project.OrganizationID, Name: "all", OnNewIssue: true, Enabled: true, ChannelIDs: []int64{ch.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	woken := 0
+	d := e.digester(e.store)
+	d.AlertsQueued = func() { woken++ }
+
+	e.enqueue(`{"message":"first"}`, `{"message":"second"}`)
+	e.drain(d)
+	if woken != 1 {
+		t.Fatalf("woken %d times for one batch", woken)
+	}
+	e.enqueue(`{"message":"first"}`)
+	e.drain(d)
+	if woken != 1 {
+		t.Fatal("an event of a known issue woke the sender")
+	}
+	if ds, _ := e.store.ClaimDeliveries(ctx, "test", 10, time.Minute); len(ds) != 2 {
+		t.Fatalf("queued %d alerts", len(ds))
+	}
+}
+
 func TestOneBadEventDoesNotHoldBackItsBatch(t *testing.T) {
 	e := newEnv(t)
 	poison := fmt.Sprintf("%032x", 2)

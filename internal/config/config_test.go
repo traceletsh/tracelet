@@ -85,6 +85,19 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Digest != wantDigest {
 		t.Errorf("Digest = %+v, want %+v", cfg.Digest, wantDigest)
 	}
+	wantAlerts := Alerts{
+		BatchSize:            20,
+		PollInterval:         10 * time.Second,
+		Lease:                5 * time.Minute,
+		Timeout:              10 * time.Second,
+		MaxAttempts:          8,
+		RetryDelay:           30 * time.Second,
+		Retention:            30 * 24 * time.Hour,
+		AllowPrivateNetworks: true,
+	}
+	if cfg.Alerts != wantAlerts {
+		t.Errorf("Alerts = %+v, want %+v", cfg.Alerts, wantAlerts)
+	}
 	wantRetention := Retention{Days: 90, MaxEventsPerIssue: 10000, Interval: time.Hour}
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
@@ -148,6 +161,14 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_RETENTION_DAYS":                 "14",
 		"TRACELET_RETENTION_MAX_EVENTS_PER_ISSUE": "500",
 		"TRACELET_RETENTION_INTERVAL":             "15m",
+		"TRACELET_ALERTS_BATCH_SIZE":              "5",
+		"TRACELET_ALERTS_POLL_INTERVAL":           "1s",
+		"TRACELET_ALERTS_LEASE":                   "1m",
+		"TRACELET_ALERTS_TIMEOUT":                 "3s",
+		"TRACELET_ALERTS_MAX_ATTEMPTS":            "3",
+		"TRACELET_ALERTS_RETRY_DELAY":             "5s",
+		"TRACELET_ALERTS_RETENTION":               "7d",
+		"TRACELET_ALERTS_ALLOW_PRIVATE_NETWORKS":  "false",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -222,6 +243,19 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.Digest != wantDigest {
 		t.Errorf("Digest = %+v, want %+v", cfg.Digest, wantDigest)
+	}
+	wantAlerts := Alerts{
+		BatchSize:            5,
+		PollInterval:         time.Second,
+		Lease:                time.Minute,
+		Timeout:              3 * time.Second,
+		MaxAttempts:          3,
+		RetryDelay:           5 * time.Second,
+		Retention:            7 * 24 * time.Hour,
+		AllowPrivateNetworks: false,
+	}
+	if cfg.Alerts != wantAlerts {
+		t.Errorf("Alerts = %+v, want %+v", cfg.Alerts, wantAlerts)
 	}
 	wantRetention := Retention{Days: 14, MaxEventsPerIssue: 500, Interval: 15 * time.Minute}
 	if cfg.Retention != wantRetention {

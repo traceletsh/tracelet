@@ -80,6 +80,8 @@ type SaveResult struct {
 	Regressed int
 	// Woken were ignored until a number of events or users, which these events reached.
 	Woken int
+	// Alerts were queued for delivery about new and regressed issues.
+	Alerts int
 }
 
 // SaveEvents stores a batch of events, creating or updating their issues, and removes their
@@ -88,7 +90,7 @@ type SaveResult struct {
 //
 // Postgres rows are locked in one order (projects, releases and environments, the issue
 // counters of projects getting new issues, then issues by hash) so that concurrent workers
-// wait for each other instead of deadlocking.
+// wait for each other instead of deadlocking. Alerts are queued last and only insert rows.
 func (s *Store) SaveEvents(ctx context.Context, events []NewEvent) (SaveResult, error) {
 	var res SaveResult
 	if len(events) == 0 {
@@ -119,12 +121,16 @@ func (s *Store) SaveEvents(ctx context.Context, events []NewEvent) (SaveResult, 
 		if err != nil {
 			return err
 		}
+		var alerts []alertTrigger
 		for _, group := range groupByIssue(kept) {
-			if err := q.saveIssueEvents(ctx, group, releases, counters, &res); err != nil {
+			if err := q.saveIssueEvents(ctx, group, releases, counters, &res, &alerts); err != nil {
 				return err
 			}
 		}
 		if err := counters.save(ctx, q); err != nil {
+			return err
+		}
+		if res.Alerts, err = q.enqueueAlerts(ctx, alerts); err != nil {
 			return err
 		}
 		return q.deleteQueued(ctx, events)
@@ -398,7 +404,7 @@ func (s issueState) wakes(events, users int64, now int64) bool {
 }
 
 // saveIssueEvents stores one issue's events from the batch and updates the issue.
-func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, releases map[releaseKey]int64, counters *issueCounters, res *SaveResult) error {
+func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, releases map[releaseKey]int64, counters *issueCounters, res *SaveResult, alerts *[]alertTrigger) error {
 	first := group[0]
 	issue, created, err := q.findOrCreateIssue(ctx, first, counters)
 	if err != nil {
@@ -436,6 +442,7 @@ func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, release
 	res.Saved += len(inserted)
 	if created {
 		res.NewIssues++
+		*alerts = append(*alerts, alertTrigger{issue.id, first.ProjectID, AlertNewIssue})
 	}
 
 	latest := inserted[len(inserted)-1]
@@ -475,6 +482,7 @@ func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, release
 		regressed_at = ?`
 		args = append(args, now)
 		res.Regressed++
+		*alerts = append(*alerts, alertTrigger{issue.id, first.ProjectID, AlertRegression})
 	}
 	if issue.wakes(int64(len(inserted)), int64(newUsers), now) {
 		set += `,

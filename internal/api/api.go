@@ -22,6 +22,8 @@ type Options struct {
 	// KeysChanged is called after a client key or project changes, so that ingestion stops
 	// trusting what it cached about them.
 	KeysChanged func()
+	// Alerts sends test alerts from the channel settings.
+	Alerts AlertTester
 }
 
 type API struct {
@@ -34,6 +36,7 @@ type API struct {
 	passwords    *auth.PasswordVerifier
 	limiter      *auth.Limiter
 	keysChanged  func()
+	alerts       AlertTester
 	now          func() time.Time
 	handler      http.Handler
 }
@@ -52,6 +55,7 @@ func New(o Options) (*API, error) {
 		passwords:    &auth.PasswordVerifier{Params: o.Passwords},
 		limiter:      auth.NewLimiter(o.Auth.LoginMaxAttempts, o.Auth.LoginWindow),
 		keysChanged:  o.KeysChanged,
+		alerts:       o.Alerts,
 		now:          time.Now,
 	}
 
@@ -119,6 +123,17 @@ func (a *API) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}/tags", a.handle(a.requireIssue(a.listIssueTags)))
 	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}/tags/{key}", a.handle(a.requireIssue(a.getIssueTag)))
 	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}/events/{event}", a.handle(a.requireIssue(a.getIssueEvent)))
+
+	mux.Handle("GET /api/v1/alerts/webhook-verification", a.handle(a.requireUser(a.webhookVerification)))
+	mux.Handle("GET /api/v1/organizations/{org}/alerts/channels", a.handle(a.requireAlerts(a.listChannels)))
+	mux.Handle("POST /api/v1/organizations/{org}/alerts/channels", a.handle(a.requireAlerts(a.createChannel)))
+	mux.Handle("PATCH /api/v1/organizations/{org}/alerts/channels/{channel}", a.handle(a.requireAlerts(a.updateChannel)))
+	mux.Handle("DELETE /api/v1/organizations/{org}/alerts/channels/{channel}", a.handle(a.requireAlerts(a.deleteChannel)))
+	mux.Handle("POST /api/v1/organizations/{org}/alerts/channels/{channel}/test", a.handle(a.requireAlerts(a.testChannel)))
+	mux.Handle("GET /api/v1/organizations/{org}/alerts/rules", a.handle(a.requireAlerts(a.listRules)))
+	mux.Handle("POST /api/v1/organizations/{org}/alerts/rules", a.handle(a.requireAlerts(a.createRule)))
+	mux.Handle("PATCH /api/v1/organizations/{org}/alerts/rules/{rule}", a.handle(a.requireAlerts(a.updateRule)))
+	mux.Handle("DELETE /api/v1/organizations/{org}/alerts/rules/{rule}", a.handle(a.requireAlerts(a.deleteRule)))
 
 	mux.Handle("GET /api/v1/invites/{token}", a.handle(a.getInvite))
 	mux.Handle("POST /api/v1/invites/{token}/accept", a.handle(a.acceptInvite))

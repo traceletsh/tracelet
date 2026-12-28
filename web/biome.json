@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!dist", "!src/routeTree.gen.ts", "!src/assets/platforms"]
+    "includes": ["**", "!dist", "!src/routeTree.gen.ts", "!src/assets/platforms", "!src/assets/channels"]
   },
   "formatter": {
     "indentStyle": "space",

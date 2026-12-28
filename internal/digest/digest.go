@@ -40,6 +40,8 @@ type Options struct {
 	Decoders map[string]Decoder
 	Config   config.Digest
 	Logger   *slog.Logger
+	// AlertsQueued is called after saved events queued alerts.
+	AlertsQueued func()
 }
 
 type Digester struct {
@@ -188,10 +190,13 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 }
 
 func (d *Digester) logSaved(kind string, res store.SaveResult) {
+	if res.Alerts > 0 && d.AlertsQueued != nil {
+		d.AlertsQueued()
+	}
 	d.Logger.Debug("events processed", slog.String("kind", kind), slog.Int("saved", res.Saved),
 		slog.Int("duplicates", res.Duplicates), slog.Int("dropped", res.Dropped),
 		slog.Int("new_issues", res.NewIssues), slog.Int("regressed", res.Regressed),
-		slog.Int("woken", res.Woken))
+		slog.Int("woken", res.Woken), slog.Int("alerts", res.Alerts))
 }
 
 // postpone schedules events to be tried again after a database problem, without using up
