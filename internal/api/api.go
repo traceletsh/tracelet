@@ -139,6 +139,10 @@ func (a *API) routes(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/v1/organizations/{org}/notifications", a.handle(a.requireMember(a.updateNotifications)))
 	mux.Handle("POST /api/v1/organizations/{org}/notifications/weekly-summary/preview", a.handle(a.requireMember(a.previewSummary)))
 
+	mux.Handle("GET /api/v1/organizations/{org}/tokens", a.handle(a.requireManager(a.listTokens)))
+	mux.Handle("POST /api/v1/organizations/{org}/tokens", a.handle(a.requireManager(a.createToken)))
+	mux.Handle("DELETE /api/v1/organizations/{org}/tokens/{token}", a.handle(a.requireManager(a.deleteToken)))
+
 	mux.Handle("GET /api/v1/alerts/webhook-verification", a.handle(a.requireUser(a.webhookVerification)))
 	mux.Handle("GET /api/v1/organizations/{org}/alerts/channels", a.handle(a.requireAlerts(a.listChannels)))
 	mux.Handle("POST /api/v1/organizations/{org}/alerts/channels", a.handle(a.requireAlerts(a.createChannel)))

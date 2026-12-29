@@ -73,10 +73,7 @@ func toRule(r store.AlertRule) ruleJSON {
 
 // requireAlerts lets only those who manage the organization through.
 func (a *API) requireAlerts(h func(w http.ResponseWriter, r *http.Request, m store.Membership) error) handlerFunc {
-	return a.requireMember(func(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {
-		if !canManage(m.Role) {
-			return errForbidden
-		}
+	return a.requireManager(func(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {
 		return h(w, r, m)
 	})
 }

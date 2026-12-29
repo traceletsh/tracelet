@@ -16,8 +16,8 @@ function SettingsLayout() {
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="text-muted-foreground">
-          Manage your organization, its members and alerts, and your own notifications and
-          appearance.
+          Manage your organization, its members, alerts and API tokens, and your own notifications
+          and appearance.
         </p>
       </div>
       <TabNav>
@@ -36,9 +36,14 @@ function SettingsLayout() {
           Notifications
         </Link>
         {canManage(org.role) && (
-          <Link to="/o/$orgSlug/settings/alerts" params={{ orgSlug }} className={tabLinkClass}>
-            Alerts
-          </Link>
+          <>
+            <Link to="/o/$orgSlug/settings/alerts" params={{ orgSlug }} className={tabLinkClass}>
+              Alerts
+            </Link>
+            <Link to="/o/$orgSlug/settings/tokens" params={{ orgSlug }} className={tabLinkClass}>
+              API tokens
+            </Link>
+          </>
         )}
         <Link to="/o/$orgSlug/settings/appearance" params={{ orgSlug }} className={tabLinkClass}>
           Appearance

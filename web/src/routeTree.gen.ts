@@ -28,6 +28,7 @@ import { Route as AppOOrgSlugSettingsAlertsRouteImport } from './routes/_app/o/$
 import { Route as AppOOrgSlugSettingsAppearanceRouteImport } from './routes/_app/o/$orgSlug/settings/appearance'
 import { Route as AppOOrgSlugSettingsMembersRouteImport } from './routes/_app/o/$orgSlug/settings/members'
 import { Route as AppOOrgSlugSettingsNotificationsRouteImport } from './routes/_app/o/$orgSlug/settings/notifications'
+import { Route as AppOOrgSlugSettingsTokensRouteImport } from './routes/_app/o/$orgSlug/settings/tokens'
 import { Route as AppOOrgSlugProjectsProjectSlugIndexRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/index'
 import { Route as AppOOrgSlugProjectsProjectSlugSettingsRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/settings'
 import { Route as AppOOrgSlugProjectsProjectSlugSetupRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/setup'
@@ -134,6 +135,12 @@ const AppOOrgSlugSettingsNotificationsRoute =
     path: '/notifications',
     getParentRoute: () => AppOOrgSlugSettingsRoute,
   } as any)
+const AppOOrgSlugSettingsTokensRoute =
+  AppOOrgSlugSettingsTokensRouteImport.update({
+    id: '/tokens',
+    path: '/tokens',
+    getParentRoute: () => AppOOrgSlugSettingsRoute,
+  } as any)
 const AppOOrgSlugProjectsProjectSlugIndexRoute =
   AppOOrgSlugProjectsProjectSlugIndexRouteImport.update({
     id: '/',
@@ -169,6 +176,7 @@ export interface FileRoutesByFullPath {
   '/o/$orgSlug/settings/appearance': typeof AppOOrgSlugSettingsAppearanceRoute
   '/o/$orgSlug/settings/members': typeof AppOOrgSlugSettingsMembersRoute
   '/o/$orgSlug/settings/notifications': typeof AppOOrgSlugSettingsNotificationsRoute
+  '/o/$orgSlug/settings/tokens': typeof AppOOrgSlugSettingsTokensRoute
   '/o/$orgSlug/issues/': typeof AppOOrgSlugIssuesIndexRoute
   '/o/$orgSlug/projects/': typeof AppOOrgSlugProjectsIndexRoute
   '/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
@@ -189,6 +197,7 @@ export interface FileRoutesByTo {
   '/o/$orgSlug/settings/appearance': typeof AppOOrgSlugSettingsAppearanceRoute
   '/o/$orgSlug/settings/members': typeof AppOOrgSlugSettingsMembersRoute
   '/o/$orgSlug/settings/notifications': typeof AppOOrgSlugSettingsNotificationsRoute
+  '/o/$orgSlug/settings/tokens': typeof AppOOrgSlugSettingsTokensRoute
   '/o/$orgSlug/issues': typeof AppOOrgSlugIssuesIndexRoute
   '/o/$orgSlug/projects': typeof AppOOrgSlugProjectsIndexRoute
   '/o/$orgSlug/settings': typeof AppOOrgSlugSettingsIndexRoute
@@ -214,6 +223,7 @@ export interface FileRoutesById {
   '/_app/o/$orgSlug/settings/appearance': typeof AppOOrgSlugSettingsAppearanceRoute
   '/_app/o/$orgSlug/settings/members': typeof AppOOrgSlugSettingsMembersRoute
   '/_app/o/$orgSlug/settings/notifications': typeof AppOOrgSlugSettingsNotificationsRoute
+  '/_app/o/$orgSlug/settings/tokens': typeof AppOOrgSlugSettingsTokensRoute
   '/_app/o/$orgSlug/issues/': typeof AppOOrgSlugIssuesIndexRoute
   '/_app/o/$orgSlug/projects/': typeof AppOOrgSlugProjectsIndexRoute
   '/_app/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
@@ -239,6 +249,7 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/settings/appearance'
     | '/o/$orgSlug/settings/members'
     | '/o/$orgSlug/settings/notifications'
+    | '/o/$orgSlug/settings/tokens'
     | '/o/$orgSlug/issues/'
     | '/o/$orgSlug/projects/'
     | '/o/$orgSlug/settings/'
@@ -259,6 +270,7 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/settings/appearance'
     | '/o/$orgSlug/settings/members'
     | '/o/$orgSlug/settings/notifications'
+    | '/o/$orgSlug/settings/tokens'
     | '/o/$orgSlug/issues'
     | '/o/$orgSlug/projects'
     | '/o/$orgSlug/settings'
@@ -283,6 +295,7 @@ export interface FileRouteTypes {
     | '/_app/o/$orgSlug/settings/appearance'
     | '/_app/o/$orgSlug/settings/members'
     | '/_app/o/$orgSlug/settings/notifications'
+    | '/_app/o/$orgSlug/settings/tokens'
     | '/_app/o/$orgSlug/issues/'
     | '/_app/o/$orgSlug/projects/'
     | '/_app/o/$orgSlug/settings/'
@@ -434,6 +447,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOOrgSlugSettingsNotificationsRouteImport
       parentRoute: typeof AppOOrgSlugSettingsRoute
     }
+    '/_app/o/$orgSlug/settings/tokens': {
+      id: '/_app/o/$orgSlug/settings/tokens'
+      path: '/tokens'
+      fullPath: '/o/$orgSlug/settings/tokens'
+      preLoaderRoute: typeof AppOOrgSlugSettingsTokensRouteImport
+      parentRoute: typeof AppOOrgSlugSettingsRoute
+    }
     '/_app/o/$orgSlug/projects/$projectSlug/': {
       id: '/_app/o/$orgSlug/projects/$projectSlug/'
       path: '/'
@@ -463,6 +483,7 @@ interface AppOOrgSlugSettingsRouteChildren {
   AppOOrgSlugSettingsAppearanceRoute: typeof AppOOrgSlugSettingsAppearanceRoute
   AppOOrgSlugSettingsMembersRoute: typeof AppOOrgSlugSettingsMembersRoute
   AppOOrgSlugSettingsNotificationsRoute: typeof AppOOrgSlugSettingsNotificationsRoute
+  AppOOrgSlugSettingsTokensRoute: typeof AppOOrgSlugSettingsTokensRoute
   AppOOrgSlugSettingsIndexRoute: typeof AppOOrgSlugSettingsIndexRoute
 }
 
@@ -471,6 +492,7 @@ const AppOOrgSlugSettingsRouteChildren: AppOOrgSlugSettingsRouteChildren = {
   AppOOrgSlugSettingsAppearanceRoute: AppOOrgSlugSettingsAppearanceRoute,
   AppOOrgSlugSettingsMembersRoute: AppOOrgSlugSettingsMembersRoute,
   AppOOrgSlugSettingsNotificationsRoute: AppOOrgSlugSettingsNotificationsRoute,
+  AppOOrgSlugSettingsTokensRoute: AppOOrgSlugSettingsTokensRoute,
   AppOOrgSlugSettingsIndexRoute: AppOOrgSlugSettingsIndexRoute,
 }
 
