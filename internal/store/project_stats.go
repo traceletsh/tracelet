@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // ProjectIssueCounts summarizes a project's issues for its overview.

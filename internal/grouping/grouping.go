@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tracelet-sh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/event"
 )
 
 // Version changes whenever the hash of an existing kind of event would change. Issues record

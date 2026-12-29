@@ -18,8 +18,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/blob"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/blob"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 const (

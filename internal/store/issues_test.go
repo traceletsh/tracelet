@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
-	"github.com/tracelet-sh/tracelet/internal/db/dbtest"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db/dbtest"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 type clock struct {

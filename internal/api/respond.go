@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // Error is the body of every failed response: {"error": {"code", "message", "fields"}}.

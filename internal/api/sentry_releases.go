@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // Builds create, finalize and deploy releases with sentry-cli or the bundler plugins, in two

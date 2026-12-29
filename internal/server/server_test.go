@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/config"
 )
 
 func testHTTPConfig(port int) config.HTTP {

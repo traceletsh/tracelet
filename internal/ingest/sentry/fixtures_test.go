@@ -3,7 +3,7 @@ package sentry
 import (
 	"testing"
 
-	"github.com/tracelet-sh/tracelet/internal/ingest/sentry/sentrytest"
+	"github.com/traceletsh/tracelet/internal/ingest/sentry/sentrytest"
 )
 
 type fixture = sentrytest.Fixture

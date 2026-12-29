@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/config"
 )
 
 func healthcheck(ctx context.Context, getenv func(string) string) error {

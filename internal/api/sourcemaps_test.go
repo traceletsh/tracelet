@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // upload sends an archive as sentry-cli does, for the given projects.

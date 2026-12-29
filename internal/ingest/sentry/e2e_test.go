@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
-	"github.com/tracelet-sh/tracelet/internal/db/dbtest"
-	"github.com/tracelet-sh/tracelet/internal/ingest"
-	"github.com/tracelet-sh/tracelet/internal/queue"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db/dbtest"
+	"github.com/traceletsh/tracelet/internal/ingest"
+	"github.com/traceletsh/tracelet/internal/queue"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 type e2e struct {

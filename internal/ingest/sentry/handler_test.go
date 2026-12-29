@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/ingest"
-	"github.com/tracelet-sh/tracelet/internal/queue"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/ingest"
+	"github.com/traceletsh/tracelet/internal/queue"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 type fakeKeys struct {

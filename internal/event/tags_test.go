@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tracelet-sh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/event"
 )
 
 func TestIndexedTags(t *testing.T) {

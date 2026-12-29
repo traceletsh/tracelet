@@ -1,4 +1,4 @@
-module github.com/tracelet-sh/tracelet
+module github.com/traceletsh/tracelet
 
 go 1.27.0
 

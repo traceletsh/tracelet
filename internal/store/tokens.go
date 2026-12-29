@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // ScopeCI lets a token do what a build needs: upload source maps and read the organization.

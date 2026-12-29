@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/store"
-	"github.com/tracelet-sh/tracelet/internal/version"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/version"
 )
 
 type Store interface {

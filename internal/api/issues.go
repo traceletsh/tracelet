@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/event"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // Every member of an organization can see and triage its issues.

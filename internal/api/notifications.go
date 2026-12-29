@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // SummaryPreviewer sends a member last week's summary on request.

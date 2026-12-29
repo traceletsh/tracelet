@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tracelet-sh/tracelet/internal/dsn"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/dsn"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // Projects follow the organization's roles: owners and admins manage projects and client keys,

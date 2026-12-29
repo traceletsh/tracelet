@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/tracelet-sh/tracelet/internal/auth"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/auth"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 func (a *API) listInvites(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {

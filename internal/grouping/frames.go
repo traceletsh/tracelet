@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tracelet-sh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/event"
 )
 
 // Paths and modules that belong to libraries, runtimes or the standard library. They decide

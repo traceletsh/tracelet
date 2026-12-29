@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // Session.ID is the hash of the token in the browser's cookie; the token itself is never stored.

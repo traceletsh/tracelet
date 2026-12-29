@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // maxCachedKeys bounds memory when clients send many unknown keys; the cache starts over once full.

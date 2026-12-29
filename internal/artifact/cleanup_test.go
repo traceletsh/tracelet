@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/artifact"
-	"github.com/tracelet-sh/tracelet/internal/blob"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/artifact"
+	"github.com/traceletsh/tracelet/internal/blob"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 const day = 24 * time.Hour

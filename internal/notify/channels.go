@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 const maxURLLength = 2048

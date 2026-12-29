@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // reasonTest marks the message sent from the channel settings to check a channel works.

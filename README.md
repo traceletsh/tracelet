@@ -29,7 +29,7 @@ Tracelet tells you what broke, who it affects and what changed.
 With Docker:
 
 ```sh
-docker run -d --name tracelet -p 8080:8080 -v tracelet-data:/data ghcr.io/tracelet-sh/tracelet
+docker run -d --name tracelet -p 8080:8080 -v tracelet-data:/data ghcr.io/traceletsh/tracelet
 ```
 
 Or with Docker Compose, from a clone of this repository:
@@ -39,7 +39,7 @@ docker compose up -d
 ```
 
 Open <http://localhost:8080>, create a project and set its DSN in your Sentry SDK.
-Binaries for Linux and macOS are on the [releases page](https://github.com/tracelet-sh/tracelet/releases).
+Binaries for Linux and macOS are on the [releases page](https://github.com/traceletsh/tracelet/releases).
 
 ## Development
 

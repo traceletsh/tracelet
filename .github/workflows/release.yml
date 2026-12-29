@@ -64,7 +64,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/tracelet-sh/tracelet
+          images: ghcr.io/traceletsh/tracelet
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}

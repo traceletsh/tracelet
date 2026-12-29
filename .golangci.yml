@@ -34,4 +34,4 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/tracelet-sh/tracelet
+        - github.com/traceletsh/tracelet

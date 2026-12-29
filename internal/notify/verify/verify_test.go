@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/notify"
+	"github.com/traceletsh/tracelet/internal/notify"
 )
 
 const secret = "whsec_demo"

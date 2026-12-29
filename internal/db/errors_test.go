@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
-	"github.com/tracelet-sh/tracelet/internal/db/dbtest"
+	"github.com/traceletsh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db/dbtest"
 )
 
 func TestIsTransient(t *testing.T) {

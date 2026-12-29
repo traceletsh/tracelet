@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tracelet-sh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/event"
 )
 
 // Limits on what one event keeps, so a misbehaving SDK cannot make events huge or slow to group.

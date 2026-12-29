@@ -13,9 +13,9 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
-	"github.com/tracelet-sh/tracelet/internal/blob"
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/db/dbtest"
+	"github.com/traceletsh/tracelet/internal/blob"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/db/dbtest"
 )
 
 // s3URLEnv names an S3-compatible store to run the S3 tests against, such as

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // BuildRelease is a release as builds see it, across the projects of one organization that

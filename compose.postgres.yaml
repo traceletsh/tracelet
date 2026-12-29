@@ -2,7 +2,7 @@ name: tracelet
 
 services:
   tracelet:
-    image: ghcr.io/tracelet-sh/tracelet:latest
+    image: ghcr.io/traceletsh/tracelet:latest
     build: .
     restart: unless-stopped
     ports:

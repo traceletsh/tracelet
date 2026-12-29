@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // SummaryStatus is where a member's weekly summary is: waiting to be sent, sent, skipped because

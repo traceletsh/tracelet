@@ -5,7 +5,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // valueSeen is how many events of a batch had a value, and when.

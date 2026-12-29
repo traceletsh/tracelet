@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/config"
 )
 
 type Server struct {

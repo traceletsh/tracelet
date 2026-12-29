@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // deleteBatch keeps the number of parameters of one statement well under SQLite's limit.

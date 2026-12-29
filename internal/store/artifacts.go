@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // ArtifactBundle is one upload of built files and their source maps.

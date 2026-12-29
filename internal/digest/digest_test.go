@@ -16,15 +16,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/db"
-	"github.com/tracelet-sh/tracelet/internal/db/dbtest"
-	"github.com/tracelet-sh/tracelet/internal/event"
-	"github.com/tracelet-sh/tracelet/internal/ingest"
-	"github.com/tracelet-sh/tracelet/internal/ingest/sentry"
-	"github.com/tracelet-sh/tracelet/internal/ingest/sentry/sentrytest"
-	"github.com/tracelet-sh/tracelet/internal/queue"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db/dbtest"
+	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/ingest"
+	"github.com/traceletsh/tracelet/internal/ingest/sentry"
+	"github.com/traceletsh/tracelet/internal/ingest/sentry/sentrytest"
+	"github.com/traceletsh/tracelet/internal/queue"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 var testConfig = config.Digest{

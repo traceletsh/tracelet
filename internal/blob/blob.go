@@ -8,8 +8,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 var ErrNotFound = errors.New("blob not found")

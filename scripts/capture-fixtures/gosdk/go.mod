@@ -1,4 +1,4 @@
-module github.com/tracelet-sh/tracelet/scripts/capture-fixtures/gosdk
+module github.com/traceletsh/tracelet/scripts/capture-fixtures/gosdk
 
 go 1.27
 

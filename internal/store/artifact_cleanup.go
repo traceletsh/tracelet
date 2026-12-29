@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // Deleting stored files safely, against uploads that use them at the same time:

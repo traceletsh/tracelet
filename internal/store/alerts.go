@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 type ChannelKind string

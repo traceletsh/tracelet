@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/auth"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/auth"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // Organization tokens are managed by owners and admins only, like alerts: a token acts for the

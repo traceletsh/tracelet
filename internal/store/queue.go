@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // ClaimedEvent is a queued item reserved by one worker until its lease ends.

@@ -20,9 +20,9 @@ ARG DATE=unknown
 ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags webui -trimpath \
       -ldflags "-s -w \
-        -X github.com/tracelet-sh/tracelet/internal/version.Version=${VERSION} \
-        -X github.com/tracelet-sh/tracelet/internal/version.Commit=${COMMIT} \
-        -X github.com/tracelet-sh/tracelet/internal/version.Date=${DATE}" \
+        -X github.com/traceletsh/tracelet/internal/version.Version=${VERSION} \
+        -X github.com/traceletsh/tracelet/internal/version.Commit=${COMMIT} \
+        -X github.com/traceletsh/tracelet/internal/version.Date=${DATE}" \
       -o /out/tracelet ./cmd/tracelet \
  && mkdir -p /out/data
 

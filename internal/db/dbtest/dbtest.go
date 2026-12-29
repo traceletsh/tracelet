@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 const DatabaseURLEnv = "TRACELET_TEST_DATABASE_URL"

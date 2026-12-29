@@ -11,7 +11,7 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/config"
 )
 
 // S3 keeps bytes in a bucket of any S3-compatible store, each key under the configured prefix.

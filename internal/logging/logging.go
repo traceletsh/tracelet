@@ -4,7 +4,7 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/config"
 )
 
 func New(w io.Writer, format config.LogFormat, level slog.Level) *slog.Logger {

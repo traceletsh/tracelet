@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // IngestKey is what ingestion needs to know about a client key to accept an event.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // TagValue is how often an issue's events carried one value of a tag.

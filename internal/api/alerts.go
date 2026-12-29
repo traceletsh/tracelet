@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/notify"
-	"github.com/tracelet-sh/tracelet/internal/notify/verify"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/notify"
+	"github.com/traceletsh/tracelet/internal/notify/verify"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // Alerts are managed by owners and admins only: a channel's URL is a secret that lets anyone

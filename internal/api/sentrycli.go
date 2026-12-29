@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tracelet-sh/tracelet/internal/artifact"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/artifact"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // The endpoints under /api/0 are the part of Sentry's API that sentry-cli and the Sentry

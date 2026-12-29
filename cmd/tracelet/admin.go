@@ -14,10 +14,10 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/tracelet-sh/tracelet/internal/auth"
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/db"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/auth"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 func openStore(ctx context.Context, getenv func(string) string) (*store.Store, *config.Config, func(), error) {

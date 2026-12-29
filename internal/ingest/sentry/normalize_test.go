@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tracelet-sh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/event"
 )
 
 var received = time.Date(2026, 12, 17, 22, 50, 0, 0, time.UTC)

@@ -18,9 +18,9 @@ builds:
     flags: [-trimpath]
     ldflags:
       - -s -w
-      - -X github.com/tracelet-sh/tracelet/internal/version.Version={{ .Version }}
-      - -X github.com/tracelet-sh/tracelet/internal/version.Commit={{ .ShortCommit }}
-      - -X github.com/tracelet-sh/tracelet/internal/version.Date={{ .Date }}
+      - -X github.com/traceletsh/tracelet/internal/version.Version={{ .Version }}
+      - -X github.com/traceletsh/tracelet/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/traceletsh/tracelet/internal/version.Date={{ .Date }}
 
 archives:
   - formats: [tar.gz]
@@ -50,4 +50,4 @@ changelog:
 
 release:
   footer: |
-    Docker image: `ghcr.io/tracelet-sh/tracelet:{{ .Version }}`
+    Docker image: `ghcr.io/traceletsh/tracelet:{{ .Version }}`

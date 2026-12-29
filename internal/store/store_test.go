@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db/dbtest"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/db/dbtest"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 func newStore(t *testing.T) *store.Store {

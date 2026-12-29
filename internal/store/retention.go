@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 // retentionChunk is how many rows one delete statement removes, so cleanup runs as many short

@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // RateLimiter enforces client key rate limits in fixed windows aligned to the clock (a limit

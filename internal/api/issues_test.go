@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/event"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // saveIssueEvent stores an event under the issue for hash, as the digest would; its level is

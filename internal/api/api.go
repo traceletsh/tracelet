@@ -7,10 +7,10 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/artifact"
-	"github.com/tracelet-sh/tracelet/internal/auth"
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/artifact"
+	"github.com/traceletsh/tracelet/internal/auth"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 type Options struct {

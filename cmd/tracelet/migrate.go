@@ -7,8 +7,8 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/db"
 )
 
 var errPendingMigrations = errors.New("database has pending migrations; run `tracelet migrate` or set TRACELET_DB_AUTO_MIGRATE=true")

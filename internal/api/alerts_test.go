@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 type fakeTester struct {

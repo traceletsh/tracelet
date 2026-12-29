@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/auth"
-	"github.com/tracelet-sh/tracelet/internal/db"
-	"github.com/tracelet-sh/tracelet/internal/db/dbtest"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/auth"
+	"github.com/traceletsh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/db/dbtest"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 func sqliteEnv(t *testing.T) (func(string) string, string) {

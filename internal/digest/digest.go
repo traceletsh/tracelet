@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/blob"
-	"github.com/tracelet-sh/tracelet/internal/config"
-	"github.com/tracelet-sh/tracelet/internal/db"
-	"github.com/tracelet-sh/tracelet/internal/event"
-	"github.com/tracelet-sh/tracelet/internal/grouping"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/blob"
+	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/grouping"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 type Store interface {

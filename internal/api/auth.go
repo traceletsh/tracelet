@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/auth"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/auth"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 func (a *API) instance(w http.ResponseWriter, r *http.Request) error {

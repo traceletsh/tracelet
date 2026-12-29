@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/tracelet-sh/tracelet/internal/blob"
-	"github.com/tracelet-sh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/blob"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // cleanupBatch is how many files or chunks one round deletes.
