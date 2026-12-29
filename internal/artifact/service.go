@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"time"
 
 	"github.com/tracelet-sh/tracelet/internal/blob"
 	"github.com/tracelet-sh/tracelet/internal/store"
@@ -55,8 +56,14 @@ type Service struct {
 	Logger *slog.Logger
 	// MaxBundleSize limits one archive, before it is unpacked.
 	MaxBundleSize int64
+	// MaxFiles and MaxFileSize limit the files of one archive; MaxFileSize applies unpacked.
+	MaxFiles    int
+	MaxFileSize int64
 	// TempDir holds archives while they are unpacked; empty means the system's.
 	TempDir string
+	// BusyWait is the first pause before storing an archive again whose files were being
+	// deleted; 0 means a second.
+	BusyWait time.Duration
 }
 
 // Error is a problem with an upload, which its uploader is told about.
@@ -153,6 +160,14 @@ func (s *Service) Assemble(ctx context.Context, req AssembleRequest) (AssembleRe
 	}
 
 	archive, err := s.join(ctx, req)
+	if lost, ok := errors.AsType[*lostChunk](err); ok {
+		// Its bytes were deleted, as the janitor does to chunks left too long: the uploader sends
+		// it again.
+		if err := s.Store.DeleteUploadChunks(ctx, req.OrganizationID, []string{lost.checksum}); err != nil {
+			return AssembleResult{}, err
+		}
+		return AssembleResult{State: StateNotFound, Missing: []string{lost.checksum}}, nil
+	}
 	if err != nil {
 		return AssembleResult{}, err
 	}
@@ -165,27 +180,25 @@ func (s *Service) Assemble(ctx context.Context, req AssembleRequest) (AssembleRe
 		return failed("the chunks do not add up to checksum %s", req.Checksum), nil
 	}
 
-	u, err := s.unpack(ctx, req.OrganizationID, archive, total)
+	var b store.ArtifactBundle
+	// A file the archive shares with a bundle deleted earlier may be on its way out of storage;
+	// once it is gone, storing the archive again stores the file anew.
+	for _, wait := range retryWaits(s.BusyWait) {
+		if err := sleep(ctx, wait); err != nil {
+			return AssembleResult{}, err
+		}
+		b, err = s.save(ctx, req, archive, total)
+		if !errors.Is(err, store.ErrBlobUnavailable) {
+			break
+		}
+		s.Logger.InfoContext(ctx, "a file of the upload is being deleted; storing it again", "checksum", req.Checksum)
+	}
 	if uploadErr, ok := errors.AsType[*Error](err); ok {
 		return AssembleResult{State: StateError, Detail: uploadErr.Message}, nil
 	}
-	if err != nil {
-		return AssembleResult{}, err
+	if errors.Is(err, store.ErrBlobUnavailable) {
+		return failed("files of this upload are being deleted from storage; upload it again in a few minutes"), nil
 	}
-	if req.Release != "" || req.Dist != "" {
-		u.release, u.dist = req.Release, req.Dist
-	}
-	b, err := s.Store.CreateArtifactBundle(ctx, store.NewArtifactBundle{
-		OrganizationID: req.OrganizationID,
-		Checksum:       req.Checksum,
-		BundleID:       u.bundleID,
-		Release:        u.release,
-		Dist:           u.dist,
-		Size:           total,
-		TokenID:        req.TokenID,
-		ProjectIDs:     req.ProjectIDs,
-		Files:          u.files,
-	})
 	if errors.Is(err, store.ErrConflict) {
 		b, err = s.Store.ArtifactBundleByChecksum(ctx, req.OrganizationID, req.Checksum)
 		if err != nil {
@@ -198,6 +211,50 @@ func (s *Service) Assemble(ctx context.Context, req AssembleRequest) (AssembleRe
 	}
 	s.dropChunks(ctx, req.OrganizationID, req.Chunks)
 	return AssembleResult{State: StateOK, Bundle: &b}, nil
+}
+
+// retryWaits are the pauses before each try of storing an archive: none before the first.
+func retryWaits(base time.Duration) []time.Duration {
+	if base == 0 {
+		base = time.Second
+	}
+	return []time.Duration{0, base, 2 * base, 4 * base}
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	if d == 0 {
+		return nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// save stores the archive's files and records its bundle.
+func (s *Service) save(ctx context.Context, req AssembleRequest, archive io.ReaderAt, total int64) (store.ArtifactBundle, error) {
+	u, err := s.unpack(ctx, req.OrganizationID, archive, total)
+	if err != nil {
+		return store.ArtifactBundle{}, err
+	}
+	if req.Release != "" || req.Dist != "" {
+		u.release, u.dist = req.Release, req.Dist
+	}
+	return s.Store.CreateArtifactBundle(ctx, store.NewArtifactBundle{
+		OrganizationID: req.OrganizationID,
+		Checksum:       req.Checksum,
+		BundleID:       u.bundleID,
+		Release:        u.release,
+		Dist:           u.dist,
+		Size:           total,
+		TokenID:        req.TokenID,
+		ProjectIDs:     req.ProjectIDs,
+		Files:          u.files,
+	})
 }
 
 func failed(format string, args ...any) AssembleResult {
@@ -243,11 +300,19 @@ func (s *Service) join(ctx context.Context, req AssembleRequest) (*os.File, erro
 		if err != nil {
 			_ = f.Close()
 			_ = os.Remove(f.Name())
+			if errors.Is(err, blob.ErrNotFound) {
+				return nil, &lostChunk{checksum: c}
+			}
 			return nil, fmt.Errorf("chunk %s: %w", c, err)
 		}
 	}
 	return f, nil
 }
+
+// lostChunk is a chunk recorded as uploaded whose bytes are gone.
+type lostChunk struct{ checksum string }
+
+func (e *lostChunk) Error() string { return "chunk " + e.checksum + " is not stored" }
 
 type unpacked struct {
 	files                   []store.NewArtifactFile
@@ -283,6 +348,9 @@ func (s *Service) unpack(ctx context.Context, orgID int64, archive io.ReaderAt, 
 
 	// Hash every file first and read again only those the organization lacks, so one file at a
 	// time is held in memory.
+	if s.MaxFiles > 0 && len(m.Files) > s.MaxFiles {
+		return unpacked{}, uploadError("the archive has %d files, more than the %d this server takes", len(m.Files), s.MaxFiles)
+	}
 	u := unpacked{release: m.Release, dist: m.Dist, bundleID: NormalizeDebugID(m.DebugID)}
 	sums := make([]string, 0, len(m.Files))
 	for path, info := range m.Files {
@@ -293,7 +361,14 @@ func (s *Service) unpack(ctx context.Context, orgID int64, archive io.ReaderAt, 
 		if info.URL == "" {
 			return unpacked{}, uploadError("manifest.json gives %s no url", path)
 		}
-		raw, err := readEntry(e, budget)
+		limit := budget
+		if s.MaxFileSize > 0 {
+			if e.UncompressedSize64 > uint64(s.MaxFileSize) {
+				return unpacked{}, uploadError("%s is larger than the %d bytes this server takes for one file", path, s.MaxFileSize)
+			}
+			limit = min(limit, s.MaxFileSize)
+		}
+		raw, err := readEntry(e, limit)
 		if err != nil {
 			return unpacked{}, err
 		}

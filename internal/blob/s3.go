@@ -3,8 +3,10 @@ package blob
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -89,6 +91,21 @@ func (s *S3) Check(ctx context.Context) error {
 		return fmt.Errorf("s3 bucket %s does not exist", s.bucket)
 	}
 	return nil
+}
+
+// IsTransient reports whether an error from an S3-compatible store is one of the store being
+// unavailable, such as a server error or throttling, which passes on its own. Network errors
+// are reported by db.IsTransient, which covers both stores.
+func IsTransient(err error) bool {
+	r, ok := errors.AsType[minio.ErrorResponse](err)
+	if !ok {
+		return false
+	}
+	switch r.Code {
+	case "SlowDown", "RequestTimeout", "ServiceUnavailable", "InternalError":
+		return true
+	}
+	return r.StatusCode >= 500 || r.StatusCode == http.StatusTooManyRequests
 }
 
 func s3Error(err error) error {

@@ -196,6 +196,15 @@ type S3 struct {
 type SourceMaps struct {
 	// MaxBundleSize limits one upload, before it is unpacked.
 	MaxBundleSize int64
+	// MaxFiles and MaxFileSize limit the files of one upload, unpacked.
+	MaxFiles    int
+	MaxFileSize int64
+	// Retention is how long a bundle is kept after it was last used to resolve an event, or
+	// after its upload if it never was.
+	Retention time.Duration
+	// UploadExpiry is how long parts of an unfinished upload, and stored files no bundle uses
+	// any more, are kept before they are deleted.
+	UploadExpiry time.Duration
 	// CacheSize bounds the parsed source maps kept in memory, by the size of their files.
 	CacheSize int64
 	// LookupTTL is how long which source map a file has is remembered, and so how long a new
@@ -320,6 +329,10 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	cfg.SourceMaps = SourceMaps{
 		MaxBundleSize: l.size("TRACELET_SOURCEMAP_MAX_BUNDLE_SIZE", 256<<20),
+		MaxFiles:      l.positiveInt("TRACELET_SOURCEMAP_MAX_FILES", 10000),
+		MaxFileSize:   l.size("TRACELET_SOURCEMAP_MAX_FILE_SIZE", 128<<20),
+		Retention:     l.duration("TRACELET_SOURCEMAP_RETENTION", 90*day),
+		UploadExpiry:  l.duration("TRACELET_SOURCEMAP_UPLOAD_EXPIRY", day),
 		CacheSize:     l.size("TRACELET_SOURCEMAP_CACHE_SIZE", 256<<20),
 		LookupTTL:     l.duration("TRACELET_SOURCEMAP_LOOKUP_TTL", time.Minute),
 	}

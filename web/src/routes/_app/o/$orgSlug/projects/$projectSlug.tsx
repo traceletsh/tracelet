@@ -6,6 +6,7 @@ import { TabNav, tabLinkClass } from '@/components/tab-nav'
 import { isApiError } from '@/lib/api'
 import { preload } from '@/lib/preload'
 import { platformLabel, projectKeysQuery, projectQuery } from '@/lib/projects'
+import { usesSourceMaps } from '@/lib/sourcemaps'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug')({
   loader: async ({ context, params }) => {
@@ -62,6 +63,15 @@ function ProjectLayout() {
         >
           Setup
         </Link>
+        {usesSourceMaps(project.platform) && (
+          <Link
+            to="/o/$orgSlug/projects/$projectSlug/sourcemaps"
+            params={{ orgSlug, projectSlug }}
+            className={tabLinkClass}
+          >
+            Source maps
+          </Link>
+        )}
         <Link
           to="/o/$orgSlug/projects/$projectSlug/settings"
           params={{ orgSlug, projectSlug }}

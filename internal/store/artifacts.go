@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/tracelet-sh/tracelet/internal/db"
@@ -51,11 +52,13 @@ type NewArtifactFile struct {
 	StoredSize int64
 }
 
-// SaveUploadChunk records a part of an upload whose bytes are stored.
+// SaveUploadChunk records a part of an upload whose bytes are stored. A part sent again
+// counts as new, so the janitor does not delete it while its upload is under way.
 func (q *queries) SaveUploadChunk(ctx context.Context, orgID int64, checksum string, size int64) error {
 	_, err := q.exec(ctx, `
 		INSERT INTO upload_chunks (organization_id, checksum, size, created_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT (organization_id, checksum) DO NOTHING`, orgID, checksum, size, q.nowMillis())
+		ON CONFLICT (organization_id, checksum) DO UPDATE SET size = excluded.size, created_at = excluded.created_at`,
+		orgID, checksum, size, q.nowMillis())
 	return err
 }
 
@@ -96,20 +99,29 @@ func (q *queries) DeleteUploadChunks(ctx context.Context, orgID int64, checksums
 	return nil
 }
 
-// StoredBlobs reports which of the SHA-256 sums the organization already has a file for.
+// StoredBlobs reports which of the SHA-256 sums the organization already has a file for. It
+// returns ErrBlobUnavailable if the janitor is deleting any of them: storing such a file
+// before the deletion is over would see it deleted too.
 func (q *queries) StoredBlobs(ctx context.Context, orgID int64, sums []string) (map[string]bool, error) {
 	out := make(map[string]bool, len(sums))
 	for _, batch := range batches(sums) {
-		rows, err := q.query(ctx, `SELECT sha256 FROM blobs WHERE organization_id = ? AND sha256 IN (`+
+		rows, err := q.query(ctx, `SELECT sha256, deleting FROM blobs WHERE organization_id = ? AND sha256 IN (`+
 			placeholders(len(batch))+`)`, append([]any{orgID}, batch...)...)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
-			var s string
-			if err := rows.Scan(&s); err != nil {
+			var (
+				s        string
+				deleting bool
+			)
+			if err := rows.Scan(&s, &deleting); err != nil {
 				_ = rows.Close()
 				return nil, err
+			}
+			if deleting {
+				_ = rows.Close()
+				return nil, ErrBlobUnavailable
 			}
 			out[s] = true
 		}
@@ -175,16 +187,14 @@ func (q *queries) LinkArtifactBundle(ctx context.Context, bundleID int64, projec
 
 // CreateArtifactBundle records a bundle, its projects, its files and the blobs they use, in
 // one transaction. It returns ErrConflict when the organization already has the archive, as
-// happens when two uploads of it race.
+// happens when two uploads of it race, and ErrBlobUnavailable when a file it did not store
+// again has since been deleted, or is being deleted.
 func (s *Store) CreateArtifactBundle(ctx context.Context, n NewArtifactBundle) (ArtifactBundle, error) {
 	var b ArtifactBundle
 	err := s.tx(ctx, func(q *queries) error {
 		now := q.nowMillis()
 		for _, f := range n.Files {
-			_, err := q.exec(ctx, `
-				INSERT INTO blobs (organization_id, sha256, size, stored_size, created_at) VALUES (?, ?, ?, ?, ?)
-				ON CONFLICT (organization_id, sha256) DO NOTHING`, n.OrganizationID, f.SHA256, f.Size, f.StoredSize, now)
-			if err != nil {
+			if err := q.useBlob(ctx, n.OrganizationID, f, now); err != nil {
 				return err
 			}
 		}
@@ -213,6 +223,31 @@ func (s *Store) CreateArtifactBundle(ctx context.Context, n NewArtifactBundle) (
 		return err
 	})
 	return b, err
+}
+
+// useBlob records that a new bundle uses a file, which also keeps the janitor from deleting
+// it. A file the upload stored has StoredSize set; one it found stored has not, and must still
+// be there, not being deleted.
+func (q *queries) useBlob(ctx context.Context, orgID int64, f NewArtifactFile, now int64) error {
+	res, err := q.exec(ctx, `UPDATE blobs SET unused_since = NULL WHERE organization_id = ? AND sha256 = ? AND NOT deleting`,
+		orgID, f.SHA256)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 1 {
+		return err
+	}
+	if f.StoredSize == 0 {
+		return ErrBlobUnavailable
+	}
+	// A conflict here is a row claimed for deletion since StoredBlobs looked.
+	err = affectedOne(q.exec(ctx, `
+		INSERT INTO blobs (organization_id, sha256, size, stored_size, created_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (organization_id, sha256) DO NOTHING`, orgID, f.SHA256, f.Size, f.StoredSize, now))
+	if errors.Is(err, ErrNotFound) {
+		return ErrBlobUnavailable
+	}
+	return err
 }
 
 // sqlBatch keeps the parameters of one IN list well under SQLite's limit.

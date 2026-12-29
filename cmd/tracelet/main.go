@@ -143,7 +143,10 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Retention:       cfg.Retention,
 		FailedRetention: cfg.Digest.FailedRetention,
 		AlertRetention:  cfg.Alerts.Retention,
-		Logger:          logger,
+		SourceMaps: &artifact.Cleaner{
+			Store: st, Blobs: blobs, Logger: logger, Retention: cfg.SourceMaps.Retention, Expiry: cfg.SourceMaps.UploadExpiry,
+		},
+		Logger: logger,
 	}
 	waker := &digest.Waker{Store: st, Interval: cfg.Digest.SnoozeInterval, Logger: logger}
 	background, stopBackground := context.WithCancel(context.WithoutCancel(ctx))
@@ -198,9 +201,11 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 			Enabled: weeklySummary, Day: cfg.WeeklySummary.Day, Hour: cfg.WeeklySummary.Hour,
 		},
 		Artifacts: &artifact.Service{
-			Store: st, Blobs: blobs, Logger: logger, MaxBundleSize: cfg.SourceMaps.MaxBundleSize, TempDir: tempDir,
+			Store: st, Blobs: blobs, Logger: logger, TempDir: tempDir, MaxBundleSize: cfg.SourceMaps.MaxBundleSize,
+			MaxFiles: cfg.SourceMaps.MaxFiles, MaxFileSize: cfg.SourceMaps.MaxFileSize,
 		},
-		MaxBundleSize: cfg.SourceMaps.MaxBundleSize,
+		MaxBundleSize:      cfg.SourceMaps.MaxBundleSize,
+		SourceMapRetention: cfg.SourceMaps.Retention,
 	})
 	if err != nil {
 		return err

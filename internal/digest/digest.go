@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tracelet-sh/tracelet/internal/blob"
 	"github.com/tracelet-sh/tracelet/internal/config"
 	"github.com/tracelet-sh/tracelet/internal/db"
 	"github.com/tracelet-sh/tracelet/internal/event"
@@ -153,10 +154,18 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 		source = map[int64]store.ClaimedEvent{}
 		errs   []error
 	)
+	var (
+		postponed []int64
+		outage    error
+	)
 	for _, c := range claimed {
 		e, err := decode(c.Payload, c.ProjectID, c.ReceivedAt)
 		if err == nil {
-			if later, rerr := d.resolve(ctx, e, c); later {
+			switch next, rerr := d.resolve(ctx, e, c); next {
+			case resolvePostpone:
+				postponed, outage = append(postponed, c.ID), rerr
+				continue
+			case resolveRetry:
 				errs = append(errs, rerr)
 				continue
 			}
@@ -174,6 +183,10 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 		}
 		batch = append(batch, ne)
 		source[c.ID] = c
+	}
+	if len(postponed) > 0 {
+		d.Logger.Warn("source maps could not be read; trying again later", slog.Int("events", len(postponed)), slog.Any("error", outage))
+		errs = append(errs, d.Store.PostponeEvents(ctx, postponed, d.now().Add(d.Config.RetryDelay), outage.Error()))
 	}
 	if len(batch) == 0 {
 		return errors.Join(errs...)
@@ -245,24 +258,37 @@ func (d *Digester) backoff(c store.ClaimedEvent) time.Duration {
 	return d.Config.RetryDelay << min(c.Attempts-1, 20)
 }
 
-// resolve applies source maps to the event. When the uploads cannot be read it schedules the
-// event again and reports later; once the event is out of attempts it keeps it as it came
-// in, since losing it would be worse than keeping it minified.
-func (d *Digester) resolve(ctx context.Context, e *event.Event, c store.ClaimedEvent) (later bool, err error) {
+type resolveOutcome int
+
+const (
+	resolveDone resolveOutcome = iota
+	// resolvePostpone means the storage of uploads is down: the event waits without using
+	// an attempt, as it does when saving fails for that reason.
+	resolvePostpone
+	resolveRetry
+)
+
+// resolve applies source maps to the event. When the uploads cannot be read it has the event
+// tried again; once the event is out of attempts it keeps it as it came in, since losing it
+// would be worse than keeping it minified.
+func (d *Digester) resolve(ctx context.Context, e *event.Event, c store.ClaimedEvent) (resolveOutcome, error) {
 	if d.Resolver == nil {
-		return false, nil
+		return resolveDone, nil
 	}
 	cause := d.Resolver.ResolveEvent(ctx, e)
 	if cause == nil {
-		return false, nil
+		return resolveDone, nil
+	}
+	if db.IsTransient(cause) || blob.IsTransient(cause) {
+		return resolvePostpone, cause
 	}
 	attrs := []any{slog.Int64("project_id", c.ProjectID), slog.String("event_id", c.EventID), slog.Any("error", cause)}
 	if c.Attempts < d.Config.MaxAttempts {
 		d.Logger.Warn("source maps could not be read; trying the event again later", attrs...)
-		return true, d.Store.RetryEvent(ctx, c.ID, d.now().Add(d.backoff(c)), cause.Error())
+		return resolveRetry, d.Store.RetryEvent(ctx, c.ID, d.now().Add(d.backoff(c)), cause.Error())
 	}
 	d.Logger.Error("source maps could not be read; keeping the event as it came in", attrs...)
-	return false, nil
+	return resolveDone, nil
 }
 
 // prepare groups and encodes one decoded event.

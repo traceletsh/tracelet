@@ -12,11 +12,14 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("not found")
-	ErrConflict      = errors.New("already exists")
-	ErrAlreadySetUp  = errors.New("instance is already set up")
-	ErrLastOwner     = errors.New("organization must keep at least one owner")
-	ErrInviteInvalid = errors.New("invite is invalid, expired or already used")
+	ErrNotFound = errors.New("not found")
+	ErrConflict = errors.New("already exists")
+	// ErrBlobUnavailable is a stored file being deleted while an upload uses it; storing it
+	// again once the deletion is over works.
+	ErrBlobUnavailable = errors.New("stored file is being deleted")
+	ErrAlreadySetUp    = errors.New("instance is already set up")
+	ErrLastOwner       = errors.New("organization must keep at least one owner")
+	ErrInviteInvalid   = errors.New("invite is invalid, expired or already used")
 )
 
 type runner interface {
@@ -53,6 +56,11 @@ func (q *queries) query(ctx context.Context, query string, args ...any) (*sql.Ro
 // writeRow is for INSERT/UPDATE ... RETURNING, which must go to the write pool.
 func (q *queries) writeRow(ctx context.Context, query string, args ...any) *sql.Row {
 	return q.write.QueryRowContext(ctx, q.dialect.Rebind(query), args...)
+}
+
+// writeQuery is for statements that write and return several rows; read them to the end.
+func (q *queries) writeQuery(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return q.write.QueryContext(ctx, q.dialect.Rebind(query), args...)
 }
 
 func (q *queries) nowMillis() int64 { return db.Millis(q.now()) }

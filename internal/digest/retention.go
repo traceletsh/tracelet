@@ -16,6 +16,10 @@ type RetentionStore interface {
 	PurgeWeeklySummaries(ctx context.Context, before time.Time) (int64, error)
 }
 
+type Cleaner interface {
+	Clean(ctx context.Context) error
+}
+
 // Janitor deletes stored data past its retention, once at start and then periodically. Running
 // it on several instances at once is harmless: each delete only removes what is still there.
 type Janitor struct {
@@ -25,8 +29,10 @@ type Janitor struct {
 	// AlertRetention is how long sent and failed alerts, and the record of weekly summaries, are
 	// kept.
 	AlertRetention time.Duration
-	Logger         *slog.Logger
-	now            func() time.Time
+	// SourceMaps, if set, deletes uploads no longer used.
+	SourceMaps Cleaner
+	Logger     *slog.Logger
+	now        func() time.Time
 }
 
 func (j *Janitor) Run(ctx context.Context) {
@@ -62,6 +68,11 @@ func (j *Janitor) RunOnce(ctx context.Context) {
 	summaries, err := j.Store.PurgeWeeklySummaries(ctx, now().Add(-j.AlertRetention))
 	if err != nil && ctx.Err() == nil {
 		j.Logger.Error("delete old weekly summaries", slog.Any("error", err))
+	}
+	if j.SourceMaps != nil {
+		if err := j.SourceMaps.Clean(ctx); err != nil && ctx.Err() == nil {
+			j.Logger.Error("delete unused source maps", slog.Any("error", err))
+		}
 	}
 	if res.Events > 0 || res.Issues > 0 || failed > 0 || alerts > 0 || summaries > 0 {
 		j.Logger.Info("deleted expired data", slog.Int64("events", res.Events), slog.Int64("issues", res.Issues),

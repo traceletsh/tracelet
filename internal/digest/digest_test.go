@@ -433,19 +433,31 @@ func TestRunWakesOnNotifyAndStops(t *testing.T) {
 	}
 }
 
+type countingCleaner struct{ runs int }
+
+func (c *countingCleaner) Clean(context.Context) error {
+	c.runs++
+	return nil
+}
+
 func TestJanitor(t *testing.T) {
 	e := newEnv(t)
 	e.enqueue(`{"message":"old"}`, `junk`)
 	e.drain(e.digester(e.store))
 
+	sourceMaps := &countingCleaner{}
 	j := &Janitor{
 		Store:           e.store,
 		Retention:       config.Retention{Days: 1, MaxEventsPerIssue: 100, Interval: time.Hour},
 		FailedRetention: time.Hour,
+		SourceMaps:      sourceMaps,
 		Logger:          slog.New(slog.DiscardHandler),
 		now:             func() time.Time { return e.now },
 	}
 	j.RunOnce(t.Context())
+	if sourceMaps.runs != 1 {
+		t.Fatalf("source map cleanup ran %d times", sourceMaps.runs)
+	}
 	if issues, _ := e.store.Issues(t.Context(), e.project.ID); len(issues) != 1 {
 		t.Fatal("nothing has expired yet")
 	}
@@ -461,12 +473,16 @@ func TestJanitor(t *testing.T) {
 type fakeResolver struct {
 	failures int
 	calls    int
+	err      error
 }
 
 func (r *fakeResolver) ResolveEvent(_ context.Context, e *event.Event) error {
 	r.calls++
 	if r.calls <= r.failures {
 		e.Message = "kept as it came in"
+		if r.err != nil {
+			return r.err
+		}
 		return errors.New("storage unavailable")
 	}
 	e.Message = "resolved"
@@ -494,6 +510,27 @@ func TestResolvesBeforeGrouping(t *testing.T) {
 }
 
 // Once out of attempts, an event is kept as the resolver left it rather than set aside.
+func TestSourceMapOutageDoesNotUseUpAttempts(t *testing.T) {
+	e := newEnv(t)
+	d := e.digester(e.store)
+	d.Resolver = &fakeResolver{failures: 2 * testConfig.MaxAttempts, err: fmt.Errorf("read uploads: %w", driver.ErrBadConn)}
+	e.enqueue(`{"message":"minified"}`)
+	for range 2 * testConfig.MaxAttempts {
+		if n, err := d.ProcessOnce(t.Context()); n != 1 || err != nil {
+			t.Fatalf("claimed %d, err %v", n, err)
+		}
+		e.now = e.now.Add(testConfig.RetryDelay)
+	}
+	if issues, _ := e.store.Issues(t.Context(), e.project.ID); len(issues) != 0 || e.queued() != 1 {
+		t.Fatalf("issues %+v, queued %d during the outage", issues, e.queued())
+	}
+	e.drain(d)
+	issues, _ := e.store.Issues(t.Context(), e.project.ID)
+	if len(issues) != 1 || issues[0].Title != "resolved" {
+		t.Fatalf("issues %+v after the outage", issues)
+	}
+}
+
 func TestKeepsEventsSourceMapsCannotResolve(t *testing.T) {
 	e := newEnv(t)
 	d := e.digester(e.store)

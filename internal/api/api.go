@@ -33,26 +33,29 @@ type Options struct {
 	// Artifacts takes source map uploads; MaxBundleSize is the largest it accepts.
 	Artifacts     *artifact.Service
 	MaxBundleSize int64
+	// SourceMapRetention is how long bundles are kept after they were last used.
+	SourceMapRetention time.Duration
 }
 
 type API struct {
-	store         *store.Store
-	cfg           config.Auth
-	publicURL     *url.URL
-	ingestURL     *url.URL
-	secureCookie  bool
-	logger        *slog.Logger
-	passwords     *auth.PasswordVerifier
-	limiter       *auth.Limiter
-	keysChanged   func()
-	alerts        AlertTester
-	email         bool
-	summaries     SummaryPreviewer
-	weeklySummary WeeklySummary
-	artifacts     *artifact.Service
-	maxBundleSize int64
-	now           func() time.Time
-	handler       http.Handler
+	store              *store.Store
+	cfg                config.Auth
+	publicURL          *url.URL
+	ingestURL          *url.URL
+	secureCookie       bool
+	logger             *slog.Logger
+	passwords          *auth.PasswordVerifier
+	limiter            *auth.Limiter
+	keysChanged        func()
+	alerts             AlertTester
+	email              bool
+	summaries          SummaryPreviewer
+	weeklySummary      WeeklySummary
+	artifacts          *artifact.Service
+	maxBundleSize      int64
+	sourceMapRetention time.Duration
+	now                func() time.Time
+	handler            http.Handler
 }
 
 func New(o Options) (*API, error) {
@@ -60,22 +63,23 @@ func New(o Options) (*API, error) {
 		o.KeysChanged = func() {}
 	}
 	a := &API{
-		store:         o.Store,
-		cfg:           o.Auth,
-		publicURL:     o.PublicURL,
-		ingestURL:     o.IngestURL,
-		secureCookie:  o.PublicURL.Scheme == "https",
-		logger:        o.Logger,
-		passwords:     &auth.PasswordVerifier{Params: o.Passwords},
-		limiter:       auth.NewLimiter(o.Auth.LoginMaxAttempts, o.Auth.LoginWindow),
-		keysChanged:   o.KeysChanged,
-		alerts:        o.Alerts,
-		email:         o.Email,
-		summaries:     o.Summaries,
-		weeklySummary: o.WeeklySummary,
-		artifacts:     o.Artifacts,
-		maxBundleSize: o.MaxBundleSize,
-		now:           time.Now,
+		store:              o.Store,
+		cfg:                o.Auth,
+		publicURL:          o.PublicURL,
+		ingestURL:          o.IngestURL,
+		secureCookie:       o.PublicURL.Scheme == "https",
+		logger:             o.Logger,
+		passwords:          &auth.PasswordVerifier{Params: o.Passwords},
+		limiter:            auth.NewLimiter(o.Auth.LoginMaxAttempts, o.Auth.LoginWindow),
+		keysChanged:        o.KeysChanged,
+		alerts:             o.Alerts,
+		email:              o.Email,
+		summaries:          o.Summaries,
+		weeklySummary:      o.WeeklySummary,
+		artifacts:          o.Artifacts,
+		maxBundleSize:      o.MaxBundleSize,
+		sourceMapRetention: o.SourceMapRetention,
+		now:                time.Now,
 	}
 
 	mux := http.NewServeMux()
@@ -131,6 +135,10 @@ func (a *API) routes(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/overview", a.handle(a.requireProject(a.projectOverview)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/releases", a.handle(a.requireProject(a.listReleases)))
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps", a.handle(a.requireProject(a.listBundles)))
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/setup", a.handle(a.requireProject(a.sourceMapSetup)))
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/{bundle}/files", a.handle(a.requireProject(a.listBundleFiles)))
+	mux.Handle("DELETE /api/v1/organizations/{org}/projects/{project}/sourcemaps/{bundle}", a.handle(a.requireProject(a.deleteBundle)))
 
 	mux.Handle("GET /api/v1/organizations/{org}/environments", a.handle(a.requireMember(a.listEnvironments)))
 	mux.Handle("GET /api/v1/organizations/{org}/releases", a.handle(a.requireMember(a.listOrganizationReleases)))
