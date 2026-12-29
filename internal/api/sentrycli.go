@@ -17,14 +17,16 @@ import (
 )
 
 // The endpoints under /api/0 are the part of Sentry's API that sentry-cli and the Sentry
-// bundler plugins use to upload source maps. They authenticate with organization tokens and
-// answer errors as Sentry does, {"detail": "..."}, which is what those tools print.
+// bundler plugins use to upload source maps and record releases. They authenticate with
+// organization tokens and answer errors as Sentry does, {"detail": "..."}, which is what those
+// tools print.
 
 func (a *API) sentryRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/0/organizations/{org}/{$}", a.handleSentry(a.requireToken(store.ScopeCI, a.sentryOrganization)))
 	mux.Handle("GET /api/0/organizations/{org}/chunk-upload/", a.handleSentry(a.requireToken(store.ScopeCI, a.chunkUploadOptions)))
 	mux.Handle("POST /api/0/organizations/{org}/chunk-upload/", a.handleSentry(a.requireToken(store.ScopeCI, a.uploadChunks)))
 	mux.Handle("POST /api/0/organizations/{org}/artifactbundle/assemble/", a.handleSentry(a.requireToken(store.ScopeCI, a.assembleBundle)))
+	a.sentryReleaseRoutes(mux)
 	mux.Handle("/api/0/", a.handleSentry(func(http.ResponseWriter, *http.Request) error { return errSentryNotFound }))
 }
 

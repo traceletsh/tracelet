@@ -16,6 +16,7 @@ import (
 type cli struct {
 	t     *testing.T
 	e     *env
+	owner *client
 	token string
 }
 
@@ -73,7 +74,7 @@ func newCLI(t *testing.T) *cli {
 	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", map[string]string{"name": "Web", "platform": "javascript"})
 	var tok tokenJSON
 	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/tokens", map[string]any{"name": "CI"}).decode(t, &tok)
-	return &cli{t: t, e: e, token: tok.Token}
+	return &cli{t: t, e: e, owner: owner, token: tok.Token}
 }
 
 // TestSentryCLIUpload makes the requests sentry-cli makes to upload a bundle, in its order.
@@ -130,9 +131,9 @@ func TestSentryCLIErrors(t *testing.T) {
 		}
 	}
 
-	status, body := c.do(http.MethodPost, "/api/0/organizations/default/releases/", []byte(`{"version":"1"}`), "application/json")
+	status, body := c.do(http.MethodPost, "/api/0/organizations/default/monitors/", []byte(`{"name":"1"}`), "application/json")
 	check("unknown endpoint", status, body, http.StatusNotFound, "does not exist")
-	status, body = c.do(http.MethodGet, "/api/0/organizations/default/releases/", nil, "")
+	status, body = c.do(http.MethodGet, "/api/0/organizations/default/members/", nil, "")
 	check("unknown endpoint below the organization", status, body, http.StatusNotFound, "does not exist")
 	status, body = c.do(http.MethodGet, "/api/0/organizations/elsewhere/chunk-upload/", nil, "")
 	check("other organization", status, body, http.StatusNotFound, "does not exist")
