@@ -17,6 +17,9 @@ Tracelet tells you what broke, who it affects and what changed.
 - **Sentry SDK compatible.** Point an existing Sentry SDK at Tracelet by changing the DSN.
 - **OpenTelemetry native.** Send OTLP traces, logs and metrics.
 - **Issues and triage.** The failing code and its impact on one page, ready to assign or resolve.
+- **Source maps.** Stack traces from minified JavaScript show your original code.
+- **Alerts.** Email, Slack, Discord and webhook notifications for new issues, regressions and
+  spikes, plus a weekly summary.
 - **Simple to run.** A single container, backed by SQLite, Postgres or ClickHouse.
 - **Open source.** Licensed under AGPL-3.0 and free to self-host. A hosted version is available at
   [tracelet.sh](https://tracelet.sh).
