@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { escapeHTML, highlightLines } from '@/lib/highlight'
 import {
   contextLines,
@@ -12,6 +13,7 @@ import {
   frameLocation,
   hasContext,
   stackRows,
+  unmappedFrame,
 } from '@/lib/issues'
 import { cn } from '@/lib/utils'
 import { KeyValues } from './issue-bits'
@@ -58,6 +60,7 @@ export function Exceptions({
           {x.stacktrace?.frames.length ? (
             <StackTrace
               frames={x.stacktrace.frames}
+              rawFrames={x.stacktrace.raw_frames}
               platform={platform}
               openNearest={i > 0 || openRaised}
             />
@@ -68,16 +71,22 @@ export function Exceptions({
   )
 }
 
+// StackTrace shows frames as source maps mapped them; with rawFrames, the frames as the SDK
+// sent them are a click away.
 export function StackTrace({
-  frames,
+  frames: mapped,
+  rawFrames,
   platform,
   openNearest = true,
 }: {
   frames: Frame[]
+  rawFrames?: Frame[]
   platform: string
   openNearest?: boolean
 }) {
   const [showAll, setShowAll] = useState(false)
+  const [minified, setMinified] = useState(false)
+  const frames = minified && rawFrames ? rawFrames : mapped
   const rows = stackRows(frames, showAll)
   const foldable = frames.some((f) => f.in_app) && frames.some((f) => !f.in_app)
   // The frame that raised, or the app's frame nearest to it, opens on its own.
@@ -86,14 +95,36 @@ export function StackTrace({
 
   return (
     <div className="grid gap-2">
-      {foldable && (
-        <div className="flex justify-end">
-          <Button variant="ghost" size="xs" onClick={() => setShowAll((v) => !v)}>
-            {showAll ? 'Only my code' : 'Show library frames'}
-          </Button>
+      {(foldable || rawFrames) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {rawFrames ? (
+            <fieldset className="flex rounded-md border p-0.5">
+              <legend className="sr-only">Frames</legend>
+              {[false, true].map((m) => (
+                <Button
+                  key={String(m)}
+                  variant="ghost"
+                  size="xs"
+                  aria-pressed={minified === m}
+                  className={cn(minified === m ? 'bg-muted' : 'text-muted-foreground')}
+                  onClick={() => setMinified(m)}
+                >
+                  {m ? 'Minified' : 'Original'}
+                </Button>
+              ))}
+            </fieldset>
+          ) : (
+            <span />
+          )}
+          {foldable && (
+            <Button variant="ghost" size="xs" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? 'Only my code' : 'Show library frames'}
+            </Button>
+          )}
         </div>
       )}
-      <ol className="divide-y overflow-hidden rounded-lg border">
+      {/* Keys change with the view, so frames open afresh in the other one. */}
+      <ol key={String(minified)} className="divide-y overflow-hidden rounded-lg border">
         {rows.map((row) =>
           row.kind === 'frame' ? (
             <li key={row.index}>
@@ -111,6 +142,22 @@ export function StackTrace({
         )}
       </ol>
     </div>
+  )
+}
+
+// Unmapped tells why a source map did not map the frame, in a word and, on hover, in full.
+function Unmapped({ frame }: { frame: Frame }) {
+  const why = unmappedFrame(frame)
+  if (!why) return null
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant="outline" className="shrink-0 text-[11px] font-normal text-muted-foreground">
+          {why.label}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64">{why.reason}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -154,6 +201,9 @@ function FrameView({
       <div className={cn('flex items-center gap-2 px-3 py-2', !frame.in_app && 'bg-muted/30')}>
         <span className="size-4 shrink-0" />
         <FrameTitle frame={frame} />
+        <span className="ml-auto flex shrink-0 gap-1.5">
+          <Unmapped frame={frame} />
+        </span>
       </div>
     )
   }
@@ -172,11 +222,14 @@ function FrameView({
           )}
         />
         <FrameTitle frame={frame} />
-        {frame.in_app && (
-          <Badge variant="secondary" className="ml-auto shrink-0 text-[11px]">
-            Your code
-          </Badge>
-        )}
+        <span className="ml-auto flex shrink-0 gap-1.5">
+          <Unmapped frame={frame} />
+          {frame.in_app && (
+            <Badge variant="secondary" className="text-[11px]">
+              Your code
+            </Badge>
+          )}
+        </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <FrameContext frame={frame} platform={platform} />

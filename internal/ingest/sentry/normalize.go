@@ -25,6 +25,9 @@ const (
 	maxFrames           = 250
 	maxBreadcrumbs      = 100
 	maxFingerprintParts = 50
+	maxDebugImages      = 100
+	// Paths and URLs of frames and debug images share a limit, so that one still matches the other.
+	maxPathLength = 1024
 )
 
 var errNotObject = errors.New("event is not a JSON object")
@@ -55,6 +58,7 @@ func Normalize(payload []byte, projectID int64, received time.Time) (*event.Even
 		Level:       parseLevel(getString("level", 32)),
 		Logger:      getString("logger", maxShortLength),
 		Release:     getString("release", maxShortLength),
+		Dist:        getString("dist", 64),
 		Environment: getString("environment", 64),
 		ServerName:  getString("server_name", maxShortLength),
 		Transaction: getString("transaction", maxShortLength),
@@ -118,7 +122,37 @@ func Normalize(payload []byte, projectID int64, received time.Time) (*event.Even
 	if get("extra", &extra) && len(extra) > 0 {
 		e.Extra = extra
 	}
+	e.DebugImages = debugImages(fields["debug_meta"])
 	return e, nil
+}
+
+// debugImages keeps the images that source maps are looked up by; native ones, for
+// symbolication, are dropped until Tracelet reads them.
+func debugImages(raw json.RawMessage) []event.DebugImage {
+	var meta struct {
+		Images []json.RawMessage `json:"images"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &meta) != nil {
+		return nil
+	}
+	var out []event.DebugImage
+	for _, item := range meta.Images {
+		var img struct {
+			Type     flexString `json:"type"`
+			CodeFile flexString `json:"code_file"`
+			DebugID  flexString `json:"debug_id"`
+		}
+		if json.Unmarshal(item, &img) != nil || img.Type != "sourcemap" || img.CodeFile == "" || img.DebugID == "" {
+			continue
+		}
+		out = append(out, event.DebugImage{
+			Type: string(img.Type), CodeFile: truncate(string(img.CodeFile), maxPathLength), DebugID: truncate(string(img.DebugID), 64),
+		})
+		if len(out) == maxDebugImages {
+			break
+		}
+	}
+	return out
 }
 
 // flexString reads a JSON string, number or boolean as a string, and anything else as empty,
@@ -376,7 +410,7 @@ func (s *rawStacktrace) convert() *event.Stacktrace {
 		}
 		out = append(out, event.Frame{
 			Filename:    truncate(string(f.Filename), maxShortLength),
-			AbsPath:     truncate(string(f.AbsPath), maxShortLength),
+			AbsPath:     truncate(string(f.AbsPath), maxPathLength),
 			Module:      truncate(string(f.Module), maxShortLength),
 			Function:    truncate(string(f.Function), maxShortLength),
 			Package:     truncate(string(f.Package), maxShortLength),

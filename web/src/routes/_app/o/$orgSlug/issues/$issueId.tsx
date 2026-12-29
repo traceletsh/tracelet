@@ -279,7 +279,12 @@ function EventBody({ event }: { event: EventData }) {
       {event.message && event.message !== mainValue && <MessageBlock message={event.message} />}
       {!exceptions.length && event.stacktrace?.frames.length ? (
         <Section title="Stack trace">
-          <StackTrace frames={event.stacktrace.frames} platform={platform} openNearest={false} />
+          <StackTrace
+            frames={event.stacktrace.frames}
+            rawFrames={event.stacktrace.raw_frames}
+            platform={platform}
+            openNearest={false}
+          />
         </Section>
       ) : null}
       <Tags event={event} />

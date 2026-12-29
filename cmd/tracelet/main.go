@@ -25,6 +25,7 @@ import (
 	"github.com/tracelet-sh/tracelet/internal/notify"
 	"github.com/tracelet-sh/tracelet/internal/queue"
 	"github.com/tracelet-sh/tracelet/internal/server"
+	"github.com/tracelet-sh/tracelet/internal/sourcemap"
 	"github.com/tracelet-sh/tracelet/internal/store"
 	"github.com/tracelet-sh/tracelet/internal/version"
 	"github.com/tracelet-sh/tracelet/internal/webui"
@@ -128,8 +129,11 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	}
 	sender := notify.New(notify.Options{Store: st, Config: cfg.Alerts, PublicURL: cfg.PublicURL, Logger: logger, Mailer: mailer})
 	digester := digest.New(digest.Options{
-		Store:        st,
-		Decoders:     map[string]digest.Decoder{store.KindSentryEvent: sentry.Normalize},
+		Store:    st,
+		Decoders: map[string]digest.Decoder{store.KindSentryEvent: sentry.Normalize},
+		Resolver: sourcemap.New(sourcemap.Options{
+			Store: st, Blobs: blobs, Logger: logger, CacheSize: cfg.SourceMaps.CacheSize, LookupTTL: cfg.SourceMaps.LookupTTL,
+		}),
 		Config:       cfg.Digest,
 		Logger:       logger,
 		AlertsQueued: sender.Notify,

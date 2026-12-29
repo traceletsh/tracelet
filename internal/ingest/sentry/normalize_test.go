@@ -147,6 +147,22 @@ func TestNormalizeShapes(t *testing.T) {
 		}
 	})
 
+	t.Run("debug images", func(t *testing.T) {
+		e := normalize(t, `{"dist":"web","debug_meta":{"images":[
+			{"type":"sourcemap","code_file":"https://a.example/app.js","debug_id":"abe13fc1-ad2a-4231-9c05-9b75d9b2c044"},
+			{"type":"macho","code_file":"/usr/lib/libc.dylib","debug_id":"f59daf65-068a-5e3f-985d-fce18ec0a37e"},
+			{"type":"sourcemap","code_file":"https://a.example/vendor.js"},
+			"nonsense"
+		]}}`)
+		want := []event.DebugImage{{Type: "sourcemap", CodeFile: "https://a.example/app.js", DebugID: "abe13fc1-ad2a-4231-9c05-9b75d9b2c044"}}
+		if e.Dist != "web" || len(e.DebugImages) != 1 || e.DebugImages[0] != want[0] {
+			t.Errorf("dist %q, images %+v", e.Dist, e.DebugImages)
+		}
+		if e := normalize(t, `{"debug_meta":"broken"}`); e.DebugImages != nil {
+			t.Errorf("broken debug_meta = %+v", e.DebugImages)
+		}
+	})
+
 	t.Run("levels", func(t *testing.T) {
 		for raw, want := range map[string]event.Level{
 			"fatal": event.LevelFatal, "critical": event.LevelFatal, "error": event.LevelError,

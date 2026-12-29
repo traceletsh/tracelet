@@ -6,13 +6,15 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/tracelet-sh/tracelet/internal/store"
 )
 
 // File types sentry-cli and the bundler plugins put in bundles.
 const (
 	TypeSource         = "source"
-	TypeMinifiedSource = "minified_source"
-	TypeSourceMap      = "source_map"
+	TypeMinifiedSource = store.FileMinifiedSource
+	TypeSourceMap      = store.FileSourceMap
 )
 
 const maxManifestSize = 16 << 20

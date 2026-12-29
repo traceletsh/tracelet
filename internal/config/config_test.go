@@ -106,7 +106,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Storage != (Storage{Backend: StorageDatabase, CheckTimeout: 30 * time.Second}) {
 		t.Errorf("Storage = %+v", cfg.Storage)
 	}
-	if cfg.SourceMaps != (SourceMaps{MaxBundleSize: 256 << 20}) {
+	if cfg.SourceMaps != (SourceMaps{MaxBundleSize: 256 << 20, CacheSize: 256 << 20, LookupTTL: time.Minute}) {
 		t.Errorf("SourceMaps = %+v", cfg.SourceMaps)
 	}
 	wantRetention := Retention{Days: 90, MaxEventsPerIssue: 10000, Interval: time.Hour}
@@ -149,6 +149,8 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_STORAGE_S3_PATH_STYLE":          "true",
 		"TRACELET_STORAGE_CHECK_TIMEOUT":          "5s",
 		"TRACELET_SOURCEMAP_MAX_BUNDLE_SIZE":      "64MiB",
+		"TRACELET_SOURCEMAP_CACHE_SIZE":           "32MiB",
+		"TRACELET_SOURCEMAP_LOOKUP_TTL":           "5s",
 		"TRACELET_DB_MAX_OPEN_CONNS":              "3",
 		"TRACELET_DB_CONN_MAX_LIFETIME":           "1h",
 		"TRACELET_DB_CONNECT_TIMEOUT":             "3s",
@@ -305,7 +307,7 @@ func TestLoadOverrides(t *testing.T) {
 		cfg.Storage.CheckTimeout != 5*time.Second {
 		t.Errorf("Storage = %+v", cfg.Storage)
 	}
-	if cfg.SourceMaps.MaxBundleSize != 64<<20 {
+	if cfg.SourceMaps != (SourceMaps{MaxBundleSize: 64 << 20, CacheSize: 32 << 20, LookupTTL: 5 * time.Second}) {
 		t.Errorf("SourceMaps = %+v", cfg.SourceMaps)
 	}
 	wantRetention := Retention{Days: 14, MaxEventsPerIssue: 500, Interval: 15 * time.Minute}

@@ -457,3 +457,57 @@ func TestJanitor(t *testing.T) {
 		t.Fatalf("issues %d, failed %d after expiry", len(issues), len(failed))
 	}
 }
+
+type fakeResolver struct {
+	failures int
+	calls    int
+}
+
+func (r *fakeResolver) ResolveEvent(_ context.Context, e *event.Event) error {
+	r.calls++
+	if r.calls <= r.failures {
+		e.Message = "kept as it came in"
+		return errors.New("storage unavailable")
+	}
+	e.Message = "resolved"
+	return nil
+}
+
+func TestResolvesBeforeGrouping(t *testing.T) {
+	e := newEnv(t)
+	r := &fakeResolver{failures: 1}
+	d := e.digester(e.store)
+	d.Resolver = r
+	e.enqueue(`{"message":"minified"}`)
+
+	if n, err := d.ProcessOnce(t.Context()); n != 1 || err != nil {
+		t.Fatalf("claimed %d, %v", n, err)
+	}
+	if issues, _ := e.store.Issues(t.Context(), e.project.ID); len(issues) != 0 || e.queued() != 1 {
+		t.Fatalf("saved while uploads could not be read: %+v", issues)
+	}
+	e.now = e.now.Add(testConfig.RetryDelay)
+	e.drain(d)
+	if issues, _ := e.store.Issues(t.Context(), e.project.ID); len(issues) != 1 || issues[0].Title != "resolved" {
+		t.Fatalf("issues = %+v", issues)
+	}
+}
+
+// Once out of attempts, an event is kept as the resolver left it rather than set aside.
+func TestKeepsEventsSourceMapsCannotResolve(t *testing.T) {
+	e := newEnv(t)
+	d := e.digester(e.store)
+	d.Resolver = &fakeResolver{failures: testConfig.MaxAttempts}
+	e.enqueue(`{"message":"minified"}`)
+	for range testConfig.MaxAttempts {
+		if _, err := d.ProcessOnce(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		e.now = e.now.Add(time.Hour)
+	}
+	failed, _ := e.store.FailedEvents(t.Context(), e.project.ID)
+	issues, _ := e.store.Issues(t.Context(), e.project.ID)
+	if len(failed) != 0 || len(issues) != 1 || issues[0].Title != "kept as it came in" {
+		t.Fatalf("failed %+v, issues %+v", failed, issues)
+	}
+}

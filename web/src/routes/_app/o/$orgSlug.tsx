@@ -45,6 +45,7 @@ import { useLogout } from '@/components/use-logout'
 import { type Me, meQuery, type Organization, useMe } from '@/lib/auth'
 import { issueQuery } from '@/lib/issues'
 import { projectQuery } from '@/lib/projects'
+import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/o/$orgSlug')({
   // An unknown slug may be one the cached user doesn't know yet, e.g. right after renaming the
@@ -172,7 +173,13 @@ function IssueName({ orgSlug, id }: { orgSlug: string; id: string }) {
 }
 
 // The page you are on is marked in the brand colour, like the dot in the logo.
-const navItem = 'h-9 gap-2.5 px-2.5 [&>svg]:size-[18px] data-[active=true]:[&>svg]:text-brand'
+// Items other than the open one are muted, so the open one stands out by contrast; the
+// sidebar's own accent is too close to its background to show it alone.
+const navItem = cn(
+  'h-9 gap-2.5 px-2.5 text-sidebar-foreground/65 [&>svg]:size-[18px]',
+  'hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground',
+  'data-[active=true]:bg-sidebar-foreground/10 data-[active=true]:font-semibold data-[active=true]:text-sidebar-foreground',
+)
 
 function AppSidebar() {
   const org = useOrganization()

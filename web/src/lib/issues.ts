@@ -216,6 +216,44 @@ export interface Frame {
   pre_context?: string[]
   post_context?: string[]
   vars?: Record<string, unknown>
+  source_map?: { status: SourceMapStatus; url?: string }
+}
+
+export type SourceMapStatus =
+  'resolved' | 'not_found' | 'map_missing' | 'map_invalid' | 'no_mapping' | 'no_location' | 'error'
+
+export interface Stacktrace {
+  frames: Frame[]
+  // raw_frames are the frames as the SDK sent them, kept when source maps changed some.
+  raw_frames?: Frame[]
+}
+
+const unmapped: Record<Exclude<SourceMapStatus, 'resolved'>, { label: string; reason: string }> = {
+  not_found: {
+    label: 'No source map',
+    reason: "No uploaded file matches this frame's debug ID, or its release and URL.",
+  },
+  map_missing: {
+    label: 'Map missing',
+    reason: 'The minified file was uploaded without its source map.',
+  },
+  map_invalid: { label: 'Map unreadable', reason: 'The uploaded source map could not be read.' },
+  no_mapping: {
+    label: 'Not in map',
+    reason: 'The source map has no mapping for this line and column.',
+  },
+  no_location: { label: 'No position', reason: 'The frame has no line and column to look up.' },
+  error: {
+    label: 'Lookup failed',
+    reason: 'Uploaded files could not be read when this event was processed.',
+  },
+}
+
+// unmappedFrame says why a source map did not map the frame, for frames one was looked up for.
+export function unmappedFrame(frame: Frame): { label: string; reason: string } | null {
+  const status = frame.source_map?.status
+  if (!status || status === 'resolved') return null
+  return unmapped[status] ?? null
 }
 
 export interface Exception {
@@ -223,7 +261,7 @@ export interface Exception {
   value?: string
   module?: string
   mechanism?: { type?: string; handled?: boolean; synthetic?: boolean }
-  stacktrace?: { frames: Frame[] }
+  stacktrace?: Stacktrace
 }
 
 export interface Breadcrumb {
@@ -244,7 +282,7 @@ export interface EventData {
   logger?: string
   message?: string
   exceptions?: Exception[]
-  stacktrace?: { frames: Frame[] }
+  stacktrace?: Stacktrace
   release?: string
   environment?: string
   server_name?: string

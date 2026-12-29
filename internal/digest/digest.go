@@ -34,10 +34,18 @@ type Store interface {
 // Decoder converts a queued payload of one kind into an event.
 type Decoder func(payload []byte, projectID int64, received time.Time) (*event.Event, error)
 
+// Resolver maps frames of minified code back to their source. It runs before grouping, so
+// issues group on the code as it was written.
+type Resolver interface {
+	ResolveEvent(ctx context.Context, e *event.Event) error
+}
+
 type Options struct {
 	Store Store
 	// Decoders maps each queue kind this digester handles to its decoder.
 	Decoders map[string]Decoder
+	// Resolver is optional.
+	Resolver Resolver
 	Config   config.Digest
 	Logger   *slog.Logger
 	// AlertsQueued is called after saved events queued alerts.
@@ -146,7 +154,17 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 		errs   []error
 	)
 	for _, c := range claimed {
-		e, err := d.prepare(decode, c)
+		e, err := decode(c.Payload, c.ProjectID, c.ReceivedAt)
+		if err == nil {
+			if later, rerr := d.resolve(ctx, e, c); later {
+				errs = append(errs, rerr)
+				continue
+			}
+		}
+		var ne store.NewEvent
+		if err == nil {
+			ne, err = d.prepare(e, c)
+		}
 		if err != nil {
 			// The payload itself is bad, so trying again cannot help.
 			d.Logger.Warn("event could not be read and was set aside",
@@ -154,7 +172,7 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 			errs = append(errs, d.Store.FailEvent(ctx, c.ID, err.Error()))
 			continue
 		}
-		batch = append(batch, e)
+		batch = append(batch, ne)
 		source[c.ID] = c
 	}
 	if len(batch) == 0 {
@@ -220,16 +238,35 @@ func (d *Digester) retryOrFail(ctx context.Context, c store.ClaimedEvent, cause 
 			slog.Int("attempts", c.Attempts), slog.Any("error", cause))
 		return d.Store.FailEvent(ctx, c.ID, cause.Error())
 	}
-	delay := d.Config.RetryDelay << min(c.Attempts-1, 20)
-	return d.Store.RetryEvent(ctx, c.ID, d.now().Add(delay), cause.Error())
+	return d.Store.RetryEvent(ctx, c.ID, d.now().Add(d.backoff(c)), cause.Error())
 }
 
-// prepare decodes, groups and encodes one queued event.
-func (d *Digester) prepare(decode Decoder, c store.ClaimedEvent) (store.NewEvent, error) {
-	e, err := decode(c.Payload, c.ProjectID, c.ReceivedAt)
-	if err != nil {
-		return store.NewEvent{}, err
+func (d *Digester) backoff(c store.ClaimedEvent) time.Duration {
+	return d.Config.RetryDelay << min(c.Attempts-1, 20)
+}
+
+// resolve applies source maps to the event. When the uploads cannot be read it schedules the
+// event again and reports later; once the event is out of attempts it keeps it as it came
+// in, since losing it would be worse than keeping it minified.
+func (d *Digester) resolve(ctx context.Context, e *event.Event, c store.ClaimedEvent) (later bool, err error) {
+	if d.Resolver == nil {
+		return false, nil
 	}
+	cause := d.Resolver.ResolveEvent(ctx, e)
+	if cause == nil {
+		return false, nil
+	}
+	attrs := []any{slog.Int64("project_id", c.ProjectID), slog.String("event_id", c.EventID), slog.Any("error", cause)}
+	if c.Attempts < d.Config.MaxAttempts {
+		d.Logger.Warn("source maps could not be read; trying the event again later", attrs...)
+		return true, d.Store.RetryEvent(ctx, c.ID, d.now().Add(d.backoff(c)), cause.Error())
+	}
+	d.Logger.Error("source maps could not be read; keeping the event as it came in", attrs...)
+	return false, nil
+}
+
+// prepare groups and encodes one decoded event.
+func (d *Digester) prepare(e *event.Event, c store.ClaimedEvent) (store.NewEvent, error) {
 	// A device with a wrong clock would misplace the event in time; one dated years back would
 	// even be deleted by retention right after it is stored.
 	if e.Timestamp.After(c.ReceivedAt.Add(d.Config.MaxClockSkew)) || e.Timestamp.Before(c.ReceivedAt.Add(-d.Config.MaxEventAge)) {

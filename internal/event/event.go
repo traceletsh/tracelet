@@ -36,8 +36,10 @@ type Event struct {
 	Exceptions []Exception `json:"exceptions,omitempty"`
 	// Stacktrace is a stack captured without an exception, such as a message logged with
 	// attach_stacktrace or the crashing thread of a native crash.
-	Stacktrace  *Stacktrace       `json:"stacktrace,omitempty"`
-	Release     string            `json:"release,omitempty"`
+	Stacktrace *Stacktrace `json:"stacktrace,omitempty"`
+	Release    string      `json:"release,omitempty"`
+	// Dist tells apart builds of one release, such as for different devices.
+	Dist        string            `json:"dist,omitempty"`
 	Environment string            `json:"environment,omitempty"`
 	ServerName  string            `json:"server_name,omitempty"`
 	Transaction string            `json:"transaction,omitempty"`
@@ -53,6 +55,16 @@ type Event struct {
 	SDK         *SDK              `json:"sdk,omitempty"`
 	Modules     map[string]string `json:"modules,omitempty"`
 	Extra       map[string]any    `json:"extra,omitempty"`
+	// DebugImages name the build of each loaded file, so its source map can be found even
+	// when the file was renamed or served from elsewhere.
+	DebugImages []DebugImage `json:"debug_images,omitempty"`
+}
+
+type DebugImage struct {
+	Type string `json:"type"`
+	// CodeFile is the path or URL frames give for the file.
+	CodeFile string `json:"code_file"`
+	DebugID  string `json:"debug_id"`
 }
 
 type Exception struct {
@@ -74,6 +86,8 @@ type Mechanism struct {
 type Stacktrace struct {
 	// Frames are ordered oldest call first, so the frame that raised comes last.
 	Frames []Frame `json:"frames"`
+	// RawFrames are the frames as they came in, kept when source maps changed some.
+	RawFrames []Frame `json:"raw_frames,omitempty"`
 }
 
 type Frame struct {
@@ -89,6 +103,32 @@ type Frame struct {
 	PreContext  []string       `json:"pre_context,omitempty"`
 	PostContext []string       `json:"post_context,omitempty"`
 	Vars        map[string]any `json:"vars,omitempty"`
+	// SourceMap tells whether a source map mapped the frame back to its source, for frames
+	// one was looked up for.
+	SourceMap *FrameSourceMap `json:"source_map,omitempty"`
+}
+
+type SourceMapStatus string
+
+const (
+	SourceMapResolved SourceMapStatus = "resolved"
+	// SourceMapNotFound: no uploaded file has the frame's debug ID, or its release and URL.
+	SourceMapNotFound SourceMapStatus = "not_found"
+	// SourceMapMissing: the minified file was uploaded, but not its source map.
+	SourceMapMissing SourceMapStatus = "map_missing"
+	SourceMapInvalid SourceMapStatus = "map_invalid"
+	// SourceMapNoMapping: the source map does not cover the frame's line and column.
+	SourceMapNoMapping SourceMapStatus = "no_mapping"
+	// SourceMapNoLocation: the frame has no line or column to look up.
+	SourceMapNoLocation SourceMapStatus = "no_location"
+	// SourceMapError: the uploaded files could not be read when the event was processed.
+	SourceMapError SourceMapStatus = "error"
+)
+
+type FrameSourceMap struct {
+	Status SourceMapStatus `json:"status"`
+	// URL is the source map's, as uploaded, when one was found.
+	URL string `json:"url,omitempty"`
 }
 
 // IsInApp reports whether the frame is the application's own code; frames nobody classified

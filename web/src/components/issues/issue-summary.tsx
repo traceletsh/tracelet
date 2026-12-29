@@ -9,6 +9,7 @@ import {
   type Issue,
   type IssueEvent,
   localDays,
+  unmappedFrame,
 } from '@/lib/issues'
 import { standsOut, type TagFacet } from '@/lib/tags'
 import { timeAgo } from '@/lib/time'
@@ -72,10 +73,7 @@ function Failure({ event }: { event: EventData | undefined }) {
       {hasContext(frame) ? (
         <CodeLines frame={frame} platform={event.platform} className="flex-1" />
       ) : (
-        <Said
-          text={what}
-          note="The SDK sent no source lines for this frame. Most send them for server code; browser code needs source maps."
-        />
+        <Said text={what} note={missingCodeNote(frame)} />
       )}
     </Pane>
   )
@@ -176,4 +174,14 @@ function Seen({ label, at, release }: { label: string; at: string; release: stri
       </dd>
     </div>
   )
+}
+
+// missingCodeNote explains why there is no code to show: why the source map did not apply,
+// when one was looked up.
+function missingCodeNote(frame: Frame): string {
+  const unmapped = unmappedFrame(frame)
+  if (unmapped) return `Source maps could not map this frame. ${unmapped.reason}`
+  if (frame.source_map?.status === 'resolved')
+    return 'The source map does not include the original source.'
+  return 'The SDK sent no source lines for this frame. Most send them for server code; browser code needs source maps.'
 }
