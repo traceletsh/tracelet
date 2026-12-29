@@ -7,8 +7,9 @@ LDFLAGS := -s -w -X $(VPKG).Version=$(VERSION) -X $(VPKG).Commit=$(COMMIT) -X $(
 GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 PNPM ?= pnpm
 POSTGRES_IMAGE ?= postgres:17-alpine
+S3_IMAGE ?= chrislusf/seaweedfs:4.59
 
-.PHONY: build run dev test test-sqlite test-postgres fmt lint check clean docker web-install web-dev web-build web-check web-test web-fmt
+.PHONY: build run dev test test-sqlite test-postgres test-s3 fmt lint check clean docker web-install web-dev web-build web-check web-test web-fmt
 
 build: web-build
 	CGO_ENABLED=0 go build -tags webui -trimpath -ldflags "$(LDFLAGS)" -o bin/tracelet ./cmd/tracelet
@@ -22,7 +23,7 @@ dev:
 	go build -o bin/tracelet-dev ./cmd/tracelet
 	@trap 'kill 0' EXIT; TRACELET_WEB_ENABLED=false ./bin/tracelet-dev serve & $(PNPM) -C web dev
 
-test: test-sqlite test-postgres web-test
+test: test-sqlite test-postgres test-s3 web-test
 
 test-sqlite:
 	TRACELET_TEST_DATABASE_URL= go test -race ./...
@@ -44,6 +45,25 @@ else
 	done; \
 	echo "go test -race ./... against postgres on 127.0.0.1:$$port"; \
 	TRACELET_TEST_DATABASE_URL="postgres://tracelet:tracelet@127.0.0.1:$$port/tracelet?sslmode=disable" go test -race ./...
+endif
+
+# Uses TRACELET_TEST_S3_URL if set; otherwise starts a throwaway SeaweedFS, which serves S3 and
+# accepts any keys.
+test-s3:
+ifdef TRACELET_TEST_S3_URL
+	go test -race -count=1 -run TestS3 ./internal/blob
+else
+	@set -e; \
+	cid=$$(docker run -d --rm -p 127.0.0.1::8333 $(S3_IMAGE) server -s3); \
+	trap 'docker stop $$cid >/dev/null' EXIT; \
+	port=$$(docker port $$cid 8333/tcp | head -1 | cut -d: -f2); \
+	tries=0; until curl -s -o /dev/null "http://127.0.0.1:$$port"; do \
+		tries=$$((tries + 1)); \
+		if [ $$tries -ge 60 ]; then echo "s3 did not become ready within 60s" >&2; exit 1; fi; \
+		sleep 1; \
+	done; \
+	echo "go test -run TestS3 ./internal/blob against s3 on 127.0.0.1:$$port"; \
+	TRACELET_TEST_S3_URL="http://tracelet:tracelet@127.0.0.1:$$port/tracelet-test" go test -race -count=1 -run TestS3 ./internal/blob
 endif
 
 fmt: web-fmt

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/tracelet-sh/tracelet/internal/artifact"
 	"github.com/tracelet-sh/tracelet/internal/auth"
 	"github.com/tracelet-sh/tracelet/internal/config"
 	"github.com/tracelet-sh/tracelet/internal/store"
@@ -29,6 +30,9 @@ type Options struct {
 	// Summaries sends weekly summary previews; WeeklySummary says whether and when summaries go out.
 	Summaries     SummaryPreviewer
 	WeeklySummary WeeklySummary
+	// Artifacts takes source map uploads; MaxBundleSize is the largest it accepts.
+	Artifacts     *artifact.Service
+	MaxBundleSize int64
 }
 
 type API struct {
@@ -45,6 +49,8 @@ type API struct {
 	email         bool
 	summaries     SummaryPreviewer
 	weeklySummary WeeklySummary
+	artifacts     *artifact.Service
+	maxBundleSize int64
 	now           func() time.Time
 	handler       http.Handler
 }
@@ -67,6 +73,8 @@ func New(o Options) (*API, error) {
 		email:         o.Email,
 		summaries:     o.Summaries,
 		weeklySummary: o.WeeklySummary,
+		artifacts:     o.Artifacts,
+		maxBundleSize: o.MaxBundleSize,
 		now:           time.Now,
 	}
 
@@ -156,6 +164,8 @@ func (a *API) routes(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/v1/invites/{token}", a.handle(a.getInvite))
 	mux.Handle("POST /api/v1/invites/{token}/accept", a.handle(a.acceptInvite))
+
+	a.sentryRoutes(mux)
 
 	mux.Handle("/api/", a.handle(func(http.ResponseWriter, *http.Request) error { return errNotFound }))
 }

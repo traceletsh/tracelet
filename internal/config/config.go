@@ -37,6 +37,8 @@ type Config struct {
 	// WeeklySummary is the email that tells each member how their projects did last week.
 	WeeklySummary WeeklySummary
 	Retention     Retention
+	Storage       Storage
+	SourceMaps    SourceMaps
 	LogLevel      slog.Level
 	LogFormat     LogFormat
 	WebEnabled    bool
@@ -159,6 +161,43 @@ type SMTP struct {
 
 func (s SMTP) Enabled() bool { return s.Host != "" && s.From != "" }
 
+type StorageBackend string
+
+const (
+	StorageDatabase StorageBackend = "database"
+	StorageS3       StorageBackend = "s3"
+)
+
+// Storage is where uploaded files such as source maps are kept. The database is the default,
+// so a backup of it holds everything; S3 suits large uploads and the cloud.
+type Storage struct {
+	Backend StorageBackend
+	S3      S3
+	// CheckTimeout bounds the check at startup that the store can be reached.
+	CheckTimeout time.Duration
+}
+
+// S3 is any S3-compatible object store. Empty keys fall back to the usual AWS sources: the
+// AWS_* environment variables, the shared credentials file and instance or pod roles.
+type S3 struct {
+	// Endpoint is nil for AWS itself.
+	Endpoint        *url.URL
+	Bucket          string
+	Region          string
+	AccessKeyID     string
+	SecretAccessKey string
+	// Prefix is put before every key, to share a bucket with other data.
+	Prefix string
+	// PathStyle addresses the bucket in the path rather than the hostname, as MinIO and most
+	// self-hosted stores need.
+	PathStyle bool
+}
+
+type SourceMaps struct {
+	// MaxBundleSize limits one upload, before it is unpacked.
+	MaxBundleSize int64
+}
+
 // Retention decides how long stored events are kept.
 type Retention struct {
 	// Days is the default for organizations that do not set their own.
@@ -257,6 +296,25 @@ func Load(getenv func(string) string) (*Config, error) {
 		Day:          l.weekday("TRACELET_WEEKLY_SUMMARY_DAY", time.Monday),
 		Hour:         l.hour("TRACELET_WEEKLY_SUMMARY_HOUR", 9),
 		PollInterval: l.duration("TRACELET_WEEKLY_SUMMARY_POLL_INTERVAL", 5*time.Minute),
+	}
+	cfg.Storage = Storage{
+		Backend: l.storageBackend("TRACELET_STORAGE_BACKEND", StorageDatabase),
+		S3: S3{
+			Endpoint:        l.optionalURL("TRACELET_STORAGE_S3_ENDPOINT"),
+			Bucket:          l.string("TRACELET_STORAGE_S3_BUCKET", ""),
+			Region:          l.string("TRACELET_STORAGE_S3_REGION", ""),
+			AccessKeyID:     l.string("TRACELET_STORAGE_S3_ACCESS_KEY_ID", ""),
+			SecretAccessKey: l.string("TRACELET_STORAGE_S3_SECRET_ACCESS_KEY", ""),
+			Prefix:          strings.Trim(l.string("TRACELET_STORAGE_S3_PREFIX", ""), "/"),
+			PathStyle:       l.bool("TRACELET_STORAGE_S3_PATH_STYLE", false),
+		},
+		CheckTimeout: l.duration("TRACELET_STORAGE_CHECK_TIMEOUT", 30*time.Second),
+	}
+	if cfg.Storage.Backend == StorageS3 && cfg.Storage.S3.Bucket == "" {
+		l.fail("TRACELET_STORAGE_S3_BUCKET", errors.New("is required when TRACELET_STORAGE_BACKEND is s3"))
+	}
+	cfg.SourceMaps = SourceMaps{
+		MaxBundleSize: l.size("TRACELET_SOURCEMAP_MAX_BUNDLE_SIZE", 256<<20),
 	}
 	cfg.Retention = Retention{
 		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),
@@ -494,6 +552,28 @@ func (l *loader) hour(key string, def int) int {
 		return def
 	}
 	return h
+}
+
+func (l *loader) storageBackend(key string, def StorageBackend) StorageBackend {
+	v, ok := l.lookup(key)
+	if !ok {
+		return def
+	}
+	switch b := StorageBackend(strings.ToLower(v)); b {
+	case StorageDatabase, StorageS3:
+		return b
+	default:
+		l.fail(key, fmt.Errorf("must be %q or %q, got %q", StorageDatabase, StorageS3, v))
+		return def
+	}
+}
+
+// optionalURL is nil when the variable is unset.
+func (l *loader) optionalURL(key string) *url.URL {
+	if _, ok := l.lookup(key); !ok {
+		return nil
+	}
+	return l.publicURL(key, "")
 }
 
 func (l *loader) publicURL(key, def string) *url.URL {

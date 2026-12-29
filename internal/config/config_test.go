@@ -103,6 +103,12 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.WeeklySummary != wantSummary {
 		t.Errorf("WeeklySummary = %+v, want %+v", cfg.WeeklySummary, wantSummary)
 	}
+	if cfg.Storage != (Storage{Backend: StorageDatabase, CheckTimeout: 30 * time.Second}) {
+		t.Errorf("Storage = %+v", cfg.Storage)
+	}
+	if cfg.SourceMaps != (SourceMaps{MaxBundleSize: 256 << 20}) {
+		t.Errorf("SourceMaps = %+v", cfg.SourceMaps)
+	}
 	wantRetention := Retention{Days: 90, MaxEventsPerIssue: 10000, Interval: time.Hour}
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
@@ -133,6 +139,16 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_LOG_LEVEL":                      "debug",
 		"TRACELET_LOG_FORMAT":                     "JSON",
 		"TRACELET_WEB_ENABLED":                    "false",
+		"TRACELET_STORAGE_BACKEND":                "S3",
+		"TRACELET_STORAGE_S3_ENDPOINT":            "http://minio:9000",
+		"TRACELET_STORAGE_S3_BUCKET":              "tracelet",
+		"TRACELET_STORAGE_S3_REGION":              "eu-west-1",
+		"TRACELET_STORAGE_S3_ACCESS_KEY_ID":       "key",
+		"TRACELET_STORAGE_S3_SECRET_ACCESS_KEY":   "secret",
+		"TRACELET_STORAGE_S3_PREFIX":              "/uploads/",
+		"TRACELET_STORAGE_S3_PATH_STYLE":          "true",
+		"TRACELET_STORAGE_CHECK_TIMEOUT":          "5s",
+		"TRACELET_SOURCEMAP_MAX_BUNDLE_SIZE":      "64MiB",
 		"TRACELET_DB_MAX_OPEN_CONNS":              "3",
 		"TRACELET_DB_CONN_MAX_LIFETIME":           "1h",
 		"TRACELET_DB_CONNECT_TIMEOUT":             "3s",
@@ -282,6 +298,16 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.WeeklySummary != wantSummary {
 		t.Errorf("WeeklySummary = %+v, want %+v", cfg.WeeklySummary, wantSummary)
 	}
+	s3 := cfg.Storage.S3
+	if cfg.Storage.Backend != StorageS3 || s3.Endpoint == nil || s3.Endpoint.String() != "http://minio:9000" ||
+		s3.Bucket != "tracelet" || s3.Region != "eu-west-1" || s3.AccessKeyID != "key" ||
+		s3.SecretAccessKey != "secret" || s3.Prefix != "uploads" || !s3.PathStyle ||
+		cfg.Storage.CheckTimeout != 5*time.Second {
+		t.Errorf("Storage = %+v", cfg.Storage)
+	}
+	if cfg.SourceMaps.MaxBundleSize != 64<<20 {
+		t.Errorf("SourceMaps = %+v", cfg.SourceMaps)
+	}
 	wantRetention := Retention{Days: 14, MaxEventsPerIssue: 500, Interval: 15 * time.Minute}
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
@@ -354,6 +380,9 @@ func TestLoadInvalid(t *testing.T) {
 		"zero retention days":  {map[string]string{"TRACELET_RETENTION_DAYS": "0"}, "TRACELET_RETENTION_DAYS"},
 		"zero tag values":      {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "0"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
 		"below unlimited":      {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "-2"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
+		"bad storage backend":  {map[string]string{"TRACELET_STORAGE_BACKEND": "disk"}, "TRACELET_STORAGE_BACKEND"},
+		"s3 without bucket":    {map[string]string{"TRACELET_STORAGE_BACKEND": "s3"}, "TRACELET_STORAGE_S3_BUCKET"},
+		"relative s3 endpoint": {map[string]string{"TRACELET_STORAGE_S3_ENDPOINT": "minio:9000"}, "TRACELET_STORAGE_S3_ENDPOINT"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

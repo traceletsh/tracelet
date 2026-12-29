@@ -16,7 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tracelet-sh/tracelet/internal/artifact"
 	"github.com/tracelet-sh/tracelet/internal/auth"
+	"github.com/tracelet-sh/tracelet/internal/blob"
 	"github.com/tracelet-sh/tracelet/internal/config"
 	"github.com/tracelet-sh/tracelet/internal/db/dbtest"
 	"github.com/tracelet-sh/tracelet/internal/store"
@@ -50,7 +52,8 @@ func newEnv(t *testing.T, modify ...func(*config.Auth)) *env {
 	for _, m := range modify {
 		m(&cfg)
 	}
-	st := store.New(dbtest.Open(t))
+	d := dbtest.Open(t)
+	st := store.New(d)
 	keyChanges := &atomic.Int64{}
 	a, err := New(Options{
 		Store:       st,
@@ -60,6 +63,10 @@ func newEnv(t *testing.T, modify ...func(*config.Auth)) *env {
 		Logger:      slog.New(slog.DiscardHandler),
 		Passwords:   auth.PasswordParams{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
 		KeysChanged: func() { keyChanges.Add(1) },
+		Artifacts: &artifact.Service{
+			Store: st, Blobs: blob.NewDatabase(d), Logger: slog.New(slog.DiscardHandler), MaxBundleSize: 1 << 20,
+		},
+		MaxBundleSize: 1 << 20,
 	})
 	if err != nil {
 		t.Fatal(err)

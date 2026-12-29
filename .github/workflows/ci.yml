@@ -54,6 +54,7 @@ jobs:
       - run: make lint
       - run: make test-sqlite
       - run: make test-postgres
+      - run: make test-s3
       - run: make web-test
       - run: make build
 

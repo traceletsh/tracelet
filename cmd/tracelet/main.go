@@ -8,11 +8,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 
 	"github.com/tracelet-sh/tracelet/internal/api"
+	"github.com/tracelet-sh/tracelet/internal/artifact"
 	"github.com/tracelet-sh/tracelet/internal/auth"
+	"github.com/tracelet-sh/tracelet/internal/blob"
 	"github.com/tracelet-sh/tracelet/internal/config"
 	"github.com/tracelet-sh/tracelet/internal/db"
 	"github.com/tracelet-sh/tracelet/internal/digest"
@@ -104,6 +107,18 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		return err
 	}
 
+	blobs, err := openStorage(ctx, cfg.Storage, database)
+	if err != nil {
+		return err
+	}
+	logger.Info("storage ready", "backend", string(cfg.Storage.Backend))
+	// Uploads are unpacked under the data directory, which is writable even when the root
+	// filesystem is not.
+	tempDir := filepath.Join(cfg.DataDir, "tmp")
+	if err := os.MkdirAll(tempDir, 0o700); err != nil {
+		return err
+	}
+
 	st := store.New(database)
 	st.SetMaxTagValues(cfg.Digest.MaxTagValues)
 	st.SetSpikeCooldown(cfg.Alerts.SpikeCooldown)
@@ -178,6 +193,10 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		WeeklySummary: api.WeeklySummary{
 			Enabled: weeklySummary, Day: cfg.WeeklySummary.Day, Hour: cfg.WeeklySummary.Hour,
 		},
+		Artifacts: &artifact.Service{
+			Store: st, Blobs: blobs, Logger: logger, MaxBundleSize: cfg.SourceMaps.MaxBundleSize, TempDir: tempDir,
+		},
+		MaxBundleSize: cfg.SourceMaps.MaxBundleSize,
 	})
 	if err != nil {
 		return err
@@ -196,4 +215,18 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	}
 
 	return server.New(cfg.HTTP, logger, apiHandler, ui, sentryIngest.Register).Run(ctx)
+}
+
+// openStorage refuses to start with a store it cannot reach, rather than fail the first upload.
+func openStorage(ctx context.Context, cfg config.Storage, d *db.DB) (blob.Store, error) {
+	blobs, err := blob.Open(cfg, d)
+	if err != nil {
+		return nil, fmt.Errorf("storage: %w", err)
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, cfg.CheckTimeout)
+	defer cancel()
+	if err := blobs.Check(checkCtx); err != nil {
+		return nil, fmt.Errorf("storage: %w", err)
+	}
+	return blobs, nil
 }
