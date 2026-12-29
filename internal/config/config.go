@@ -37,6 +37,7 @@ type Config struct {
 	// WeeklySummary is the email that tells each member how their projects did last week.
 	WeeklySummary WeeklySummary
 	Retention     Retention
+	Traces        Traces
 	Storage       Storage
 	SourceMaps    SourceMaps
 	LogLevel      slog.Level
@@ -212,6 +213,14 @@ type SourceMaps struct {
 	LookupTTL time.Duration
 }
 
+// Traces tunes how spans are kept.
+type Traces struct {
+	// RetentionDays is the default for organizations that do not set their own.
+	RetentionDays int
+	// MaxSpans bounds the spans kept of one transaction, or of one batch of spans, from an SDK.
+	MaxSpans int
+}
+
 // Retention decides how long stored events are kept.
 type Retention struct {
 	// Days is the default for organizations that do not set their own.
@@ -340,6 +349,11 @@ func Load(getenv func(string) string) (*Config, error) {
 		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),
 		MaxEventsPerIssue: l.positiveInt("TRACELET_RETENTION_MAX_EVENTS_PER_ISSUE", 10000),
 		Interval:          l.duration("TRACELET_RETENTION_INTERVAL", time.Hour),
+	}
+
+	cfg.Traces = Traces{
+		RetentionDays: l.positiveInt("TRACELET_TRACES_RETENTION_DAYS", 30),
+		MaxSpans:      l.positiveInt("TRACELET_TRACES_MAX_SPANS", 1000),
 	}
 
 	if err := errors.Join(l.errs...); err != nil {

@@ -34,11 +34,9 @@ function Overview() {
     <div className="page-wide grid gap-8">
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">{org.name}</h1>
-        <p className="text-muted-foreground">
-          {org.onboarding_done
-            ? 'Your projects at a glance.'
-            : 'Get your first errors into Tracelet.'}
-        </p>
+        {!org.onboarding_done && (
+          <p className="text-muted-foreground">Get your first errors into Tracelet.</p>
+        )}
       </div>
       {org.onboarding_done ? <ProjectsSummary org={org} /> : <GettingStarted org={org} />}
     </div>
@@ -96,9 +94,7 @@ function GettingStarted({ org }: { org: Organization }) {
     <Card className="w-full max-w-4xl">
       <CardHeader>
         <CardTitle>Getting started</CardTitle>
-        <CardDescription>
-          From an empty organization to your first issue. {done} of 4 done.
-        </CardDescription>
+        <CardDescription>{done} of 4 done</CardDescription>
         {canManage(org.role) && (
           <CardAction>
             <Button

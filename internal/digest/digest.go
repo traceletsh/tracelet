@@ -326,6 +326,7 @@ func (d *Digester) prepare(e *event.Event, c store.ClaimedEvent) (store.NewEvent
 		Release:         e.Release,
 		Environment:     e.Environment,
 		TraceID:         e.TraceID,
+		SpanID:          e.SpanID,
 		UserKey:         e.User.Key(),
 		Tags:            e.IndexedTags(),
 		Payload:         payload,

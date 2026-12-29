@@ -11,6 +11,7 @@ import (
 
 type RetentionStore interface {
 	ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int) (store.RetentionResult, error)
+	ApplyTraceRetention(ctx context.Context, defaultDays int) (int64, error)
 	PurgeFailedEvents(ctx context.Context, before time.Time) (int64, error)
 	PurgeDeliveries(ctx context.Context, before time.Time) (int64, error)
 	PurgeWeeklySummaries(ctx context.Context, before time.Time) (int64, error)
@@ -23,9 +24,11 @@ type Cleaner interface {
 // Janitor deletes stored data past its retention, once at start and then periodically. Running
 // it on several instances at once is harmless: each delete only removes what is still there.
 type Janitor struct {
-	Store           RetentionStore
-	Retention       config.Retention
-	FailedRetention time.Duration
+	Store     RetentionStore
+	Retention config.Retention
+	// TraceRetentionDays is how long spans are kept in organizations that do not set their own.
+	TraceRetentionDays int
+	FailedRetention    time.Duration
 	// AlertRetention is how long sent and failed alerts, and the record of weekly summaries, are
 	// kept.
 	AlertRetention time.Duration
@@ -57,6 +60,10 @@ func (j *Janitor) RunOnce(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		j.Logger.Error("delete expired events", slog.Any("error", err))
 	}
+	spans, err := j.Store.ApplyTraceRetention(ctx, j.TraceRetentionDays)
+	if err != nil && ctx.Err() == nil {
+		j.Logger.Error("delete expired spans", slog.Any("error", err))
+	}
 	failed, err := j.Store.PurgeFailedEvents(ctx, now().Add(-j.FailedRetention))
 	if err != nil && ctx.Err() == nil {
 		j.Logger.Error("delete expired failed events", slog.Any("error", err))
@@ -74,8 +81,8 @@ func (j *Janitor) RunOnce(ctx context.Context) {
 			j.Logger.Error("delete unused source maps", slog.Any("error", err))
 		}
 	}
-	if res.Events > 0 || res.Issues > 0 || failed > 0 || alerts > 0 || summaries > 0 {
+	if res.Events > 0 || res.Issues > 0 || spans > 0 || failed > 0 || alerts > 0 || summaries > 0 {
 		j.Logger.Info("deleted expired data", slog.Int64("events", res.Events), slog.Int64("issues", res.Issues),
-			slog.Int64("failed_events", failed), slog.Int64("alerts", alerts), slog.Int64("weekly_summaries", summaries))
+			slog.Int64("spans", spans), slog.Int64("failed_events", failed), slog.Int64("alerts", alerts), slog.Int64("weekly_summaries", summaries))
 	}
 }

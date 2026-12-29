@@ -35,13 +35,8 @@ function Projects() {
 
   return (
     <div className="page-wide grid gap-6">
-      <div className="flex items-end justify-between gap-4">
-        <div className="grid gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
-          <p className="text-muted-foreground">
-            Each project gets its own DSN for one app or service.
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
         {manager && !!projects.data?.length && <CreateProjectDialog org={org} />}
       </div>
       <FormError error={projects.error} />

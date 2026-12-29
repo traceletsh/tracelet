@@ -50,9 +50,26 @@ func (q *fakeQueue) Write(_ context.Context, events []store.QueuedEvent) error {
 	return nil
 }
 
+type fakeSpans struct {
+	mu    sync.Mutex
+	spans []store.Span
+	err   error
+}
+
+func (f *fakeSpans) Write(_ context.Context, spans []store.Span) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	f.spans = append(f.spans, spans...)
+	return nil
+}
+
 type harness struct {
 	keys    *fakeKeys
 	queue   *fakeQueue
+	spans   *fakeSpans
 	limiter *ingest.RateLimiter
 	logs    *bytes.Buffer
 	mux     *http.ServeMux
@@ -70,6 +87,7 @@ func newHarness(t *testing.T) *harness {
 			"limited":  {ID: 4, ProjectID: fixtureProject, Active: true, RateLimit: &store.RateLimit{Count: 2, Window: time.Minute}},
 		}},
 		queue:   &fakeQueue{},
+		spans:   &fakeSpans{},
 		limiter: ingest.NewRateLimiter(),
 		logs:    &bytes.Buffer{},
 		mux:     http.NewServeMux(),
@@ -78,6 +96,7 @@ func newHarness(t *testing.T) *harness {
 		Keys:    h.keys,
 		Limiter: h.limiter,
 		Queue:   h.queue,
+		Spans:   h.spans,
 		Limits:  testLimits,
 		Logger:  slog.New(slog.NewTextHandler(h.logs, nil)),
 	}).Register(h.mux)
@@ -512,6 +531,11 @@ func TestFixtures(t *testing.T) {
 			if len(wantIDs) > 0 && decodeBody(t, w)["id"] != wantIDs[0] {
 				t.Errorf("response = %s", w.Body)
 			}
+			for _, s := range h.spans.spans {
+				if s.ProjectID != fixtureProject || s.ReceivedAt.IsZero() || s.TraceID == "" || s.Source != "sentry" {
+					t.Errorf("span = %+v", s)
+				}
+			}
 		})
 	}
 }
@@ -539,5 +563,76 @@ func TestSeconds(t *testing.T) {
 		if got := seconds(d); got != want {
 			t.Errorf("seconds(%v) = %d, want %d", d, got, want)
 		}
+	}
+}
+
+const (
+	traceID = "3c4c70b720d74131bda3bebf9a5a3cd2"
+	rootID  = "bf0c9efa8dd36e46"
+)
+
+func transactionItem(spans string) string {
+	return "{\"type\":\"transaction\"}\n" + `{"type":"transaction","transaction":"POST /orders",` +
+		`"start_timestamp":1798576405.0,"timestamp":1798576405.25,"release":"shop@1.4.2",` +
+		`"contexts":{"trace":{"trace_id":"` + traceID + `","span_id":"` + rootID + `","op":"http.server"}},` +
+		`"spans":[` + spans + `]}`
+}
+
+func TestEnvelopeStoresSpans(t *testing.T) {
+	h := newHarness(t)
+	w := h.do(post("/api/42/envelope/", fixtureKey, envelope(
+		eventItem(`{"message":"boom"}`),
+		transactionItem(`{"span_id":"8b6cfcaf7292782a","parent_span_id":"`+rootID+`","op":"db","start_timestamp":1798576405.1,"timestamp":1798576405.2}`),
+		"{\"type\":\"span\"}\n"+`{"version":2,"items":[{"trace_id":"`+traceID+`","span_id":"ab846bf1d14b50d5","name":"GET /","status":"ok","is_segment":true,"start_timestamp":1798576406,"end_timestamp":1798576407,"attributes":{}}]}`,
+	)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", w.Code, w.Body)
+	}
+	if len(h.queue.events) != 1 {
+		t.Errorf("queued %d events", len(h.queue.events))
+	}
+	if len(h.spans.spans) != 3 {
+		t.Fatalf("stored %d spans, want 3", len(h.spans.spans))
+	}
+	for _, s := range h.spans.spans {
+		if s.ProjectID != fixtureProject || s.TraceID != traceID || s.ReceivedAt.IsZero() {
+			t.Errorf("span = %+v", s)
+		}
+	}
+}
+
+func TestBusySpansAskForBackoff(t *testing.T) {
+	h := newHarness(t)
+	h.spans.err = queue.ErrFull
+	w := h.do(post("/api/42/envelope/", fixtureKey, envelope(transactionItem(""))))
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d", w.Code)
+	}
+	if got := w.Header().Get("X-Sentry-Rate-Limits"); got != "1:transaction;span:organization" {
+		t.Errorf("X-Sentry-Rate-Limits = %q", got)
+	}
+	h.spans.err = queue.ErrClosed
+	if w := h.do(post("/api/42/envelope/", fixtureKey, envelope(transactionItem("")))); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("status while closing = %d", w.Code)
+	}
+}
+
+func TestSpansDoNotUseRateLimit(t *testing.T) {
+	h := newHarness(t)
+	for range 5 {
+		if w := h.do(post("/api/42/envelope/", "limited", envelope(transactionItem("")))); w.Code != http.StatusOK {
+			t.Fatalf("status = %d", w.Code)
+		}
+	}
+	if len(h.spans.spans) != 5 {
+		t.Errorf("stored %d spans", len(h.spans.spans))
+	}
+}
+
+func TestOversizedTransaction(t *testing.T) {
+	h := newHarness(t)
+	big := `{"span_id":"8b6cfcaf7292782a","op":"db","description":"` + strings.Repeat("x", int(testLimits.MaxEventSize)) + `","start_timestamp":1798576405.1}`
+	if w := h.do(post("/api/42/envelope/", fixtureKey, envelope(transactionItem(big)))); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d", w.Code)
 	}
 }

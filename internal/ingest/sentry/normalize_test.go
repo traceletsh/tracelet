@@ -13,6 +13,9 @@ import (
 
 var received = time.Date(2026, 12, 17, 22, 50, 0, 0, time.UTC)
 
+// fixturesRecorded is when the first fixtures were recorded; none can be older.
+var fixturesRecorded = time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+
 // fixtureEvents returns every event payload the recorded SDKs sent, by fixture name.
 func fixtureEvents(t testing.TB) map[string][]byte {
 	t.Helper()
@@ -48,7 +51,7 @@ func normalize(t *testing.T, payload string) *event.Event {
 func TestNormalizeFixtures(t *testing.T) {
 	events := fixtureEvents(t)
 	// Errors and messages from every SDK, including the legacy store endpoint.
-	for _, name := range []string{"go-1", "go-2", "go-3", "node-4", "node-5", "python-1", "python-2", "python-4", "python-v1-1", "python-v1-2"} {
+	for _, name := range []string{"go-1", "go-2", "go-3", "go-5", "node-4", "node-5", "python-1", "python-2", "python-4", "python-v1-1", "python-v1-2"} {
 		if events[name] == nil {
 			t.Fatalf("fixture %s has no event", name)
 		}
@@ -62,7 +65,7 @@ func TestNormalizeFixtures(t *testing.T) {
 			if e.ProjectID != 7 || e.Source != event.SourceSentry || e.Platform == "" || e.EventID == "" {
 				t.Errorf("event = %+v", e)
 			}
-			if e.Timestamp.IsZero() || e.Timestamp.After(received) || received.Sub(e.Timestamp) > 24*time.Hour {
+			if e.Timestamp.Before(fixturesRecorded) || e.Timestamp.After(time.Now()) {
 				t.Errorf("timestamp = %v, want the recorded time", e.Timestamp)
 			}
 			if e.Release != "shop@1.4.2" || e.Environment != "production" {
@@ -120,7 +123,10 @@ func TestNormalizeFixtures(t *testing.T) {
 	if synthetic := normalize(t, string(events["node-5"])); !synthetic.Exceptions[0].Mechanism.Synthetic {
 		t.Errorf("node message exception should be synthetic: %+v", synthetic.Exceptions[0])
 	}
-	if gofatal := normalize(t, string(events["go-3"])); gofatal.Level != event.LevelFatal || gofatal.Exceptions[0].Type != "runtime.plainError" {
+	if inTx := normalize(t, string(events["go-3"])); inTx.TraceID == "" || inTx.SpanID == "" {
+		t.Errorf("go error in a transaction has trace %q, span %q", inTx.TraceID, inTx.SpanID)
+	}
+	if gofatal := normalize(t, string(events["go-5"])); gofatal.Level != event.LevelFatal || gofatal.Exceptions[0].Type != "runtime.plainError" {
 		t.Errorf("go panic = %+v", gofatal)
 	}
 }
@@ -345,8 +351,12 @@ func TestNormalizeShapes(t *testing.T) {
 		if len(e.Message) > maxMessageLength || !utf8.ValidString(e.Message) {
 			t.Errorf("message is %d bytes, valid %v", len(e.Message), utf8.ValidString(e.Message))
 		}
-		if e := normalize(t, `{"event_id":"nope","platform":"python","contexts":{"trace":{"trace_id":"abc","span_id":5}}}`); e.EventID != "" || e.TraceID != "abc" || e.SpanID != "" {
+		if e := normalize(t, `{"event_id":"nope","platform":"python","contexts":{"trace":{"trace_id":"abc","span_id":5}}}`); e.EventID != "" || e.TraceID != "" || e.SpanID != "" {
 			t.Errorf("event = %+v", e)
+		}
+		e = normalize(t, `{"contexts":{"trace":{"trace_id":"3C4C70B7-20D7-4131-BDA3-BEBF9A5A3CD2","span_id":"B9C7CCE120B20FDD"}}}`)
+		if e.TraceID != "3c4c70b720d74131bda3bebf9a5a3cd2" || e.SpanID != "b9c7cce120b20fdd" {
+			t.Errorf("trace %q, span %q", e.TraceID, e.SpanID)
 		}
 	})
 }

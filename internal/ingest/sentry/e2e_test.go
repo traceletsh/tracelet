@@ -22,6 +22,7 @@ type e2e struct {
 	store   *store.Store
 	keys    *ingest.KeyCache
 	writer  *queue.Writer[store.QueuedEvent]
+	spans   *queue.Writer[store.Span]
 	srv     *httptest.Server
 	project store.Project
 	key     store.ProjectKey
@@ -61,11 +62,16 @@ func newE2E(t *testing.T) *e2e {
 		CommitTimeout: 5 * time.Second,
 		Logger:        slog.New(slog.DiscardHandler),
 	})
+	e.spans = queue.NewWriter(st.InsertSpans, queue.Options{
+		Window: 5 * time.Millisecond, BatchSize: 1000, Buffer: 100, CommitTimeout: 5 * time.Second,
+		Logger: slog.New(slog.DiscardHandler),
+	})
 	mux := http.NewServeMux()
 	New(Options{
 		Keys:    e.keys,
 		Limiter: ingest.NewRateLimiter(),
 		Queue:   e.writer,
+		Spans:   e.spans,
 		Limits:  testLimits,
 		Logger:  slog.New(slog.DiscardHandler),
 	}).Register(mux)
@@ -73,6 +79,7 @@ func newE2E(t *testing.T) *e2e {
 	t.Cleanup(func() {
 		e.srv.Close()
 		e.writer.Close()
+		e.spans.Close()
 	})
 	return e
 }
@@ -120,7 +127,7 @@ func (e *e2e) queuedIDs(t *testing.T) []string {
 
 func TestEndToEndFixtures(t *testing.T) {
 	e := newE2E(t)
-	wantEvents := 0
+	wantEvents, wantSpans := 0, 0
 	for _, f := range loadFixtures(t) {
 		status, header := e.replay(t, f)
 		if status != http.StatusOK {
@@ -132,10 +139,22 @@ func TestEndToEndFixtures(t *testing.T) {
 		}
 		env, _ := ParseEnvelope(f.Decoded(t))
 		for _, it := range env.Items {
-			if it.Type == "event" {
+			switch it.Type {
+			case "event":
 				wantEvents++
+			case "span":
+				wantSpans += len(spanItems(it.Payload, defaultMaxSpans))
+			case "transaction":
+				wantSpans += len(transaction(it.Payload, defaultMaxSpans))
 			}
 		}
+	}
+	var spans int
+	if err := e.db.Read.QueryRowContext(t.Context(), e.db.Rebind(`SELECT COUNT(*) FROM spans WHERE project_id = ?`), e.project.ID).Scan(&spans); err != nil {
+		t.Fatal(err)
+	}
+	if wantSpans == 0 || spans != wantSpans {
+		t.Errorf("stored %d spans, want %d", spans, wantSpans)
 	}
 	ids := e.queuedIDs(t)
 	if len(ids) != wantEvents {

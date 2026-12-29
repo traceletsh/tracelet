@@ -32,12 +32,23 @@ type Queue interface {
 	Write(ctx context.Context, events []store.QueuedEvent) error
 }
 
+// Spans stores spans; it is answered once they are committed.
+type Spans interface {
+	Write(ctx context.Context, spans []store.Span) error
+}
+
+const defaultMaxSpans = 1000
+
 type Options struct {
 	Keys    Keys
 	Limiter RateLimiter
 	Queue   Queue
-	Limits  config.Ingest
-	Logger  *slog.Logger
+	// Spans takes the spans of transactions and span items; without it they are dropped.
+	Spans  Spans
+	Limits config.Ingest
+	// MaxSpans bounds the spans kept of one transaction or span item.
+	MaxSpans int
+	Logger   *slog.Logger
 }
 
 type Handler struct {
@@ -46,6 +57,9 @@ type Handler struct {
 }
 
 func New(o Options) *Handler {
+	if o.MaxSpans <= 0 {
+		o.MaxSpans = defaultMaxSpans
+	}
 	return &Handler{Options: o, now: time.Now}
 }
 
@@ -200,20 +214,40 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 
 	headerID, _ := normalizeEventID(env.Header.EventID)
 	received := h.now()
-	var events []store.QueuedEvent
-	// Only error and message events are kept for now; the SDK is told every other item was
-	// accepted so that it does not retry or warn.
+	var (
+		events []store.QueuedEvent
+		spans  []store.Span
+	)
+	// Errors, messages and spans are kept; the SDK is told every other item was accepted so
+	// that it does not retry or warn.
 	for _, item := range env.Items {
-		if item.Type != "event" {
-			continue
+		switch item.Type {
+		case "event":
+			e, err := h.event(req, item.Payload, headerID, received)
+			if err != nil {
+				return err
+			}
+			events = append(events, e)
+		case "transaction", "span":
+			if h.Spans == nil {
+				continue
+			}
+			if int64(len(item.Payload)) > h.Limits.MaxEventSize {
+				return fail(http.StatusRequestEntityTooLarge, "Event is too large.")
+			}
+			read := spanItems
+			if item.Type == "transaction" {
+				read = transaction
+			}
+			for _, s := range read(item.Payload, h.MaxSpans) {
+				spans = append(spans, store.Span{ProjectID: req.projectID, ReceivedAt: received, Span: s})
+			}
 		}
-		e, err := h.event(req, item.Payload, headerID, received)
-		if err != nil {
-			return err
-		}
-		events = append(events, e)
 	}
 	if err := h.enqueue(r.Context(), req, events); err != nil {
+		return err
+	}
+	if err := h.writeSpans(r.Context(), spans); err != nil {
 		return err
 	}
 
@@ -295,6 +329,25 @@ func (h *Handler) enqueue(ctx context.Context, req *request, events []store.Queu
 	switch {
 	case errors.Is(err, queue.ErrFull):
 		return &httpError{status: http.StatusTooManyRequests, detail: "Server is busy, try again later.", retryAfter: time.Second}
+	case errors.Is(err, queue.ErrClosed):
+		return &httpError{status: http.StatusServiceUnavailable, detail: "Server is shutting down, try again later.", retryAfter: time.Second}
+	}
+	return err
+}
+
+// writeSpans stores spans. Key rate limits count errors only; when the server is busy, SDKs are
+// told to hold back spans and keep sending errors.
+func (h *Handler) writeSpans(ctx context.Context, spans []store.Span) error {
+	if len(spans) == 0 {
+		return nil
+	}
+	err := h.Spans.Write(ctx, spans)
+	switch {
+	case errors.Is(err, queue.ErrFull):
+		return &httpError{
+			status: http.StatusTooManyRequests, detail: "Server is busy, try again later.", retryAfter: time.Second,
+			rateLimits: "1:transaction;span:organization",
+		}
 	case errors.Is(err, queue.ErrClosed):
 		return &httpError{status: http.StatusServiceUnavailable, detail: "Server is shutting down, try again later.", retryAfter: time.Second}
 	}

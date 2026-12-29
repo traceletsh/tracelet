@@ -13,13 +13,7 @@ function SettingsLayout() {
   const org = useOrganization()
   return (
     <div className="page-narrow grid gap-6">
-      <div className="grid gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground">
-          Manage your organization, its members, alerts and API tokens, and your own notifications
-          and appearance.
-        </p>
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       <TabNav>
         <Link
           to="/o/$orgSlug/settings"

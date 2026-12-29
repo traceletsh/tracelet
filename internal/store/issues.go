@@ -61,6 +61,7 @@ type NewEvent struct {
 	Release     string
 	Environment string
 	TraceID     string
+	SpanID      string
 	// UserKey identifies the affected user; empty for anonymous events.
 	UserKey string
 	// Tags are the event's indexed tags, which issues are filtered and broken down by.
@@ -423,12 +424,12 @@ func (q *queries) saveIssueEvents(ctx context.Context, group []NewEvent, release
 	for _, e := range group {
 		var id int64
 		err := q.writeRow(ctx, `
-			INSERT INTO events (project_id, issue_id, event_id, timestamp, received_at, level, title, release, environment, trace_id, payload)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO events (project_id, issue_id, event_id, timestamp, received_at, level, title, release, environment, trace_id, span_id, payload)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (project_id, event_id) DO NOTHING
 			RETURNING id`,
 			e.ProjectID, issue.id, e.EventID, db.Millis(e.Timestamp), db.Millis(e.ReceivedAt), e.Level, e.Title,
-			nullString(e.Release), nullString(e.Environment), nullString(e.TraceID), e.Payload).Scan(&id)
+			nullString(e.Release), nullString(e.Environment), nullString(e.TraceID), nullString(e.SpanID), e.Payload).Scan(&id)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			res.Duplicates++

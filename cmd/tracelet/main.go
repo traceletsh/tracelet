@@ -139,10 +139,11 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		AlertsQueued: sender.Notify,
 	})
 	janitor := &digest.Janitor{
-		Store:           st,
-		Retention:       cfg.Retention,
-		FailedRetention: cfg.Digest.FailedRetention,
-		AlertRetention:  cfg.Alerts.Retention,
+		Store:              st,
+		Retention:          cfg.Retention,
+		TraceRetentionDays: cfg.Traces.RetentionDays,
+		FailedRetention:    cfg.Digest.FailedRetention,
+		AlertRetention:     cfg.Alerts.Retention,
 		SourceMaps: &artifact.Cleaner{
 			Store: st, Blobs: blobs, Logger: logger, Retention: cfg.SourceMaps.Retention, Expiry: cfg.SourceMaps.UploadExpiry,
 		},
@@ -185,6 +186,14 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	})
 	// Runs before the database closes, after the HTTP server has answered its last request.
 	defer events.Close()
+	spans := queue.NewWriter(st.InsertSpans, queue.Options{
+		Window:        cfg.Ingest.BatchWindow,
+		BatchSize:     cfg.Ingest.BatchSize,
+		Buffer:        cfg.Ingest.Buffer,
+		CommitTimeout: cfg.Ingest.CommitTimeout,
+		Logger:        logger,
+	})
+	defer spans.Close()
 
 	apiHandler, err := api.New(api.Options{
 		Store:       st,
@@ -211,11 +220,13 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		return err
 	}
 	sentryIngest := sentry.New(sentry.Options{
-		Keys:    keys,
-		Limiter: ingest.NewRateLimiter(),
-		Queue:   events,
-		Limits:  cfg.Ingest,
-		Logger:  logger,
+		Keys:     keys,
+		Limiter:  ingest.NewRateLimiter(),
+		Queue:    events,
+		Spans:    spans,
+		Limits:   cfg.Ingest,
+		MaxSpans: cfg.Traces.MaxSpans,
+		Logger:   logger,
 	})
 
 	var ui http.Handler

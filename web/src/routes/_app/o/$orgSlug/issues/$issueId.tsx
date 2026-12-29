@@ -9,6 +9,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Link2,
+  Waypoints,
 } from 'lucide-react'
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -254,6 +255,17 @@ function EventNav({
         </p>
       </div>
       <div className="flex gap-1">
+        {e.trace_id && (
+          <Button asChild variant="outline" size="sm" className="mr-1">
+            <Link
+              to="/o/$orgSlug/traces/$traceId"
+              params={{ orgSlug, traceId: e.trace_id }}
+              search={e.span_id ? { span: e.span_id } : {}}
+            >
+              <Waypoints /> Trace
+            </Link>
+          </Button>
+        )}
         <RawEvent event={event} />
         {go(event.older_id && 'oldest', 'Oldest event', <ChevronsLeft />)}
         {go(event.older_id, 'Older event', <ChevronLeft />)}

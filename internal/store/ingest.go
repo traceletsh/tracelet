@@ -79,21 +79,28 @@ func (s *Store) EnqueueEvents(ctx context.Context, events []QueuedEvent) error {
 }
 
 func (q *queries) existingProjects(ctx context.Context, events []QueuedEvent) (map[int64]bool, error) {
-	ids := map[int64]bool{}
-	args := []any{}
+	ids := []int64{}
 	for _, e := range events {
-		if !ids[e.ProjectID] {
-			ids[e.ProjectID] = true
-			args = append(args, e.ProjectID)
+		if !slices.Contains(ids, e.ProjectID) {
+			ids = append(ids, e.ProjectID)
 		}
+	}
+	// Holds off a concurrent project delete until commit, so the inserts cannot violate the
+	// foreign key. It takes the lock countReceived's UPDATE needs, in id order, so concurrent
+	// batches for the same projects wait for each other instead of deadlocking.
+	return q.liveProjects(ctx, ids, " FOR NO KEY UPDATE")
+}
+
+// liveProjects returns which of ids still exist, locking their rows on Postgres with lock.
+// SQLite needs no lock: the transaction already holds the write lock.
+func (q *queries) liveProjects(ctx context.Context, ids []int64, lock string) (map[int64]bool, error) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
 	}
 	query := `SELECT id FROM projects WHERE id IN (` + placeholders(len(args)) + `) ORDER BY id`
 	if q.dialect == db.Postgres {
-		// Holds off a concurrent project delete until commit, so the inserts cannot violate the
-		// foreign key. It takes the lock countReceived's UPDATE needs, in id order, so concurrent
-		// batches for the same projects wait for each other instead of deadlocking. SQLite needs
-		// nothing: the transaction already holds the write lock.
-		query += ` FOR NO KEY UPDATE`
+		query += lock
 	}
 	rows, err := q.write.QueryContext(ctx, q.dialect.Rebind(query), args...)
 	if err != nil {

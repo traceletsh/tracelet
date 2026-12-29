@@ -143,6 +143,8 @@ func (a *API) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/organizations/{org}/environments", a.handle(a.requireMember(a.listEnvironments)))
 	mux.Handle("GET /api/v1/organizations/{org}/releases", a.handle(a.requireMember(a.listOrganizationReleases)))
 	mux.Handle("GET /api/v1/organizations/{org}/issues", a.handle(a.requireMember(a.listIssues)))
+	mux.Handle("GET /api/v1/organizations/{org}/traces", a.handle(a.requireMember(a.listTraces)))
+	mux.Handle("GET /api/v1/organizations/{org}/traces/{trace}", a.handle(a.requireMember(a.getTrace)))
 	mux.Handle("PATCH /api/v1/organizations/{org}/issues", a.handle(a.requireMember(a.updateIssues)))
 	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}", a.handle(a.requireIssue(a.getIssue)))
 	mux.Handle("PATCH /api/v1/organizations/{org}/issues/{issue}", a.handle(a.requireIssue(a.updateIssue)))

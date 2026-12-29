@@ -24,6 +24,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/ingest/sentry"
 	"github.com/traceletsh/tracelet/internal/ingest/sentry/sentrytest"
 	"github.com/traceletsh/tracelet/internal/queue"
+	"github.com/traceletsh/tracelet/internal/span"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
@@ -178,6 +179,7 @@ func TestFixturesBecomeIssues(t *testing.T) {
 	slices.Sort(got)
 	want := []string{
 		"*errors.errorString: cart is empty | main in main | 1",
+		"*errors.errorString: order not found | main in loadOrder | 1",
 		// The same text from Go and from the Python SDK 1.x, both without a stack: one issue.
 		"Payment provider responded slowly |  | 2",
 		// Python 3.x attached the stack: grouped by where it was logged.
@@ -445,28 +447,44 @@ func TestJanitor(t *testing.T) {
 	e.enqueue(`{"message":"old"}`, `junk`)
 	e.drain(e.digester(e.store))
 
+	err := e.store.InsertSpans(t.Context(), []store.Span{{ProjectID: e.project.ID, ReceivedAt: e.now, Span: span.Span{
+		TraceID: "3c4c70b720d74131bda3bebf9a5a3cd2", SpanID: "bf0c9efa8dd36e46", Name: "GET /", Kind: span.KindServer,
+		Status: span.StatusOK, Start: e.now, Source: span.SourceSentry,
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	traceSpans := func() int {
+		spans, err := e.store.TraceSpans(t.Context(), []int64{e.project.ID}, "3c4c70b720d74131bda3bebf9a5a3cd2", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(spans)
+	}
+
 	sourceMaps := &countingCleaner{}
 	j := &Janitor{
-		Store:           e.store,
-		Retention:       config.Retention{Days: 1, MaxEventsPerIssue: 100, Interval: time.Hour},
-		FailedRetention: time.Hour,
-		SourceMaps:      sourceMaps,
-		Logger:          slog.New(slog.DiscardHandler),
-		now:             func() time.Time { return e.now },
+		Store:              e.store,
+		Retention:          config.Retention{Days: 1, MaxEventsPerIssue: 100, Interval: time.Hour},
+		TraceRetentionDays: 1,
+		FailedRetention:    time.Hour,
+		SourceMaps:         sourceMaps,
+		Logger:             slog.New(slog.DiscardHandler),
+		now:                func() time.Time { return e.now },
 	}
 	j.RunOnce(t.Context())
 	if sourceMaps.runs != 1 {
 		t.Fatalf("source map cleanup ran %d times", sourceMaps.runs)
 	}
-	if issues, _ := e.store.Issues(t.Context(), e.project.ID); len(issues) != 1 {
+	if issues, _ := e.store.Issues(t.Context(), e.project.ID); len(issues) != 1 || traceSpans() != 1 {
 		t.Fatal("nothing has expired yet")
 	}
 	e.now = e.now.Add(25 * time.Hour)
 	j.RunOnce(t.Context())
 	issues, _ := e.store.Issues(t.Context(), e.project.ID)
 	failed, _ := e.store.FailedEvents(t.Context(), e.project.ID)
-	if len(issues) != 0 || len(failed) != 0 {
-		t.Fatalf("issues %d, failed %d after expiry", len(issues), len(failed))
+	if len(issues) != 0 || len(failed) != 0 || traceSpans() != 0 {
+		t.Fatalf("issues %d, failed %d, spans %d after expiry", len(issues), len(failed), traceSpans())
 	}
 }
 

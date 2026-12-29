@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/span"
 )
 
 // Limits on what one event keeps, so a misbehaving SDK cannot make events huge or slow to group.
@@ -97,8 +98,10 @@ func Normalize(payload []byte, projectID int64, received time.Time) (*event.Even
 	if get("contexts", &contexts) && len(contexts) > 0 {
 		e.Contexts = contexts
 		if trace, ok := contexts["trace"].(map[string]any); ok {
-			e.TraceID, _ = trace["trace_id"].(string)
-			e.SpanID, _ = trace["span_id"].(string)
+			traceID, _ := trace["trace_id"].(string)
+			spanID, _ := trace["span_id"].(string)
+			e.TraceID, _ = span.TraceID(traceID)
+			e.SpanID, _ = span.SpanID(spanID)
 		}
 	}
 	var req rawRequest

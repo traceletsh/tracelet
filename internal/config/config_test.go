@@ -116,6 +116,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
 	}
+	if want := (Traces{RetentionDays: 30, MaxSpans: 1000}); cfg.Traces != want {
+		t.Errorf("Traces = %+v, want %+v", cfg.Traces, want)
+	}
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)
 	}
@@ -191,6 +194,8 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_RETENTION_DAYS":                 "14",
 		"TRACELET_RETENTION_MAX_EVENTS_PER_ISSUE": "500",
 		"TRACELET_RETENTION_INTERVAL":             "15m",
+		"TRACELET_TRACES_RETENTION_DAYS":          "7",
+		"TRACELET_TRACES_MAX_SPANS":               "200",
 		"TRACELET_ALERTS_BATCH_SIZE":              "5",
 		"TRACELET_ALERTS_POLL_INTERVAL":           "1s",
 		"TRACELET_ALERTS_LEASE":                   "1m",
@@ -323,6 +328,9 @@ func TestLoadOverrides(t *testing.T) {
 	wantRetention := Retention{Days: 14, MaxEventsPerIssue: 500, Interval: 15 * time.Minute}
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
+	}
+	if want := (Traces{RetentionDays: 7, MaxSpans: 200}); cfg.Traces != want {
+		t.Errorf("Traces = %+v, want %+v", cfg.Traces, want)
 	}
 	if cfg.LogLevel != slog.LevelDebug {
 		t.Errorf("LogLevel = %v", cfg.LogLevel)

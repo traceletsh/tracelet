@@ -9,6 +9,7 @@ import {
   LogOut,
   Plus,
   Settings,
+  Waypoints,
 } from 'lucide-react'
 import { Fragment, type ReactNode, useState } from 'react'
 import { LogoMark } from '@/components/auth-layout'
@@ -117,6 +118,21 @@ function Breadcrumb() {
       ),
     )
     if (slug) crumbs.push(<IssueName orgSlug={org.slug} id={slug} />)
+  } else if (section === 'traces') {
+    crumbs.push(
+      slug ? (
+        <Link
+          to="/o/$orgSlug/traces"
+          params={{ orgSlug: org.slug }}
+          className="hover:text-foreground"
+        >
+          Traces
+        </Link>
+      ) : (
+        'Traces'
+      ),
+    )
+    if (slug) crumbs.push(<span className="font-mono">{slug.slice(0, 8)}</span>)
   } else if (section === 'projects') {
     crumbs.push(
       slug ? (
@@ -188,6 +204,7 @@ function AppSidebar() {
   const inSettings = pathname.startsWith(`${base}/settings`)
   const inProjects = pathname.startsWith(`${base}/projects`)
   const inIssues = pathname.startsWith(`${base}/issues`)
+  const inTraces = pathname.startsWith(`${base}/traces`)
 
   return (
     <Sidebar collapsible="icon">
@@ -216,6 +233,14 @@ function AppSidebar() {
                   <Link to="/o/$orgSlug/issues" params={{ orgSlug: org.slug }}>
                     <Bug />
                     <span>Issues</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Traces" className={navItem} isActive={inTraces}>
+                  <Link to="/o/$orgSlug/traces" params={{ orgSlug: org.slug }}>
+                    <Waypoints />
+                    <span>Traces</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

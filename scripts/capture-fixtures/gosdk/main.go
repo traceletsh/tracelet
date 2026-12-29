@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -39,15 +40,22 @@ func checkout(items []int) (int, error) {
 	return items[0], nil
 }
 
+func loadOrder(tx *sentry.Span) {
+	hub := sentry.CurrentHub().Clone()
+	hub.Scope().SetSpan(tx)
+	hub.CaptureException(errors.New("order not found"))
+}
+
 func main() {
 	err := sentry.Init(sentry.ClientOptions{
-		Dsn:              os.Getenv("SENTRY_DSN"),
-		ServerName:       "app-server-1",
-		Release:          "shop@1.4.2",
-		Environment:      "production",
-		EnableTracing:    true,
-		TracesSampleRate: 1.0,
-		BeforeSend:       scrub,
+		Dsn:                   os.Getenv("SENTRY_DSN"),
+		ServerName:            "app-server-1",
+		Release:               "shop@1.4.2",
+		Environment:           "production",
+		EnableTracing:         true,
+		TracesSampleRate:      1.0,
+		BeforeSend:            scrub,
+		BeforeSendTransaction: scrub,
 	})
 	if err != nil {
 		panic(err)
@@ -64,6 +72,15 @@ func main() {
 		sentry.CaptureException(err)
 	}
 	sentry.CaptureMessage("Payment provider responded slowly")
+
+	tx := sentry.StartTransaction(context.Background(), "POST /orders",
+		sentry.WithOpName("http.server"), sentry.WithTransactionSource(sentry.SourceRoute))
+	query := tx.StartChild("db.query", sentry.WithDescription("SELECT * FROM orders WHERE id = $1"))
+	query.SetData("db.system", "postgresql")
+	query.Finish()
+	loadOrder(tx)
+	tx.Status = sentry.SpanStatusNotFound
+	tx.Finish()
 
 	func() {
 		defer func() {

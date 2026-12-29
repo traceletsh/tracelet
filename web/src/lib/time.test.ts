@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { timeAgo } from './time'
+import { formatDateTime, timeAgo } from './time'
 
 describe('timeAgo', () => {
   const now = new Date('2026-12-17T12:00:00Z')
@@ -19,5 +19,14 @@ describe('timeAgo', () => {
     expect(ago(24 * 3600)).toMatch(/yesterday|1 day ago/)
     expect(ago(14 * 24 * 3600)).toMatch(/2 weeks ago/)
     expect(ago(400 * 24 * 3600)).toMatch(/last year|1 year ago/)
+  })
+})
+
+describe('formatDateTime', () => {
+  it('pads to a fixed width, in local time', () => {
+    expect(formatDateTime(new Date(2026, 0, 5, 9, 4, 7).getTime())).toBe('2026-01-05 09:04:07')
+    expect(formatDateTime(new Date(2026, 11, 29, 21, 26, 31).toISOString())).toBe(
+      '2026-12-29 21:26:31',
+    )
   })
 })

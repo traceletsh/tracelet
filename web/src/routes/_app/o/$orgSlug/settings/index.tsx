@@ -68,7 +68,6 @@ function OrganizationCard({ org }: { org: Organization }) {
       >
         <CardHeader>
           <CardTitle>Organization</CardTitle>
-          <CardDescription>How the organization is shown and found.</CardDescription>
         </CardHeader>
         <CardContent className="grid max-w-md gap-4">
           <FormError error={update.error} />
