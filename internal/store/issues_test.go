@@ -552,6 +552,31 @@ func TestApplyRetention(t *testing.T) {
 	}
 }
 
+func TestRetentionInChunks(t *testing.T) {
+	e := newIssueEnv(t)
+	ctx := t.Context()
+	store.SetRetentionChunk(t, 4)
+	for i := range 9 {
+		c := e.enqueue(e.project.ID, fmt.Sprint("old", i))
+		e.save(e.event(c[0], fmt.Sprint("h", i%3), e.clock.now()))
+	}
+	e.clock.advance(100 * 24 * time.Hour)
+	res, err := e.s.ApplyRetention(ctx, 90, 1000)
+	if err != nil || res.Events != 9 || res.Issues != 3 {
+		t.Fatalf("result = %+v, %v", res, err)
+	}
+	if n := e.count(`SELECT count(*) FROM issue_hourly`) + e.count(`SELECT count(*) FROM issue_hashes`); n != 0 {
+		t.Errorf("%d hourly counts and hashes left", n)
+	}
+
+	c := e.enqueue(e.project.ID, "new")
+	e.save(e.event(c[0], "h0", e.clock.now()))
+	issues := e.issues()
+	if len(issues) != 1 || issues[0].TimesSeen != 1 || issues[0].Number != 4 {
+		t.Fatalf("issues = %+v", issues)
+	}
+}
+
 func TestOrganizationRetention(t *testing.T) {
 	e := newIssueEnv(t)
 	ctx := t.Context()

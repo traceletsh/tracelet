@@ -11,7 +11,7 @@ import (
 
 // retentionChunk is how many rows one delete statement removes, so cleanup runs as many short
 // transactions and never holds the write lock long enough to stall ingestion.
-const retentionChunk = 1000
+var retentionChunk int64 = 1000
 
 type RetentionResult struct {
 	Events   int64
