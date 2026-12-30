@@ -531,6 +531,8 @@ func TestJanitor(t *testing.T) {
 	sourceMaps := &countingCleaner{}
 	j := &Janitor{
 		Store:              e.store,
+		Traces:             e.store,
+		Logs:               e.store,
 		Retention:          config.Retention{Days: 1, MaxEventsPerIssue: 100, Interval: time.Hour},
 		TraceRetentionDays: 1,
 		FailedRetention:    time.Hour,

@@ -13,7 +13,10 @@ import (
 )
 
 type Options struct {
-	Store     *store.Store
+	Store *store.Store
+	// Traces and Logs keep spans and log records; Store keeps them when nil.
+	Traces    store.TraceStore
+	Logs      store.LogStore
 	Auth      config.Auth
 	PublicURL *url.URL
 	IngestURL *url.URL
@@ -37,6 +40,8 @@ type Options struct {
 
 type API struct {
 	store              *store.Store
+	traces             store.TraceStore
+	logs               store.LogStore
 	cfg                config.Auth
 	publicURL          *url.URL
 	ingestURL          *url.URL
@@ -59,8 +64,16 @@ func New(o Options) (*API, error) {
 	if o.KeysChanged == nil {
 		o.KeysChanged = func() {}
 	}
+	if o.Traces == nil {
+		o.Traces = o.Store
+	}
+	if o.Logs == nil {
+		o.Logs = o.Store
+	}
 	a := &API{
 		store:              o.Store,
+		traces:             o.Traces,
+		logs:               o.Logs,
 		cfg:                o.Auth,
 		publicURL:          o.PublicURL,
 		ingestURL:          o.IngestURL,

@@ -103,7 +103,7 @@ func (a *API) listTraces(w http.ResponseWriter, r *http.Request, _ store.User, m
 	}
 	filter.ProjectIDs = ids
 
-	page, err := a.store.TraceSegments(r.Context(), filter)
+	page, err := a.traces.TraceSegments(r.Context(), filter)
 	if errors.Is(err, store.ErrBadCursor) {
 		return invalid(fieldErrors{"cursor": "This page no longer exists; start from the first page."})
 	}
@@ -184,7 +184,7 @@ func (a *API) getTrace(w http.ResponseWriter, r *http.Request, _ store.User, m s
 		byID[p.ID] = p
 		ids = append(ids, p.ID)
 	}
-	spans, err := a.store.TraceSpans(r.Context(), ids, traceID, maxTraceSpans+1)
+	spans, err := a.traces.TraceSpans(r.Context(), ids, traceID, maxTraceSpans+1)
 	if err != nil {
 		return err
 	}

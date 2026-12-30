@@ -11,8 +11,6 @@ import (
 
 type RetentionStore interface {
 	ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int) (store.RetentionResult, error)
-	ApplyTraceRetention(ctx context.Context, defaultDays int) (int64, error)
-	ApplyLogRetention(ctx context.Context, defaultDays int) (int64, error)
 	PurgeFailedEvents(ctx context.Context, before time.Time) (int64, error)
 	PurgeDeliveries(ctx context.Context, before time.Time) (int64, error)
 	PurgeWeeklySummaries(ctx context.Context, before time.Time) (int64, error)
@@ -26,7 +24,10 @@ type Cleaner interface {
 // Janitor deletes stored data past its retention, once at start and then periodically. Running
 // it on several instances at once is harmless: each delete only removes what is still there.
 type Janitor struct {
-	Store     RetentionStore
+	Store RetentionStore
+	// Traces and Logs keep spans and log records.
+	Traces    store.TraceStore
+	Logs      store.LogStore
 	Retention config.Retention
 	// TraceRetentionDays is how long spans are kept in organizations that do not set their own.
 	TraceRetentionDays int
@@ -66,11 +67,11 @@ func (j *Janitor) RunOnce(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		j.Logger.Error("delete expired events", slog.Any("error", err))
 	}
-	spans, err := j.Store.ApplyTraceRetention(ctx, j.TraceRetentionDays)
+	spans, err := j.Traces.ApplyTraceRetention(ctx, j.TraceRetentionDays)
 	if err != nil && ctx.Err() == nil {
 		j.Logger.Error("delete expired spans", slog.Any("error", err))
 	}
-	records, err := j.Store.ApplyLogRetention(ctx, j.LogRetentionDays)
+	records, err := j.Logs.ApplyLogRetention(ctx, j.LogRetentionDays)
 	if err != nil && ctx.Err() == nil {
 		j.Logger.Error("delete expired logs", slog.Any("error", err))
 	}

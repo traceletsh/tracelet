@@ -198,7 +198,7 @@ func (a *API) listLogs(w http.ResponseWriter, r *http.Request, _ store.User, m s
 	if err != nil {
 		return err
 	}
-	page, err := a.store.Logs(r.Context(), s.filter)
+	page, err := a.logs.Logs(r.Context(), s.filter)
 	if errors.Is(err, store.ErrBadCursor) {
 		return invalid(fieldErrors{"cursor": "This page no longer exists; start from the first page."})
 	}
@@ -262,7 +262,7 @@ func (a *API) logVolume(w http.ResponseWriter, r *http.Request, _ store.User, m 
 		return err
 	}
 	out := logVolumeJSON{Buckets: []logBucketJSON{}}
-	if out.HasLogs, err = a.store.HasLogs(r.Context(), s.filter.ProjectIDs); err != nil {
+	if out.HasLogs, err = a.logs.HasLogs(r.Context(), s.filter.ProjectIDs); err != nil {
 		return err
 	}
 	if s.since.IsZero() {
@@ -270,7 +270,7 @@ func (a *API) logVolume(w http.ResponseWriter, r *http.Request, _ store.User, m 
 		return nil
 	}
 	bucket := bucketFor(s.until.Sub(s.since), volumeBuckets)
-	counts, err := a.store.LogVolume(r.Context(), s.filter, bucket)
+	counts, err := a.logs.LogVolume(r.Context(), s.filter, bucket)
 	if err != nil {
 		return err
 	}
@@ -316,7 +316,7 @@ func (a *API) logPatterns(w http.ResponseWriter, r *http.Request, _ store.User, 
 		bucket = bucketFor(s.until.Sub(s.since), patternBuckets)
 		times = starts(s.since, s.until, bucket)
 	}
-	patterns, err := a.store.LogPatterns(r.Context(), s.filter, maxLogPatterns, bucket)
+	patterns, err := a.logs.LogPatterns(r.Context(), s.filter, maxLogPatterns, bucket)
 	if err != nil {
 		return err
 	}

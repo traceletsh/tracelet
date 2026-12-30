@@ -127,6 +127,12 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	}
 
 	st := store.New(database)
+	// Spans and logs are kept with everything else, behind interfaces a store built for large
+	// volumes can replace.
+	var (
+		traces   store.TraceStore = st
+		logStore store.LogStore   = st
+	)
 	st.SetMaxTagValues(cfg.Digest.MaxTagValues)
 	st.SetSpikeCooldown(cfg.Alerts.SpikeCooldown)
 	var mailer notify.Mailer
@@ -146,6 +152,8 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	})
 	janitor := &digest.Janitor{
 		Store:              st,
+		Traces:             traces,
+		Logs:               logStore,
 		Retention:          cfg.Retention,
 		TraceRetentionDays: cfg.Traces.RetentionDays,
 		LogRetentionDays:   cfg.Logs.RetentionDays,
@@ -199,7 +207,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	})
 	// Runs before the database closes, after the HTTP server has answered its last request.
 	defer events.Close()
-	spans := queue.NewWriter(st.InsertSpans, queue.Options{
+	spans := queue.NewWriter(traces.InsertSpans, queue.Options{
 		Window:        cfg.Ingest.BatchWindow,
 		BatchSize:     cfg.Ingest.BatchSize,
 		Buffer:        cfg.Ingest.Buffer,
@@ -207,7 +215,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Logger:        logger,
 	})
 	defer spans.Close()
-	records := queue.NewWriter(st.InsertLogs, queue.Options{
+	records := queue.NewWriter(logStore.InsertLogs, queue.Options{
 		Window:        cfg.Ingest.BatchWindow,
 		BatchSize:     cfg.Ingest.BatchSize,
 		Buffer:        cfg.Ingest.Buffer,
@@ -218,6 +226,8 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 
 	apiHandler, err := api.New(api.Options{
 		Store:       st,
+		Traces:      traces,
+		Logs:        logStore,
 		Auth:        cfg.Auth,
 		PublicURL:   cfg.PublicURL,
 		IngestURL:   cfg.IngestURL,
