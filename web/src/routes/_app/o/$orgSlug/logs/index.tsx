@@ -1,7 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { LogsIcon, Radio, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { EmptyState, GoToProjects } from '@/components/empty-state'
 import { FormError } from '@/components/form'
 import { LoadMore } from '@/components/load-more'
 import { LogList } from '@/components/logs/log-list'
@@ -276,7 +277,7 @@ function Logs() {
                 }}
               />
             ) : (
-              !logs.error && <Empty filtered={filtered} hasProjects={!!projects.data?.length} />
+              !logs.error && <NoMatches filtered={filtered} hasProjects={!!projects.data?.length} />
             )}
           </div>
         ) : (
@@ -296,7 +297,9 @@ function Logs() {
                 onPick={(p) => byPattern(p.pattern, p.project.slug)}
               />
             ) : (
-              !patterns.error && <Empty filtered={filtered} hasProjects={!!projects.data?.length} />
+              !patterns.error && (
+                <NoMatches filtered={filtered} hasProjects={!!projects.data?.length} />
+              )
             )}
           </div>
         )}
@@ -361,31 +364,19 @@ function Rows() {
   )
 }
 
-function Empty({ filtered, hasProjects }: { filtered: boolean; hasProjects: boolean }) {
-  const org = useOrganization()
+function NoMatches({ filtered, hasProjects }: { filtered: boolean; hasProjects: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <LogsIcon className="size-5" />
-      </span>
-      <div className="grid gap-1">
-        <h2 className="font-semibold">{filtered ? 'No logs' : 'No logs yet'}</h2>
-        <p className="max-w-md text-sm text-muted-foreground">
-          {!hasProjects
-            ? 'Logs appear here once a project sends its first record.'
-            : filtered
-              ? 'Nothing matches these filters.'
-              : 'Nothing was logged in this period.'}
-        </p>
-      </div>
-      {!hasProjects && (
-        <Button asChild size="sm" variant="outline">
-          <Link to="/o/$orgSlug/projects" params={{ orgSlug: org.slug }}>
-            Go to projects
-          </Link>
-        </Button>
-      )}
-    </div>
+    <EmptyState
+      icon={LogsIcon}
+      title={filtered ? 'No logs' : 'No logs yet'}
+      action={!hasProjects && <GoToProjects />}
+    >
+      {!hasProjects
+        ? 'Logs appear here once a project sends its first record.'
+        : filtered
+          ? 'Nothing matches these filters.'
+          : 'Nothing was logged in this period.'}
+    </EmptyState>
   )
 }
 
@@ -396,7 +387,7 @@ function NoLogs() {
   const [project, setProject] = useState<string>()
   const picked = project ?? projects.data?.[0]?.slug
   const guides = useQuery({ ...logSetupQuery(org.slug, picked), enabled: !!picked })
-  if (!projects.data?.length) return <Empty filtered={false} hasProjects={false} />
+  if (!projects.data?.length) return <NoMatches filtered={false} hasProjects={false} />
   return (
     <div className="grid gap-5 rounded-xl border p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">

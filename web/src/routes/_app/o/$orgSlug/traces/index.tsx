@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ChartGantt, CircleAlert } from 'lucide-react'
+import { EmptyState, GoToProjects } from '@/components/empty-state'
 import { FormError } from '@/components/form'
 import { LoadMore } from '@/components/load-more'
 import { useOrganization } from '@/components/organization-context'
@@ -8,7 +9,6 @@ import { PlatformIcon } from '@/components/platform-icon'
 import { PeriodFilter, ScopeFilters } from '@/components/scope-filters'
 import { SearchBox } from '@/components/search-box'
 import { Segmented } from '@/components/segmented'
-import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -183,7 +183,7 @@ function Traces() {
             </ul>
           ) : (
             !traces.error && (
-              <EmptyState
+              <NoTraces
                 filtered={filtered}
                 hasProjects={!!projects.data?.length}
                 period={tracePeriods.find((p) => p.value === filters.period)?.label}
@@ -282,7 +282,7 @@ function TraceItem({ orgSlug, row }: { orgSlug: string; row: TraceRow }) {
   )
 }
 
-function EmptyState({
+function NoTraces({
   filtered,
   hasProjects,
   period,
@@ -291,36 +291,23 @@ function EmptyState({
   hasProjects: boolean
   period?: string
 }) {
-  const org = useOrganization()
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <ChartGantt className="size-5" />
-      </span>
-      <div className="grid gap-1">
-        <h2 className="font-semibold">{filtered ? 'No traces' : 'No traces yet'}</h2>
-        <p className="max-w-md text-sm text-muted-foreground">
-          {!hasProjects ? (
-            'Traces appear here once a project sends its first transaction.'
-          ) : filtered ? (
-            'Nothing matches these filters.'
-          ) : (
-            <>
-              Nothing was traced in the {period?.toLowerCase()}. SDKs send traces once tracing is
-              on: set <code className="font-mono text-xs">tracesSampleRate</code> in JavaScript or{' '}
-              <code className="font-mono text-xs">traces_sample_rate</code> in Python, between 0 and
-              1.
-            </>
-          )}
-        </p>
-      </div>
-      {!hasProjects && (
-        <Button asChild size="sm" variant="outline">
-          <Link to="/o/$orgSlug/projects" params={{ orgSlug: org.slug }}>
-            Go to projects
-          </Link>
-        </Button>
+    <EmptyState
+      icon={ChartGantt}
+      title={filtered ? 'No traces' : 'No traces yet'}
+      action={!hasProjects && <GoToProjects />}
+    >
+      {!hasProjects ? (
+        'Traces appear here once a project sends its first transaction.'
+      ) : filtered ? (
+        'Nothing matches these filters.'
+      ) : (
+        <>
+          Nothing was traced in the {period?.toLowerCase()}. SDKs send traces once tracing is on:
+          set <code className="font-mono text-xs">tracesSampleRate</code> in JavaScript or{' '}
+          <code className="font-mono text-xs">traces_sample_rate</code> in Python, between 0 and 1.
+        </>
       )}
-    </div>
+    </EmptyState>
   )
 }

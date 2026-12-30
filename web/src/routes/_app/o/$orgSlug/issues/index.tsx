@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { ArrowUpDown, ChevronDown, CircleCheck, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
+import { EmptyState, GoToProjects } from '@/components/empty-state'
 import { FormError } from '@/components/form'
 import {
   AssigneeMenu,
@@ -305,7 +306,7 @@ function Issues() {
             </ul>
           ) : (
             !issues.error && (
-              <EmptyState
+              <NoIssues
                 filters={filters}
                 hasProjects={!!projects.data?.length}
                 onShowAll={() => setFilters({ priority: prioritiesParam([]) })}
@@ -584,7 +585,7 @@ function SortMenu({
   )
 }
 
-function EmptyState({
+function NoIssues({
   filters,
   hasProjects,
   onShowAll,
@@ -593,7 +594,6 @@ function EmptyState({
   hasProjects: boolean
   onShowAll: () => void
 }) {
-  const org = useOrganization()
   const filtered =
     !!filters.query ||
     !!filters.assignee ||
@@ -616,26 +616,22 @@ function EmptyState({
     text = `There are no ${filters.status === 'all' ? '' : `${filters.status} `}issues.`
   }
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <CircleCheck className="size-5" />
-      </span>
-      <div className="grid gap-1">
-        <h2 className="font-semibold">{title}</h2>
-        <p className="max-w-sm text-sm text-muted-foreground">{text}</p>
-      </div>
-      {!hasProjects && (
-        <Button asChild size="sm" variant="outline">
-          <Link to="/o/$orgSlug/projects" params={{ orgSlug: org.slug }}>
-            Go to projects
-          </Link>
-        </Button>
-      )}
-      {hasProjects && somePriorities && (
-        <Button size="sm" variant="ghost" onClick={onShowAll}>
-          Show all priorities
-        </Button>
-      )}
-    </div>
+    <EmptyState
+      icon={CircleCheck}
+      title={title}
+      action={
+        !hasProjects ? (
+          <GoToProjects />
+        ) : (
+          somePriorities && (
+            <Button size="sm" variant="ghost" onClick={onShowAll}>
+              Show all priorities
+            </Button>
+          )
+        )
+      }
+    >
+      {text}
+    </EmptyState>
   )
 }

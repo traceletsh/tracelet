@@ -3,6 +3,7 @@ import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { BarChart } from '@/components/bar-chart'
+import { EmptyNote } from '@/components/empty-state'
 import { FormError } from '@/components/form'
 import { LevelMark, PriorityIcon } from '@/components/issues/issue-bits'
 import { Button } from '@/components/ui/button'
@@ -256,9 +257,9 @@ function TopIssues({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: str
             })}
           </ul>
         ) : (
-          <p className="border-t px-6 py-8 text-center text-sm text-muted-foreground">
+          <EmptyNote className="border-t">
             No unresolved issues of high or medium priority.
-          </p>
+          </EmptyNote>
         )}
       </CardContent>
     </Card>
@@ -307,10 +308,10 @@ function LatestReleases({ orgSlug, projectSlug }: { orgSlug: string; projectSlug
             ))}
           </ul>
         ) : (
-          <p className="border-t px-6 py-8 text-center text-sm text-muted-foreground">
+          <EmptyNote className="border-t">
             No releases yet. Set <code className="font-mono text-xs">release</code> in the SDK to
             see them here.
-          </p>
+          </EmptyNote>
         )}
       </CardContent>
     </Card>

@@ -4,6 +4,7 @@ import { CalendarClock, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { MonitorForm } from '@/components/crons/monitor-form'
 import { MonitorStateBadge, RunTimeline } from '@/components/crons/run-status'
+import { EmptyState, GoToProjects } from '@/components/empty-state'
 import { FormError } from '@/components/form'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
@@ -118,7 +119,7 @@ function Crons() {
           </ul>
         ) : (
           !monitors.error && (
-            <EmptyState filtered={filtered} hasProjects={!!projects.data?.length} />
+            <NoMonitors filtered={filtered} hasProjects={!!projects.data?.length} />
           )
         )}
       </div>
@@ -195,37 +196,25 @@ function MonitorItem({ row }: { row: MonitorRow }) {
   )
 }
 
-function EmptyState({ filtered, hasProjects }: { filtered: boolean; hasProjects: boolean }) {
-  const org = useOrganization()
+function NoMonitors({ filtered, hasProjects }: { filtered: boolean; hasProjects: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <CalendarClock className="size-5" />
-      </span>
-      <div className="grid gap-1">
-        <h2 className="font-semibold">{filtered ? 'No monitors' : 'No cron monitors yet'}</h2>
-        <p className="max-w-md text-sm text-muted-foreground">
-          {!hasProjects ? (
-            'Create a project first; its jobs report their runs with its DSN.'
-          ) : filtered ? (
-            'Nothing matches these filters.'
-          ) : (
-            <>
-              Wrap a job with the Sentry SDK's monitor helper, such as{' '}
-              <code className="font-mono text-xs">@monitor</code> in Python or{' '}
-              <code className="font-mono text-xs">Sentry.withMonitor</code> in Node, and it shows up
-              here after its first run. Tracelet then reports runs that fail, hang or never start.
-            </>
-          )}
-        </p>
-      </div>
-      {!hasProjects && (
-        <Button asChild size="sm" variant="outline">
-          <Link to="/o/$orgSlug/projects" params={{ orgSlug: org.slug }}>
-            Go to projects
-          </Link>
-        </Button>
+    <EmptyState
+      icon={CalendarClock}
+      title={filtered ? 'No monitors' : 'No cron monitors yet'}
+      action={!hasProjects && <GoToProjects />}
+    >
+      {!hasProjects ? (
+        'Create a project first; its jobs report their runs with its DSN.'
+      ) : filtered ? (
+        'Nothing matches these filters.'
+      ) : (
+        <>
+          Wrap a job with the Sentry SDK's monitor helper, such as{' '}
+          <code className="font-mono text-xs">@monitor</code> in Python or{' '}
+          <code className="font-mono text-xs">Sentry.withMonitor</code> in Node, and it shows up
+          here after its first run. Tracelet then reports runs that fail, hang or never start.
+        </>
       )}
-    </div>
+    </EmptyState>
   )
 }

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { FolderPlus, Plus } from 'lucide-react'
 import { useState } from 'react'
+import { EmptyState } from '@/components/empty-state'
 import { Field, FormError, formValues } from '@/components/form'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformPicker } from '@/components/platform-picker'
@@ -52,28 +53,24 @@ function Projects() {
           ))}
         </div>
       ) : (
-        projects.data && <EmptyState org={org} />
+        projects.data && <NoProjects org={org} />
       )}
     </div>
   )
 }
 
-function EmptyState({ org }: { org: Organization }) {
+function NoProjects({ org }: { org: Organization }) {
   return (
-    <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-16 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <FolderPlus className="size-5" />
-      </span>
-      <div className="grid gap-1">
-        <h2 className="font-semibold">No projects yet</h2>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          {canManage(org.role)
-            ? 'Create a project for each app or service you want to track errors for.'
-            : 'Ask an owner or admin of this organization to create one.'}
-        </p>
-      </div>
-      {canManage(org.role) && <CreateProjectDialog org={org} />}
-    </div>
+    <EmptyState
+      icon={FolderPlus}
+      title="No projects yet"
+      action={canManage(org.role) && <CreateProjectDialog org={org} />}
+      className="rounded-xl border"
+    >
+      {canManage(org.role)
+        ? 'Create a project for each app or service you want to track errors for.'
+        : 'Ask an owner or admin of this organization to create one.'}
+    </EmptyState>
   )
 }
 

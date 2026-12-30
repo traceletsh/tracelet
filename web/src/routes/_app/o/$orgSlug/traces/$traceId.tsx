@@ -3,6 +3,7 @@ import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-ro
 import { ArrowLeft, Check, CircleAlert, Copy, TriangleAlert } from 'lucide-react'
 import { useMemo } from 'react'
 import { useCopy } from '@/components/copy-field'
+import { EmptyNote } from '@/components/empty-state'
 import { TraceLogs } from '@/components/logs/trace-logs'
 import { ErrorList, SpanDetails, Waterfall } from '@/components/traces/waterfall'
 import { Button } from '@/components/ui/button'
@@ -119,10 +120,10 @@ function TracePage() {
           )}
         </div>
       ) : (
-        <p className="rounded-xl border px-6 py-12 text-center text-sm text-muted-foreground">
+        <EmptyNote className="rounded-xl border">
           No spans were received for this trace, only the errors above. Turn on tracing in the SDK
           to see where the time went.
-        </p>
+        </EmptyNote>
       )}
       {!trace.spans.length && <TraceLogs orgSlug={orgSlug} traceId={trace.trace_id} />}
     </div>

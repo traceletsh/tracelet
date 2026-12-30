@@ -1,12 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Tag } from 'lucide-react'
+import { EmptyState, GoToProjects } from '@/components/empty-state'
 import { FormError } from '@/components/form'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
 import { CrashFree } from '@/components/releases/health'
 import { EnvironmentFilter, PeriodFilter, ProjectFilter } from '@/components/scope-filters'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { listParam } from '@/lib/issues'
 import { preload } from '@/lib/preload'
@@ -120,7 +120,7 @@ function Releases() {
           </ul>
         ) : (
           !releases.error && (
-            <EmptyState filtered={filtered} hasProjects={!!projects.data?.length} />
+            <NoReleases filtered={filtered} hasProjects={!!projects.data?.length} />
           )
         )}
       </div>
@@ -194,36 +194,24 @@ function ReleaseItem({ release: r, period }: { release: ReleaseHealth; period: H
   )
 }
 
-function EmptyState({ filtered, hasProjects }: { filtered: boolean; hasProjects: boolean }) {
-  const org = useOrganization()
+function NoReleases({ filtered, hasProjects }: { filtered: boolean; hasProjects: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Tag className="size-5" />
-      </span>
-      <div className="grid gap-1">
-        <h2 className="font-semibold">{filtered ? 'No releases' : 'No releases yet'}</h2>
-        <p className="max-w-md text-sm text-muted-foreground">
-          {!hasProjects ? (
-            'Create a project first; releases appear once it sends events.'
-          ) : filtered ? (
-            'Nothing matches these filters.'
-          ) : (
-            <>
-              Set <code className="font-mono text-xs">release</code> in the SDK, such as your app's
-              version or commit. Each release then shows how many sessions and requests ended
-              without a crash, and the issues it brought.
-            </>
-          )}
-        </p>
-      </div>
-      {!hasProjects && (
-        <Button asChild size="sm" variant="outline">
-          <Link to="/o/$orgSlug/projects" params={{ orgSlug: org.slug }}>
-            Go to projects
-          </Link>
-        </Button>
+    <EmptyState
+      icon={Tag}
+      title={filtered ? 'No releases' : 'No releases yet'}
+      action={!hasProjects && <GoToProjects />}
+    >
+      {!hasProjects ? (
+        'Create a project first; releases appear once it sends events.'
+      ) : filtered ? (
+        'Nothing matches these filters.'
+      ) : (
+        <>
+          Set <code className="font-mono text-xs">release</code> in the SDK, such as your app's
+          version or commit. Each release then shows how many sessions and requests ended without a
+          crash, and the issues it brought.
+        </>
       )}
-    </div>
+    </EmptyState>
   )
 }

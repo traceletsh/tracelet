@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type * as React from 'react'
+import { EmptyNote } from '@/components/empty-state'
 import { FormError } from '@/components/form'
 import { LevelMark, PriorityIcon } from '@/components/issues/issue-bits'
 import { useOrganization } from '@/components/organization-context'
@@ -204,14 +205,14 @@ function Trend({ release: r, period }: { release: ReleaseDetail; period: HealthP
       </CardHeader>
       <CardContent>
         {counts.total === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
+          <EmptyNote>
             Nothing reported in this period. Sentry SDKs report on their own: browsers and mobile
             apps send a session per visit or run, servers count the requests they handle.
-          </p>
+          </EmptyNote>
         ) : counts.failed === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
+          <EmptyNote>
             None of its {counts.total.toLocaleString()} {unit[1]} crashed in this period.
-          </p>
+          </EmptyNote>
         ) : (
           <HealthChart bars={bars} unit={unit} byDay={period !== '24h'} className="h-48" />
         )}
@@ -279,9 +280,7 @@ function NewIssues({
             })}
           </ul>
         ) : (
-          <p className="border-t px-6 py-8 text-center text-sm text-muted-foreground">
-            No issues started in this release.
-          </p>
+          <EmptyNote className="border-t">No issues started in this release.</EmptyNote>
         )}
       </CardContent>
     </Card>
@@ -311,10 +310,10 @@ function Deploys({ release: r }: { release: ReleaseDetail }) {
             ))}
           </ul>
         ) : (
-          <p className="border-t px-6 py-8 text-center text-sm text-muted-foreground">
+          <EmptyNote className="border-t">
             No deploys recorded.{' '}
             <code className="font-mono text-xs">sentry-cli releases deploys</code> reports them.
-          </p>
+          </EmptyNote>
         )}
       </CardContent>
     </Card>

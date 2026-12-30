@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { EmptyNote } from '@/components/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { maxTraceLogs, traceLogsQuery } from '@/lib/logs'
 import { cn } from '@/lib/utils'
@@ -66,9 +67,9 @@ export function TraceLogs({
           />
         </div>
       ) : (
-        <p className="rounded-xl border px-4 py-6 text-center text-sm text-muted-foreground">
+        <EmptyNote className="rounded-xl border">
           No logs from this span or the spans below it.
-        </p>
+        </EmptyNote>
       )}
     </section>
   )

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { MonitorForm } from '@/components/crons/monitor-form'
 import { MonitorStateBadge, RunStatusLabel, RunTimeline } from '@/components/crons/run-status'
+import { EmptyNote } from '@/components/empty-state'
 import { FormError } from '@/components/form'
 import { LoadMore } from '@/components/load-more'
 import { useOrganization } from '@/components/organization-context'
@@ -239,9 +240,7 @@ function Runs({ monitorId, environment }: { monitorId: string; environment: stri
             ))}
           </ul>
         ) : (
-          <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-            No runs in {environment} yet.
-          </p>
+          <EmptyNote>No runs in {environment} yet.</EmptyNote>
         )}
       </div>
       <LoadMore
