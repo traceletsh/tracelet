@@ -3,6 +3,7 @@ package otlp
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,8 +59,10 @@ func readExport(resourceSpans []*tracepb.ResourceSpans, maxSpans int) *export {
 				i := len(x.spans)
 				x.spans = append(x.spans, sp)
 				x.resources = append(x.resources, res)
+				recorded := 0
 				for j, e := range s.GetEvents() {
-					if e.GetName() == "exception" {
+					if e.GetName() == "exception" && recorded < maxSpanFailures && len(x.failures) < maxFailures {
+						recorded++
 						f := readFailure(i, e, sp, res)
 						f.event = j
 						x.failures = append(x.failures, f)
@@ -148,6 +151,15 @@ func readFailure(i int, e *tracepb.Span_Event, sp span.Span, res *resource) *fai
 
 func (f *failure) raised() event.Exception { return f.chain[len(f.chain)-1] }
 
+// Bounds on the exceptions read of one export, so a crafted export cannot make merging them
+// slow: only so many per span and in all, ancestors this far up, and chains this long.
+const (
+	maxSpanFailures = 16
+	maxFailures     = 1000
+	maxMergeHops    = 64
+	maxChain        = 32
+)
+
 // minQuotedLength is how long a message must be to recognize it inside a wrapping error's.
 const minQuotedLength = 8
 
@@ -173,35 +185,38 @@ func (x *export) mergeFailures() {
 	for _, f := range x.failures {
 		bySpan[f.span] = append(bySpan[f.span], f)
 	}
-	ancestors := func(i int) []int {
-		var out []int
-		seen := map[int]bool{i: true}
-		for {
-			sp := x.spans[i]
-			p, ok := index[key(sp.TraceID, sp.ParentSpanID)]
-			if sp.ParentSpanID == "" || !ok || seen[p] {
-				return out
-			}
-			seen[p] = true
-			out = append(out, p)
-			i = p
+	parent := func(i int) (int, bool) {
+		sp := x.spans[i]
+		if sp.ParentSpanID == "" {
+			return 0, false
 		}
+		p, ok := index[key(sp.TraceID, sp.ParentSpanID)]
+		return p, ok && p != i
 	}
 	// Inner recordings first, so a chain gathered on one span moves on to the next one out.
 	depth := map[int]int{}
 	for i := range bySpan {
-		depth[i] = len(ancestors(i))
+		d, j := 0, i
+		for p, ok := parent(j); ok && d < maxMergeHops; p, ok = parent(j) {
+			d, j = d+1, p
+		}
+		depth[i] = d
 	}
-	order := make([]*failure, len(x.failures))
-	copy(order, x.failures)
-	sortByDepth(order, depth)
+	order := slices.Clone(x.failures)
+	slices.SortStableFunc(order, func(a, b *failure) int { return depth[b.span] - depth[a.span] })
 	for _, f := range order {
-		for _, a := range ancestors(f.span) {
+		a := f.span
+		for hops := 0; hops < maxMergeHops; hops++ {
+			p, ok := parent(a)
+			if !ok {
+				break
+			}
+			a = p
 			outer := firstIncluding(bySpan[a], f.raised())
 			if outer == nil {
 				continue
 			}
-			if !outerHasChain(outer, f) {
+			if !outerHasChain(outer, f) && len(outer.chain)+len(f.chain) <= maxChain {
 				outer.chain = append(append([]event.Exception{}, f.chain...), outer.chain...)
 			}
 			f.merged = true
@@ -229,14 +244,6 @@ func outerHasChain(outer, inner *failure) bool {
 		}
 	}
 	return false
-}
-
-func sortByDepth(fs []*failure, depth map[int]int) {
-	for i := 1; i < len(fs); i++ {
-		for j := i; j > 0 && depth[fs[j].span] > depth[fs[j-1].span]; j-- {
-			fs[j], fs[j-1] = fs[j-1], fs[j]
-		}
-	}
 }
 
 // platforms maps telemetry.sdk.language to the platform events name.

@@ -1,6 +1,7 @@
 package otlp
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"slices"
@@ -262,5 +263,30 @@ func TestSplitExport(t *testing.T) {
 	a, b := early.errorEvents(), together.errorEvents()
 	if len(a) != 1 || len(b) != 1 || a[0].EventID != b[0].EventID {
 		t.Errorf("event IDs differ: %v, %v", a, b)
+	}
+}
+
+func TestExceptionLimits(t *testing.T) {
+	trace := []byte("0123456789abcdef")
+	var spans []*tracepb.Span
+	for i := range 2000 {
+		s := &tracepb.Span{TraceId: trace, SpanId: []byte(fmt.Sprintf("%08d", i)), StartTimeUnixNano: 1, Flags: flagRemoteKnown}
+		if i > 0 {
+			s.ParentSpanId = []byte(fmt.Sprintf("%08d", i-1))
+		}
+		for j := range 20 {
+			s.Events = append(s.Events, &tracepb.Span_Event{Name: "exception", Attributes: kvs("exception.type", "E", "exception.message", fmt.Sprintf("failure %d in span %d", j, i))})
+		}
+		spans = append(spans, s)
+	}
+	x := readExport([]*tracepb.ResourceSpans{{ScopeSpans: []*tracepb.ScopeSpans{{Spans: spans}}}}, 10000)
+	if len(x.failures) != maxFailures || x.failures[maxSpanFailures].span != 1 {
+		t.Fatalf("failures = %d, the 17th from span %d", len(x.failures), x.failures[maxSpanFailures].span)
+	}
+	x.mergeFailures()
+	for _, e := range x.errorEvents() {
+		if len(e.Exceptions) > maxChain {
+			t.Fatalf("chain of %d", len(e.Exceptions))
+		}
 	}
 }
