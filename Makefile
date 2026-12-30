@@ -8,8 +8,14 @@ GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v
 PNPM ?= pnpm
 POSTGRES_IMAGE ?= postgres:17-alpine
 S3_IMAGE ?= chrislusf/seaweedfs:4.59
+COVER_DIR ?=
+COVER_MIN ?= 87
 
-.PHONY: build run dev test test-sqlite test-postgres test-s3 fmt lint check clean docker web-install web-dev web-build web-check web-test web-fmt
+# With COVER_DIR set, a test target records coverage in COVER_DIR/<suite> for cover-report.
+cover_args = $(if $(COVER_DIR),-cover -args -test.gocoverdir=$(abspath $(COVER_DIR))/$(1))
+cover_mkdir = $(if $(COVER_DIR),mkdir -p $(COVER_DIR)/$(1))
+
+.PHONY: build run dev test test-sqlite test-postgres test-s3 cover cover-report fmt lint check clean docker web-install web-dev web-build web-check web-test web-fmt
 
 build: web-build
 	CGO_ENABLED=0 go build -tags webui -trimpath -ldflags "$(LDFLAGS)" -o bin/tracelet ./cmd/tracelet
@@ -26,12 +32,14 @@ dev:
 test: test-sqlite test-postgres test-s3 web-test
 
 test-sqlite:
-	TRACELET_TEST_DATABASE_URL= go test -race ./...
+	$(call cover_mkdir,sqlite)
+	TRACELET_TEST_DATABASE_URL= go test -race ./... $(call cover_args,sqlite)
 
 # Uses TRACELET_TEST_POSTGRES_URL if set (CI); otherwise starts a throwaway Postgres container.
 test-postgres:
+	$(call cover_mkdir,postgres)
 ifdef TRACELET_TEST_POSTGRES_URL
-	TRACELET_TEST_DATABASE_URL='$(TRACELET_TEST_POSTGRES_URL)' go test -race ./...
+	TRACELET_TEST_DATABASE_URL='$(TRACELET_TEST_POSTGRES_URL)' go test -race ./... $(call cover_args,postgres)
 else
 	@set -e; \
 	cid=$$(docker run -d --rm -e POSTGRES_USER=tracelet -e POSTGRES_PASSWORD=tracelet \
@@ -44,14 +52,15 @@ else
 		sleep 1; \
 	done; \
 	echo "go test -race ./... against postgres on 127.0.0.1:$$port"; \
-	TRACELET_TEST_DATABASE_URL="postgres://tracelet:tracelet@127.0.0.1:$$port/tracelet?sslmode=disable" go test -race ./...
+	TRACELET_TEST_DATABASE_URL="postgres://tracelet:tracelet@127.0.0.1:$$port/tracelet?sslmode=disable" go test -race ./... $(call cover_args,postgres)
 endif
 
 # Uses TRACELET_TEST_S3_URL if set; otherwise starts a throwaway SeaweedFS, which serves S3 and
 # accepts any keys.
 test-s3:
+	$(call cover_mkdir,s3)
 ifdef TRACELET_TEST_S3_URL
-	go test -race -count=1 -run TestS3 ./internal/blob
+	go test -race -count=1 -run TestS3 ./internal/blob $(call cover_args,s3)
 else
 	@set -e; \
 	cid=$$(docker run -d --rm -p 127.0.0.1::8333 $(S3_IMAGE) server -s3); \
@@ -63,8 +72,20 @@ else
 		sleep 1; \
 	done; \
 	echo "go test -run TestS3 ./internal/blob against s3 on 127.0.0.1:$$port"; \
-	TRACELET_TEST_S3_URL="http://tracelet:tracelet@127.0.0.1:$$port/tracelet-test" go test -race -count=1 -run TestS3 ./internal/blob
+	TRACELET_TEST_S3_URL="http://tracelet:tracelet@127.0.0.1:$$port/tracelet-test" go test -race -count=1 -run TestS3 ./internal/blob $(call cover_args,s3)
 endif
+
+cover:
+	rm -rf coverage
+	$(MAKE) test-sqlite test-postgres test-s3 COVER_DIR=coverage
+	$(MAKE) cover-report COVER_DIR=coverage
+
+cover-report:
+	go tool covdata textfmt -i=$$(ls -d $(COVER_DIR)/*/ | paste -sd, -) -o $(COVER_DIR)/coverage.out
+	@total=$$(go tool cover -func=$(COVER_DIR)/coverage.out | tail -1 | awk '{print $$NF}' | tr -d %); \
+	echo "Go coverage: $$total% (minimum $(COVER_MIN)%)"; \
+	echo "go tool cover -html=$(COVER_DIR)/coverage.out shows it by line."; \
+	awk -v t=$$total -v m=$(COVER_MIN) 'BEGIN { exit !(t >= m) }' || { echo "Coverage fell below $(COVER_MIN)%." >&2; exit 1; }
 
 fmt: web-fmt
 	$(GOLANGCI_LINT) fmt
@@ -76,7 +97,7 @@ lint: web-check
 check: lint test
 
 clean:
-	rm -rf bin web/dist
+	rm -rf bin web/dist coverage
 
 DOCKER_IMAGE ?= tracelet:dev
 

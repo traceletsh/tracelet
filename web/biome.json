@@ -4,6 +4,7 @@
     "includes": [
       "**",
       "!dist",
+      "!coverage",
       "!src/routeTree.gen.ts",
       "!src/assets/platforms",
       "!src/assets/channels"

@@ -29,5 +29,12 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/routeTree.gen.ts', 'src/test/**', 'src/**/*.test.{ts,tsx}'],
+      reporter: ['text-summary', 'html'],
+      thresholds: { statements: 37, branches: 33, functions: 25, lines: 36 },
+    },
   },
 })
