@@ -35,6 +35,9 @@ function toSearch(f: ReleaseFilters): ReleaseSearch {
 }
 
 export const Route = createFileRoute('/_app/o/$orgSlug/releases/')({
+  staticData: {
+    crumbs: () => [{ label: 'Releases' }],
+  },
   validateSearch: (search): ReleaseSearch => toSearch(parseReleaseFilters(search)),
   loaderDeps: ({ search }) => parseReleaseFilters(search),
   loader: ({ context, params, deps }) =>

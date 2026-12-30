@@ -24,6 +24,9 @@ import { preload } from '@/lib/preload'
 import { createProject, type Platform, projectsQuery } from '@/lib/projects'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/')({
+  staticData: {
+    crumbs: () => [{ label: 'Projects' }],
+  },
   loader: ({ context, params }) => preload(context.queryClient, projectsQuery(params.orgSlug)),
   component: Projects,
 })

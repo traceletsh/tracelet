@@ -76,6 +76,9 @@ function toSearch(f: LogFilters): LogSearch {
 }
 
 export const Route = createFileRoute('/_app/o/$orgSlug/logs/')({
+  staticData: {
+    crumbs: () => [{ label: 'Logs' }],
+  },
   validateSearch: (search): LogSearch => toSearch(parseLogFilters(search)),
   loaderDeps: ({ search }) => parseLogFilters(search),
   loader: ({ context, params, deps }) =>

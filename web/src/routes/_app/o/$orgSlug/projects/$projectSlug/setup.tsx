@@ -17,6 +17,9 @@ import { timeAgo } from '@/lib/time'
 import { otelSetupQuery, parseTraceFilters, tracesQuery } from '@/lib/traces'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug/setup')({
+  staticData: {
+    crumbs: () => [{ label: 'Setup' }],
+  },
   validateSearch: (search: Record<string, unknown>): { via?: 'otel' } =>
     search.via === 'otel' ? { via: 'otel' } : {},
   component: Setup,

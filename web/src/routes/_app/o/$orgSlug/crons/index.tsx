@@ -33,6 +33,9 @@ function toSearch(f: MonitorFilters): CronSearch {
 }
 
 export const Route = createFileRoute('/_app/o/$orgSlug/crons/')({
+  staticData: {
+    crumbs: () => [{ label: 'Crons' }],
+  },
   validateSearch: (search): CronSearch => toSearch(parseMonitorFilters(search)),
   loaderDeps: ({ search }) => parseMonitorFilters(search),
   loader: ({ context, params, deps }) =>

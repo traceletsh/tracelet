@@ -13,6 +13,12 @@ import { formatDuration, projectColor, traceQuery, waterfall } from '@/lib/trace
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/traces/$traceId')({
+  staticData: {
+    crumbs: (p) => [
+      { label: 'Traces', to: '/o/$orgSlug/traces' },
+      { label: <span className="font-mono">{p.traceId.slice(0, 8)}</span> },
+    ],
+  },
   validateSearch: (search): { span?: string } => ({
     span: typeof search.span === 'string' && search.span ? search.span : undefined,
   }),

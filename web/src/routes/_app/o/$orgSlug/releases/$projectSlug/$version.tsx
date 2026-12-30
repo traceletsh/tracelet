@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type * as React from 'react'
+import { ProjectName } from '@/components/breadcrumbs'
 import { EmptyNote } from '@/components/empty-state'
 import { FormError } from '@/components/form'
 import { LevelMark, PriorityIcon } from '@/components/issues/issue-bits'
@@ -32,6 +33,16 @@ import { cn } from '@/lib/utils'
 type DetailSearch = { environment?: string; period?: HealthPeriod }
 
 export const Route = createFileRoute('/_app/o/$orgSlug/releases/$projectSlug/$version')({
+  staticData: {
+    crumbs: (p) => [
+      { label: 'Releases', to: '/o/$orgSlug/releases' },
+      {
+        label: <ProjectName orgSlug={p.orgSlug} slug={p.projectSlug} />,
+        to: '/o/$orgSlug/projects/$projectSlug',
+      },
+      { label: <span className="font-mono">{p.version}</span> },
+    ],
+  },
   validateSearch: (search): DetailSearch => {
     const f = parseReleaseFilters(search)
     return {

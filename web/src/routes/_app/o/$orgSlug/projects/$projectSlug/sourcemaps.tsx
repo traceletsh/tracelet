@@ -27,6 +27,9 @@ import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug/sourcemaps')({
+  staticData: {
+    crumbs: () => [{ label: 'Source maps' }],
+  },
   loader: ({ context, params }) =>
     Promise.all([
       preload(context.queryClient, sourceMapSetupQuery(params.orgSlug, params.projectSlug)),

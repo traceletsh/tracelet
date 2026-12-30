@@ -48,6 +48,9 @@ import {
 import { preload } from '@/lib/preload'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/members')({
+  staticData: {
+    crumbs: () => [{ label: 'Members' }],
+  },
   loader: ({ context, params }) => {
     const me = context.queryClient.getQueryData(meQuery.queryKey)
     const role = me?.organizations.find((o) => o.slug === params.orgSlug)?.role

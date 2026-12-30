@@ -5,6 +5,9 @@ import { setTheme, type Theme, themes, useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/appearance')({
+  staticData: {
+    crumbs: () => [{ label: 'Appearance' }],
+  },
   component: AppearanceSettings,
 })
 

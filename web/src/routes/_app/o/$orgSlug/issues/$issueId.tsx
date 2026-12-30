@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { IssueName } from '@/components/breadcrumbs'
 import { CodeBlock } from '@/components/code-block'
 import { useCopy } from '@/components/copy-field'
 import { FormError } from '@/components/form'
@@ -62,6 +63,12 @@ import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/issues/$issueId')({
+  staticData: {
+    crumbs: (p) => [
+      { label: 'Issues', to: '/o/$orgSlug/issues' },
+      { label: <IssueName orgSlug={p.orgSlug} id={p.issueId} /> },
+    ],
+  },
   validateSearch: (search): { event?: string } => ({
     event: typeof search.event === 'string' && search.event ? search.event : undefined,
   }),

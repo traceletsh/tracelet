@@ -5,6 +5,9 @@ import { TabNav, tabLinkClass } from '@/components/tab-nav'
 import { canManage } from '@/lib/auth'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings')({
+  staticData: {
+    crumbs: () => [{ label: 'Settings', to: '/o/$orgSlug/settings' }],
+  },
   component: SettingsLayout,
 })
 

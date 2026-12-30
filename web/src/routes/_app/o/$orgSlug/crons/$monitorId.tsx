@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Bell, BellOff, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { MonitorName } from '@/components/breadcrumbs'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { MonitorForm } from '@/components/crons/monitor-form'
 import { MonitorStateBadge, RunStatusLabel, RunTimeline } from '@/components/crons/run-status'
@@ -35,6 +36,12 @@ import { formatDuration } from '@/lib/traces'
 type MonitorSearch = { environment?: string }
 
 export const Route = createFileRoute('/_app/o/$orgSlug/crons/$monitorId')({
+  staticData: {
+    crumbs: (p) => [
+      { label: 'Crons', to: '/o/$orgSlug/crons' },
+      { label: <MonitorName orgSlug={p.orgSlug} id={p.monitorId} /> },
+    ],
+  },
   validateSearch: (search): MonitorSearch => ({
     environment:
       typeof search.environment === 'string' && search.environment ? search.environment : undefined,

@@ -91,6 +91,9 @@ function toSearch(f: IssueFilters): IssueSearch {
 }
 
 export const Route = createFileRoute('/_app/o/$orgSlug/issues/')({
+  staticData: {
+    crumbs: () => [{ label: 'Issues' }],
+  },
   validateSearch: (search): IssueSearch => toSearch(parseIssueFilters(search)),
   beforeLoad: async ({ context, params, search }) => {
     const scope = rememberedScope(params.orgSlug, search)

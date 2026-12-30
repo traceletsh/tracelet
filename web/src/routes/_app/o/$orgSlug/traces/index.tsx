@@ -62,6 +62,9 @@ function toSearch(f: TraceFilters): TraceSearch {
 }
 
 export const Route = createFileRoute('/_app/o/$orgSlug/traces/')({
+  staticData: {
+    crumbs: () => [{ label: 'Traces' }],
+  },
   validateSearch: (search): TraceSearch => toSearch(parseTraceFilters(search)),
   loaderDeps: ({ search }) => parseTraceFilters(search),
   loader: ({ context, params, deps }) =>

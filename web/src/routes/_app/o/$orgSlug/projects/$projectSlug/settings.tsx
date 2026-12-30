@@ -67,6 +67,9 @@ import {
 import { useProject } from '../$projectSlug'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug/settings')({
+  staticData: {
+    crumbs: () => [{ label: 'Settings' }],
+  },
   component: ProjectSettings,
 })
 

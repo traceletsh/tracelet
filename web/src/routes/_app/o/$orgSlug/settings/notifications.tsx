@@ -25,6 +25,9 @@ import {
 import { preload } from '@/lib/preload'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/notifications')({
+  staticData: {
+    crumbs: () => [{ label: 'Notifications' }],
+  },
   loader: ({ context, params }) =>
     preload(context.queryClient, notificationsQuery(params.orgSlug), instanceQuery),
   component: NotificationSettings,

@@ -48,6 +48,9 @@ import {
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/tokens')({
+  staticData: {
+    crumbs: () => [{ label: 'API tokens' }],
+  },
   loader: ({ context, params }) => {
     const me = context.queryClient.getQueryData(meQuery.queryKey)
     const role = me?.organizations.find((o) => o.slug === params.orgSlug)?.role

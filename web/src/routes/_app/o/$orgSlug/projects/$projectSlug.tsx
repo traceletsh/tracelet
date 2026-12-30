@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { ProjectName } from '@/components/breadcrumbs'
 import { PageTransition } from '@/components/page-transition'
 import { PlatformIcon } from '@/components/platform-icon'
 import { TabNav, tabLinkClass } from '@/components/tab-nav'
@@ -8,6 +9,15 @@ import { platformLabel, projectKeysQuery, projectQuery } from '@/lib/projects'
 import { usesSourceMaps } from '@/lib/sourcemaps'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug')({
+  staticData: {
+    crumbs: (p) => [
+      { label: 'Projects', to: '/o/$orgSlug/projects' },
+      {
+        label: <ProjectName orgSlug={p.orgSlug} slug={p.projectSlug} />,
+        to: '/o/$orgSlug/projects/$projectSlug',
+      },
+    ],
+  },
   loader: async ({ context, params }) => {
     const keys = preload(context.queryClient, projectKeysQuery(params.orgSlug, params.projectSlug))
     await ensureFound(context.queryClient, projectQuery(params.orgSlug, params.projectSlug))

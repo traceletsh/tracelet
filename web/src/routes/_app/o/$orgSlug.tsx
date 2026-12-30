@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useRouterState } from '@tanstack/react-router'
 import {
   Bug,
@@ -14,8 +13,9 @@ import {
   Settings,
   Tag,
 } from 'lucide-react'
-import { Fragment, type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { LogoMark } from '@/components/auth-layout'
+import { Breadcrumbs } from '@/components/breadcrumbs'
 import { NameAvatar } from '@/components/name-avatar'
 import { OrganizationContext, useOrganization } from '@/components/organization-context'
 import { PageTransition } from '@/components/page-transition'
@@ -47,9 +47,6 @@ import {
 } from '@/components/ui/sidebar'
 import { useLogout } from '@/components/use-logout'
 import { type Me, meQuery, type Organization, useMe } from '@/lib/auth'
-import { issueQuery } from '@/lib/issues'
-import { monitorQuery } from '@/lib/monitors'
-import { projectQuery } from '@/lib/projects'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/o/$orgSlug')({
@@ -88,7 +85,7 @@ function OrganizationShell() {
           <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-            <Breadcrumb />
+            <Breadcrumbs />
           </header>
           <div className="flex-1 p-4 md:p-8">
             <PageTransition />
@@ -97,136 +94,6 @@ function OrganizationShell() {
       </SidebarProvider>
     </OrganizationContext>
   )
-}
-
-// Breadcrumb names the page from the URL below the organization, e.g. Projects / web / Settings.
-function Breadcrumb() {
-  const org = useOrganization()
-  const base = `/o/${org.slug}`
-  const pathname = useRouterState({ select: (s) => s.location.pathname }).replace(/\/$/, '')
-  const [section, slug, sub] = pathname.slice(base.length + 1).split('/')
-
-  const crumbs: ReactNode[] = []
-  if (section === 'issues') {
-    crumbs.push(
-      slug ? (
-        <Link
-          to="/o/$orgSlug/issues"
-          params={{ orgSlug: org.slug }}
-          className="hover:text-foreground"
-        >
-          Issues
-        </Link>
-      ) : (
-        'Issues'
-      ),
-    )
-    if (slug) crumbs.push(<IssueName orgSlug={org.slug} id={slug} />)
-  } else if (section === 'traces') {
-    crumbs.push(
-      slug ? (
-        <Link
-          to="/o/$orgSlug/traces"
-          params={{ orgSlug: org.slug }}
-          className="hover:text-foreground"
-        >
-          Traces
-        </Link>
-      ) : (
-        'Traces'
-      ),
-    )
-    if (slug) crumbs.push(<span className="font-mono">{slug.slice(0, 8)}</span>)
-  } else if (section === 'logs') {
-    crumbs.push('Logs')
-  } else if (section === 'crons') {
-    crumbs.push(
-      slug ? (
-        <Link
-          to="/o/$orgSlug/crons"
-          params={{ orgSlug: org.slug }}
-          className="hover:text-foreground"
-        >
-          Crons
-        </Link>
-      ) : (
-        'Crons'
-      ),
-    )
-    if (slug) crumbs.push(<MonitorName orgSlug={org.slug} id={slug} />)
-  } else if (section === 'releases') {
-    crumbs.push(
-      slug ? (
-        <Link
-          to="/o/$orgSlug/releases"
-          params={{ orgSlug: org.slug }}
-          className="hover:text-foreground"
-        >
-          Releases
-        </Link>
-      ) : (
-        'Releases'
-      ),
-    )
-    if (slug && sub) crumbs.push(<span className="font-mono">{decodeURIComponent(sub)}</span>)
-  } else if (section === 'projects') {
-    crumbs.push(
-      slug ? (
-        <Link
-          to="/o/$orgSlug/projects"
-          params={{ orgSlug: org.slug }}
-          className="hover:text-foreground"
-        >
-          Projects
-        </Link>
-      ) : (
-        'Projects'
-      ),
-    )
-    if (slug) crumbs.push(<ProjectName orgSlug={org.slug} slug={slug} />)
-    if (slug && sub === 'settings') crumbs.push('Settings')
-    if (slug && sub === 'setup') crumbs.push('Setup')
-  } else if (section === 'settings') {
-    crumbs.push('Settings')
-    if (slug === 'members') crumbs.push('Members')
-    if (slug === 'appearance') crumbs.push('Appearance')
-  } else {
-    crumbs.push('Overview')
-  }
-
-  return (
-    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
-      <span className="truncate text-muted-foreground">{org.name}</span>
-      {crumbs.map((c, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: crumbs are positional
-        <Fragment key={i}>
-          <span className="text-muted-foreground/50">/</span>
-          <span
-            className={
-              i === crumbs.length - 1 ? 'truncate font-medium' : 'truncate text-muted-foreground'
-            }
-          >
-            {c}
-          </span>
-        </Fragment>
-      ))}
-    </nav>
-  )
-}
-
-function ProjectName({ orgSlug, slug }: { orgSlug: string; slug: string }) {
-  const project = useQuery({ ...projectQuery(orgSlug, slug), enabled: false })
-  return project.data?.name ?? slug
-}
-
-function MonitorName({ orgSlug, id }: { orgSlug: string; id: string }) {
-  const monitor = useQuery({ ...monitorQuery(orgSlug, id), enabled: false })
-  return monitor.data?.name ?? id
-}
-
-function IssueName({ orgSlug, id }: { orgSlug: string; id: string }) {
-  const issue = useQuery({ ...issueQuery(orgSlug, id), enabled: false })
-  return issue.data?.short_id ?? id
 }
 
 // The page you are on is marked in the brand colour, like the dot in the logo.
