@@ -29,6 +29,8 @@ type env struct {
 	api   *API
 	srv   *httptest.Server
 	store *store.Store
+	// artifacts stores source map uploads, which come in through the Sentry API.
+	artifacts *artifact.Service
 
 	mu  sync.Mutex
 	now time.Time
@@ -64,15 +66,13 @@ func newEnv(t *testing.T, modify ...func(*config.Auth)) *env {
 		Logger:      slog.New(slog.DiscardHandler),
 		Passwords:   auth.PasswordParams{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
 		KeysChanged: func() { keyChanges.Add(1) },
-		Artifacts: &artifact.Service{
-			Store: st, Blobs: blob.NewDatabase(d), Logger: slog.New(slog.DiscardHandler), MaxBundleSize: 1 << 20,
-		},
-		MaxBundleSize: 1 << 20,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, api: a, store: st, now: time.Now(), keyChanges: keyChanges}
+	e := &env{t: t, api: a, store: st, now: time.Now(), keyChanges: keyChanges, artifacts: &artifact.Service{
+		Store: st, Blobs: blob.NewDatabase(d), Logger: slog.New(slog.DiscardHandler), MaxBundleSize: 1 << 20,
+	}}
 	a.now = e.clock
 	st.SetClock(e.clock)
 	e.srv = httptest.NewServer(a)

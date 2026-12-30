@@ -29,6 +29,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/logging"
 	"github.com/traceletsh/tracelet/internal/notify"
 	"github.com/traceletsh/tracelet/internal/queue"
+	"github.com/traceletsh/tracelet/internal/sentryapi"
 	"github.com/traceletsh/tracelet/internal/server"
 	"github.com/traceletsh/tracelet/internal/sourcemap"
 	"github.com/traceletsh/tracelet/internal/store"
@@ -230,16 +231,21 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		WeeklySummary: api.WeeklySummary{
 			Enabled: weeklySummary, Day: cfg.WeeklySummary.Day, Hour: cfg.WeeklySummary.Hour,
 		},
-		Artifacts: &artifact.Service{
-			Store: st, Blobs: blobs, Logger: logger, TempDir: tempDir, MaxBundleSize: cfg.SourceMaps.MaxBundleSize,
-			MaxFiles: cfg.SourceMaps.MaxFiles, MaxFileSize: cfg.SourceMaps.MaxFileSize,
-		},
-		MaxBundleSize:      cfg.SourceMaps.MaxBundleSize,
 		SourceMapRetention: cfg.SourceMaps.Retention,
 	})
 	if err != nil {
 		return err
 	}
+	sentryAPI := sentryapi.New(sentryapi.Options{
+		Store:     st,
+		PublicURL: cfg.PublicURL,
+		Logger:    logger,
+		Artifacts: &artifact.Service{
+			Store: st, Blobs: blobs, Logger: logger, TempDir: tempDir, MaxBundleSize: cfg.SourceMaps.MaxBundleSize,
+			MaxFiles: cfg.SourceMaps.MaxFiles, MaxFileSize: cfg.SourceMaps.MaxFileSize,
+		},
+		MaxBundleSize: cfg.SourceMaps.MaxBundleSize,
+	})
 	// One limiter, so a key's limit counts its errors from every protocol together.
 	limiter := ingest.NewRateLimiter()
 	gate := ingest.NewGate(cfg.Ingest.MaxConcurrentRequests)
@@ -276,7 +282,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		ui = webui.Handler(web.Dist())
 	}
 
-	srv := server.New(cfg.HTTP, logger, apiHandler, ui, sentryIngest.Register, otlpIngest.Register)
+	srv := server.New(cfg.HTTP, logger, apiHandler, ui, sentryAPI.Register, sentryIngest.Register, otlpIngest.Register)
 	if !cfg.OTLP.GRPCEnabled {
 		return srv.Run(ctx)
 	}

@@ -19,7 +19,6 @@ const (
 	signedIn
 	member
 	admin
-	token
 )
 
 // A route missing here fails TestRouteAccess, so none is added without deciding who reaches it.
@@ -107,19 +106,6 @@ var routeAccess = map[string]access{
 	"POST /api/v1/organizations/{org}/alerts/rules":                   admin,
 	"PATCH /api/v1/organizations/{org}/alerts/rules/{rule}":           admin,
 	"DELETE /api/v1/organizations/{org}/alerts/rules/{rule}":          admin,
-
-	"GET /api/0/organizations/{org}/{$}":                             token,
-	"GET /api/0/organizations/{org}/chunk-upload/":                   token,
-	"POST /api/0/organizations/{org}/chunk-upload/":                  token,
-	"POST /api/0/organizations/{org}/artifactbundle/assemble/":       token,
-	"POST /api/0/organizations/{org}/releases/{$}":                   token,
-	"GET /api/0/organizations/{org}/releases/{version}/{$}":          token,
-	"PUT /api/0/organizations/{org}/releases/{version}/{$}":          token,
-	"POST /api/0/organizations/{org}/releases/{version}/deploys/{$}": token,
-	"POST /api/0/projects/{org}/{project}/releases/{$}":              token,
-	"GET /api/0/projects/{org}/{project}/releases/{version}/{$}":     token,
-	"PUT /api/0/projects/{org}/{project}/releases/{version}/{$}":     token,
-	"GET /api/0/organizations/{org}/repos/{$}":                       token,
 }
 
 // bodies are requests a route checks before the caller's role.
@@ -127,7 +113,7 @@ var bodies = map[string]any{
 	"PATCH /api/v1/organizations/{org}/members/{user}": map[string]string{"role": "member"},
 }
 
-var catchAll = []string{"/api/", "/api/0/"}
+var catchAll = []string{"/api/"}
 
 type patterns []string
 
@@ -138,7 +124,6 @@ type accessSeed struct {
 	owner, adminC, memberC *client
 	outsider               *client
 	ids                    map[string]string
-	token, betaToken       string
 }
 
 func newAccessSeed(t *testing.T) *accessSeed {
@@ -182,9 +167,8 @@ func newAccessSeed(t *testing.T) *accessSeed {
 		map[string]string{"kind": "webhook", "name": "Hook", "url": "https://hook.example.com/in"}).decode(t, &ch)
 	var rule ruleJSON
 	s.owner.expect(http.StatusCreated, "POST", org+"/alerts/rules", map[string]any{"name": "New", "on_new_issue": true, "channel_ids": []int64{ch.ID}}).decode(t, &rule)
-	var tok, betaTok tokenJSON
+	var tok tokenJSON
 	s.owner.expect(http.StatusCreated, "POST", org+"/tokens", map[string]any{"name": "CI"}).decode(t, &tok)
-	s.outsider.expect(http.StatusCreated, "POST", "/api/v1/organizations/"+beta.Slug+"/tokens", map[string]any{"name": "CI"}).decode(t, &betaTok)
 	var inv inviteJSON
 	s.owner.expect(http.StatusCreated, "POST", org+"/invites", inviteRequest{Email: "later@acme.test", Role: store.RoleMember}).decode(t, &inv)
 	alpha, err := e.store.ProjectByID(t.Context(), shop.ID)
@@ -209,7 +193,6 @@ func newAccessSeed(t *testing.T) *accessSeed {
 		t.Fatalf("issues %+v, admin %d", list.Issues, adminID)
 	}
 
-	s.token, s.betaToken = tok.Token, betaTok.Token
 	s.ids = map[string]string{
 		"beta":    beta.Slug,
 		"project": shop.Slug,
@@ -243,8 +226,6 @@ func (s *accessSeed) path(pattern, org string) (method, path string) {
 	return method, path
 }
 
-func withToken(t string) []string { return []string{"Authorization", "Bearer " + t} }
-
 // Writes are only checked for being refused; the feature tests make them.
 func TestRouteAccess(t *testing.T) {
 	var registered patterns
@@ -276,23 +257,14 @@ func TestRouteAccess(t *testing.T) {
 		if !ok {
 			body = map[string]any{}
 		}
-		check := func(c *client, want int, headers ...string) {
+		check := func(c *client, want int) {
 			t.Helper()
-			r := c.do(method, path, body, headers...)
+			r := c.do(method, path, body)
 			if r.status != want {
 				t.Errorf("%s %s: %d %s, want %d", method, path, r.status, r.body, want)
 			}
 		}
 		switch who {
-		case token:
-			check(anonymous, http.StatusUnauthorized)
-			check(anonymous, http.StatusNotFound, withToken(s.betaToken)...)
-			if method == http.MethodGet && !strings.HasSuffix(path, "/repos/") {
-				if r := anonymous.do(method, path, nil, withToken(s.token)...); r.status != http.StatusOK {
-					t.Errorf("%s %s with the token: %d %s", method, path, r.status, r.body)
-				}
-			}
-			continue
 		case signedIn:
 			check(anonymous, http.StatusUnauthorized)
 			continue

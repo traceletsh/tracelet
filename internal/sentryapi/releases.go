@@ -1,4 +1,4 @@
-package api
+package sentryapi
 
 import (
 	"errors"
@@ -17,20 +17,19 @@ import (
 // tools the organization, naming projects in the body or meaning every project that has the
 // release. Commits are not linked to releases yet.
 
-func (a *API) sentryReleaseRoutes(mux router) {
+func (a *API) releaseRoutes(mux router) {
 	org, project := "/api/0/organizations/{org}/releases/", "/api/0/projects/{org}/{project}/releases/"
 	for _, base := range []string{org, project} {
-		mux.Handle("POST "+base+"{$}", a.handleSentry(a.requireToken(store.ScopeCI, a.createSentryRelease)))
-		mux.Handle("GET "+base+"{version}/{$}", a.handleSentry(a.requireToken(store.ScopeCI, a.getSentryRelease)))
-		mux.Handle("PUT "+base+"{version}/{$}", a.handleSentry(a.requireToken(store.ScopeCI, a.updateSentryRelease)))
+		mux.Handle("POST "+base+"{$}", a.handle(a.requireToken(store.ScopeCI, a.createRelease)))
+		mux.Handle("GET "+base+"{version}/{$}", a.handle(a.requireToken(store.ScopeCI, a.getRelease)))
+		mux.Handle("PUT "+base+"{version}/{$}", a.handle(a.requireToken(store.ScopeCI, a.updateRelease)))
 	}
-	mux.Handle("POST "+org+"{version}/deploys/{$}", a.handleSentry(a.requireToken(store.ScopeCI, a.createSentryDeploy)))
-	mux.Handle("GET /api/0/organizations/{org}/repos/{$}", a.handleSentry(a.requireToken(store.ScopeCI,
+	mux.Handle("POST "+org+"{version}/deploys/{$}", a.handle(a.requireToken(store.ScopeCI, a.createDeploy)))
+	mux.Handle("GET /api/0/organizations/{org}/repos/{$}", a.handle(a.requireToken(store.ScopeCI,
 		func(http.ResponseWriter, *http.Request, store.APIToken) error { return errNoCommits })))
 }
 
-var errNoCommits = &Error{Status: http.StatusBadRequest, Code: "not_supported",
-	Message: "Tracelet does not link commits to releases yet. Remove `sentry-cli releases set-commits` from your build for now."}
+var errNoCommits = &Error{Status: http.StatusBadRequest, Message: "Tracelet does not link commits to releases yet. Remove `sentry-cli releases set-commits` from your build for now."}
 
 const maxVersionLength = 200
 
@@ -40,40 +39,40 @@ var versionPattern = regexp.MustCompile(`^[^/\r\n\t\f\v\\]+$`)
 func checkVersion(v string) error {
 	switch {
 	case strings.TrimSpace(v) == "":
-		return sentryBadRequest("Give the release a version.")
+		return badRequest("Give the release a version.")
 	case utf8.RuneCountInString(v) > maxVersionLength:
-		return sentryBadRequest("A release version can be at most %d characters.", maxVersionLength)
+		return badRequest("A release version can be at most %d characters.", maxVersionLength)
 	case !versionPattern.MatchString(v) || v == "." || v == ".." || v == "latest":
-		return sentryBadRequest("%q is not a valid release version: it cannot contain slashes, backslashes or line breaks, or be ., .. or latest.", v)
+		return badRequest("%q is not a valid release version: it cannot contain slashes, backslashes or line breaks, or be ., .. or latest.", v)
 	}
 	return nil
 }
 
-type sentryProjectJSON struct {
+type projectJSON struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`
 }
 
-type sentryReleaseJSON struct {
-	Version      string              `json:"version"`
-	ShortVersion string              `json:"shortVersion"`
-	URL          *string             `json:"url"`
-	DateCreated  time.Time           `json:"dateCreated"`
-	DateReleased *time.Time          `json:"dateReleased"`
-	LastEvent    *time.Time          `json:"lastEvent"`
-	NewGroups    int                 `json:"newGroups"`
-	Projects     []sentryProjectJSON `json:"projects"`
+type releaseJSON struct {
+	Version      string        `json:"version"`
+	ShortVersion string        `json:"shortVersion"`
+	URL          *string       `json:"url"`
+	DateCreated  time.Time     `json:"dateCreated"`
+	DateReleased *time.Time    `json:"dateReleased"`
+	LastEvent    *time.Time    `json:"lastEvent"`
+	NewGroups    int           `json:"newGroups"`
+	Projects     []projectJSON `json:"projects"`
 }
 
-func toSentryRelease(r store.BuildRelease) sentryReleaseJSON {
-	out := sentryReleaseJSON{Version: r.Version, ShortVersion: r.Version, DateCreated: r.CreatedAt, DateReleased: r.ReleasedAt}
+func toRelease(r store.BuildRelease) releaseJSON {
+	out := releaseJSON{Version: r.Version, ShortVersion: r.Version, DateCreated: r.CreatedAt, DateReleased: r.ReleasedAt}
 	for _, p := range r.Projects {
-		out.Projects = append(out.Projects, sentryProjectJSON{Slug: p.Slug, Name: p.Name})
+		out.Projects = append(out.Projects, projectJSON{Slug: p.Slug, Name: p.Name})
 	}
 	return out
 }
 
-type sentryReleaseRequest struct {
+type releaseRequest struct {
 	Version      string   `json:"version"`
 	Projects     []string `json:"projects"`
 	DateReleased string   `json:"dateReleased"`
@@ -89,7 +88,7 @@ func (a *API) releaseProjects(r *http.Request, t store.APIToken, slugs []string)
 	for _, slug := range slugs {
 		p, err := a.store.ProjectBySlug(r.Context(), t.OrganizationID, slug)
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, sentryBadRequest("There is no project %q in this organization.", slug)
+			return nil, badRequest("There is no project %q in this organization.", slug)
 		}
 		if err != nil {
 			return nil, err
@@ -99,26 +98,26 @@ func (a *API) releaseProjects(r *http.Request, t store.APIToken, slugs []string)
 	return ids, nil
 }
 
-func parseSentryTime(field, v string) (*time.Time, error) {
+func parseTime(field, v string) (*time.Time, error) {
 	if v == "" {
 		return nil, nil
 	}
 	t, err := time.Parse(time.RFC3339Nano, v)
 	if err != nil {
-		return nil, sentryBadRequest("%s must be an ISO 8601 time, like 2026-12-29T09:00:00Z.", field)
+		return nil, badRequest("%s must be an ISO 8601 time, like 2026-12-29T09:00:00Z.", field)
 	}
 	return &t, nil
 }
 
-func (a *API) createSentryRelease(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
-	var req sentryReleaseRequest
+func (a *API) createRelease(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
+	var req releaseRequest
 	if err := decodeLenient(w, r, &req); err != nil {
 		return err
 	}
 	if err := checkVersion(req.Version); err != nil {
 		return err
 	}
-	released, err := parseSentryTime("dateReleased", req.DateReleased)
+	released, err := parseTime("dateReleased", req.DateReleased)
 	if err != nil {
 		return err
 	}
@@ -127,7 +126,7 @@ func (a *API) createSentryRelease(w http.ResponseWriter, r *http.Request, t stor
 		return err
 	}
 	if len(ids) == 0 {
-		return sentryBadRequest("Name the projects the release is for.")
+		return badRequest("Name the projects the release is for.")
 	}
 	if err := a.store.CreateRelease(r.Context(), ids, req.Version); err != nil {
 		return err
@@ -137,25 +136,25 @@ func (a *API) createSentryRelease(w http.ResponseWriter, r *http.Request, t stor
 			return err
 		}
 	}
-	return a.writeSentryRelease(w, r, t, ids, req.Version, http.StatusCreated)
+	return a.writeRelease(w, r, t, ids, req.Version, http.StatusCreated)
 }
 
-func (a *API) getSentryRelease(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
+func (a *API) getRelease(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
 	ids, err := a.releaseProjects(r, t, nil)
 	if err != nil {
 		return err
 	}
-	return a.writeSentryRelease(w, r, t, ids, r.PathValue("version"), http.StatusOK)
+	return a.writeRelease(w, r, t, ids, r.PathValue("version"), http.StatusOK)
 }
 
-// updateSentryRelease finalizes a release. Other changes builds send, such as commits, are
+// updateRelease finalizes a release. Other changes builds send, such as commits, are
 // accepted and left out.
-func (a *API) updateSentryRelease(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
-	var req sentryReleaseRequest
+func (a *API) updateRelease(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
+	var req releaseRequest
 	if err := decodeLenient(w, r, &req); err != nil {
 		return err
 	}
-	released, err := parseSentryTime("dateReleased", req.DateReleased)
+	released, err := parseTime("dateReleased", req.DateReleased)
 	if err != nil {
 		return err
 	}
@@ -169,19 +168,19 @@ func (a *API) updateSentryRelease(w http.ResponseWriter, r *http.Request, t stor
 			return err
 		}
 	}
-	return a.writeSentryRelease(w, r, t, ids, version, http.StatusOK)
+	return a.writeRelease(w, r, t, ids, version, http.StatusOK)
 }
 
-func (a *API) writeSentryRelease(w http.ResponseWriter, r *http.Request, t store.APIToken, ids []int64, version string, status int) error {
+func (a *API) writeRelease(w http.ResponseWriter, r *http.Request, t store.APIToken, ids []int64, version string, status int) error {
 	rel, err := a.store.BuildRelease(r.Context(), t.OrganizationID, ids, version)
 	if err != nil {
 		return err
 	}
-	writeJSON(w, status, toSentryRelease(rel))
+	writeJSON(w, status, toRelease(rel))
 	return nil
 }
 
-type sentryDeployRequest struct {
+type deployRequest struct {
 	Environment  string   `json:"environment"`
 	Name         *string  `json:"name"`
 	URL          *string  `json:"url"`
@@ -190,7 +189,7 @@ type sentryDeployRequest struct {
 	Projects     []string `json:"projects"`
 }
 
-type sentryDeployJSON struct {
+type deployJSON struct {
 	ID           string     `json:"id"`
 	Environment  string     `json:"environment"`
 	Name         *string    `json:"name"`
@@ -201,20 +200,20 @@ type sentryDeployJSON struct {
 
 const maxEnvironmentLength = 64
 
-func (a *API) createSentryDeploy(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
-	var req sentryDeployRequest
+func (a *API) createDeploy(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
+	var req deployRequest
 	if err := decodeLenient(w, r, &req); err != nil {
 		return err
 	}
 	env := strings.TrimSpace(req.Environment)
 	if env == "" || utf8.RuneCountInString(env) > maxEnvironmentLength || strings.ContainsAny(env, "/\r\n\t") {
-		return sentryBadRequest("Give the deploy an environment of at most %d characters, without slashes or line breaks.", maxEnvironmentLength)
+		return badRequest("Give the deploy an environment of at most %d characters, without slashes or line breaks.", maxEnvironmentLength)
 	}
-	started, err := parseSentryTime("dateStarted", deref(req.DateStarted))
+	started, err := parseTime("dateStarted", deref(req.DateStarted))
 	if err != nil {
 		return err
 	}
-	finished, err := parseSentryTime("dateFinished", deref(req.DateFinished))
+	finished, err := parseTime("dateFinished", deref(req.DateFinished))
 	if err != nil {
 		return err
 	}
@@ -232,7 +231,7 @@ func (a *API) createSentryDeploy(w http.ResponseWriter, r *http.Request, t store
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, sentryDeployJSON{
+	writeJSON(w, http.StatusCreated, deployJSON{
 		ID: strconv.FormatInt(d.ID, 10), Environment: d.Environment, Name: req.Name, URL: req.URL,
 		DateStarted: d.StartedAt, DateFinished: d.FinishedAt,
 	})

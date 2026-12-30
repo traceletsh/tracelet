@@ -1,4 +1,4 @@
-package api
+package sentryapi
 
 import (
 	"bytes"
@@ -13,16 +13,9 @@ import (
 	"testing"
 )
 
-type cli struct {
-	t     *testing.T
-	e     *env
-	owner *client
-	token string
-}
-
 func (c *cli) do(method, path string, body []byte, contentType string) (int, map[string]any) {
 	c.t.Helper()
-	req, err := http.NewRequestWithContext(c.t.Context(), method, c.e.srv.URL+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(c.t.Context(), method, c.srv.URL+path, bytes.NewReader(body))
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -65,16 +58,6 @@ func multipartChunk(t *testing.T, field, name string, data []byte) ([]byte, stri
 	}
 	_ = mw.Close()
 	return buf.Bytes(), mw.FormDataContentType()
-}
-
-func newCLI(t *testing.T) *cli {
-	t.Helper()
-	e := newEnv(t)
-	owner := e.setUp()
-	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", map[string]string{"name": "Web", "platform": "javascript"})
-	var tok tokenJSON
-	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/tokens", map[string]any{"name": "CI"}).decode(t, &tok)
-	return &cli{t: t, e: e, owner: owner, token: tok.Token}
 }
 
 // TestSentryCLIUpload makes the requests sentry-cli makes to upload a bundle, in its order.

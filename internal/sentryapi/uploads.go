@@ -1,12 +1,9 @@
-package api
+package sentryapi
 
 import (
 	"compress/gzip"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"log/slog"
 	"mime"
 	"net/http"
 	"strconv"
@@ -16,49 +13,9 @@ import (
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
-// The endpoints under /api/0 are the part of Sentry's API that sentry-cli and the Sentry
-// bundler plugins use to upload source maps and record releases. They authenticate with
-// organization tokens and answer errors as Sentry does, {"detail": "..."}, which is what those
-// tools print.
-
-func (a *API) sentryRoutes(mux router) {
-	mux.Handle("GET /api/0/organizations/{org}/{$}", a.handleSentry(a.requireToken(store.ScopeCI, a.sentryOrganization)))
-	mux.Handle("GET /api/0/organizations/{org}/chunk-upload/", a.handleSentry(a.requireToken(store.ScopeCI, a.chunkUploadOptions)))
-	mux.Handle("POST /api/0/organizations/{org}/chunk-upload/", a.handleSentry(a.requireToken(store.ScopeCI, a.uploadChunks)))
-	mux.Handle("POST /api/0/organizations/{org}/artifactbundle/assemble/", a.handleSentry(a.requireToken(store.ScopeCI, a.assembleBundle)))
-	a.sentryReleaseRoutes(mux)
-	mux.Handle("/api/0/", a.handleSentry(func(http.ResponseWriter, *http.Request) error { return errSentryNotFound }))
-}
-
-var errSentryNotFound = &Error{Status: http.StatusNotFound, Code: "not_found", Message: "The requested resource does not exist"}
-
-func (a *API) handleSentry(h handlerFunc) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		err := h(w, r)
-		if err == nil {
-			return
-		}
-		e, ok := errors.AsType[*Error](err)
-		switch {
-		case errors.Is(err, store.ErrNotFound), ok && e.Status == http.StatusNotFound:
-			// Sentry's wording, for every miss: an organization the token cannot see included.
-			e = errSentryNotFound
-		case ok:
-		default:
-			a.logger.ErrorContext(r.Context(), "api request failed", slog.String("route", r.Pattern), slog.Any("error", err))
-			e = &Error{Status: http.StatusInternalServerError, Message: "Something went wrong on the server."}
-		}
-		writeJSON(w, e.Status, map[string]string{"detail": e.Message})
-	})
-}
-
-func sentryBadRequest(format string, args ...any) *Error {
-	return &Error{Status: http.StatusBadRequest, Code: "bad_request", Message: fmt.Sprintf(format, args...)}
-}
-
-// sentryOrganization answers the lookup sentry-cli 4 and the bundler plugins make before
+// organization answers the lookup sentry-cli 4 and the bundler plugins make before
 // their requests. Its links send them back to this server.
-func (a *API) sentryOrganization(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
+func (a *API) organization(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
 	slug, name, err := a.store.OrganizationName(r.Context(), t.OrganizationID)
 	if err != nil {
 		return err
@@ -94,12 +51,12 @@ func (a *API) chunkUploadOptions(w http.ResponseWriter, r *http.Request, t store
 // "file" fields or gzipped in "file_gzip" ones.
 func (a *API) uploadChunks(w http.ResponseWriter, r *http.Request, t store.APIToken) error {
 	if media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media != "multipart/form-data" {
-		return sentryBadRequest("Send chunks as multipart/form-data.")
+		return badRequest("Send chunks as multipart/form-data.")
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, artifact.MaxRequestSize+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
-		return sentryBadRequest("Send chunks as multipart/form-data.")
+		return badRequest("Send chunks as multipart/form-data.")
 	}
 	for n := 0; ; n++ {
 		part, err := mr.NextPart()
@@ -107,10 +64,10 @@ func (a *API) uploadChunks(w http.ResponseWriter, r *http.Request, t store.APITo
 			break
 		}
 		if err != nil {
-			return sentryBadRequest("The upload could not be read: %v", err)
+			return badRequest("The upload could not be read: %v", err)
 		}
 		if n >= artifact.ChunksPerRequest {
-			return sentryBadRequest("Send at most %d chunks per request.", artifact.ChunksPerRequest)
+			return badRequest("Send at most %d chunks per request.", artifact.ChunksPerRequest)
 		}
 		var body io.Reader = part
 		switch part.FormName() {
@@ -118,7 +75,7 @@ func (a *API) uploadChunks(w http.ResponseWriter, r *http.Request, t store.APITo
 		case "file_gzip":
 			zr, err := gzip.NewReader(part)
 			if err != nil {
-				return sentryBadRequest("Chunk %s is not valid gzip.", part.FileName())
+				return badRequest("Chunk %s is not valid gzip.", part.FileName())
 			}
 			body = zr
 		default:
@@ -126,11 +83,11 @@ func (a *API) uploadChunks(w http.ResponseWriter, r *http.Request, t store.APITo
 		}
 		data, err := io.ReadAll(io.LimitReader(body, artifact.ChunkSize+1))
 		if err != nil {
-			return sentryBadRequest("Chunk %s could not be read: %v", part.FileName(), err)
+			return badRequest("Chunk %s could not be read: %v", part.FileName(), err)
 		}
 		err = a.artifacts.SaveChunk(r.Context(), t.OrganizationID, part.FileName(), data)
 		if uploadErr, ok := errors.AsType[*artifact.Error](err); ok {
-			return sentryBadRequest("%s", uploadErr.Message)
+			return badRequest("%s", uploadErr.Message)
 		}
 		if err != nil {
 			return err
@@ -157,7 +114,7 @@ func (a *API) assembleBundle(w http.ResponseWriter, r *http.Request, t store.API
 	for _, slug := range req.Projects {
 		p, err := a.store.ProjectBySlug(r.Context(), t.OrganizationID, slug)
 		if errors.Is(err, store.ErrNotFound) {
-			return sentryBadRequest("There is no project %q in this organization.", slug)
+			return badRequest("There is no project %q in this organization.", slug)
 		}
 		if err != nil {
 			return err
@@ -185,15 +142,5 @@ func (a *API) assembleBundle(w http.ResponseWriter, r *http.Request, t store.API
 		out["detail"] = res.Detail
 	}
 	writeJSON(w, http.StatusOK, out)
-	return nil
-}
-
-// decodeLenient is decode for bodies from other tools, which may send fields Tracelet does
-// not use.
-func decodeLenient(w http.ResponseWriter, r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
-	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
-		return sentryBadRequest("The request body is not valid JSON: %v", err)
-	}
 	return nil
 }

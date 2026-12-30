@@ -9,21 +9,53 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/traceletsh/tracelet/internal/artifact"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
-// upload sends an archive as sentry-cli does, for the given projects.
+type cli struct {
+	t     *testing.T
+	e     *env
+	owner *client
+	token tokenJSON
+}
+
+func newCLI(t *testing.T) *cli {
+	t.Helper()
+	e := newEnv(t)
+	owner := e.setUp()
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", map[string]string{"name": "Web", "platform": "javascript"})
+	c := &cli{t: t, e: e, owner: owner}
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/tokens", map[string]any{"name": "CI"}).decode(t, &c.token)
+	return c
+}
+
+// upload stores an archive as sentry-cli's upload does, for the given projects.
 func (c *cli) upload(archive []byte, projects ...string) {
 	c.t.Helper()
+	ctx := c.t.Context()
+	m, err := c.e.store.Membership(ctx, "default", c.owner.me().User.ID)
+	if err != nil {
+		c.t.Fatal(err)
+	}
 	s := sha1.Sum(archive) //nolint:gosec // sentry-cli's checksums
 	sum := hex.EncodeToString(s[:])
-	body, ctype := multipartChunk(c.t, "file", sum, archive)
-	if status, res := c.do(http.MethodPost, "/api/0/organizations/default/chunk-upload/", body, ctype); status != http.StatusOK {
-		c.t.Fatalf("chunk upload = %d %v", status, res)
+	if err := c.e.artifacts.SaveChunk(ctx, m.ID, sum, archive); err != nil {
+		c.t.Fatal(err)
 	}
-	status, res := c.assemble(map[string]any{"checksum": sum, "chunks": []string{sum}, "projects": projects, "version": "1.0.0"})
-	if status != http.StatusOK || res["state"] != "ok" {
-		c.t.Fatalf("assemble = %d %v", status, res)
+	var ids []int64
+	for _, slug := range projects {
+		p, err := c.e.store.ProjectBySlug(ctx, m.ID, slug)
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		ids = append(ids, p.ID)
+	}
+	res, err := c.e.artifacts.Assemble(ctx, artifact.AssembleRequest{
+		OrganizationID: m.ID, Checksum: sum, Chunks: []string{sum}, ProjectIDs: ids, Release: "1.0.0", TokenID: &c.token.ID,
+	})
+	if err != nil || res.State != "ok" {
+		c.t.Fatalf("assemble = %+v, %v", res, err)
 	}
 }
 

@@ -1,4 +1,4 @@
-package api
+package sentryapi
 
 import (
 	"encoding/json"
@@ -57,7 +57,9 @@ func TestSentryCLI2Release(t *testing.T) {
 // address the organization and encode the version.
 func TestSentryCLI4Release(t *testing.T) {
 	c := newCLI(t)
-	c.owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", map[string]string{"name": "API", "platform": "go"})
+	if _, err := c.store.CreateProject(t.Context(), c.org.ID, "API", "go"); err != nil {
+		t.Fatal(err)
+	}
 	base := "/api/0/organizations/default/releases/"
 
 	status, rel := c.json(http.MethodPost, base, map[string]any{"version": "web@1.0.0+build.7", "projects": []string{"web", "api"}})
