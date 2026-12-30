@@ -74,6 +74,9 @@ type Auth struct {
 	LoginMaxAttempts  int
 	LoginWindow       time.Duration
 	InviteTTL         time.Duration
+	// MaxConcurrentHashes bounds the password hashes computed at once, each taking the
+	// memory argon2 is set to use.
+	MaxConcurrentHashes int
 }
 
 // Ingest tunes event intake. Accepted events are handed to a single writer that commits them in
@@ -313,12 +316,13 @@ func Load(getenv func(string) string) (*Config, error) {
 		AutoMigrate:     l.bool("TRACELET_DB_AUTO_MIGRATE", true),
 	}
 	cfg.Auth = Auth{
-		SessionTTL:        l.duration("TRACELET_SESSION_TTL", 30*24*time.Hour),
-		AllowSignup:       l.bool("TRACELET_ALLOW_SIGNUP", false),
-		PasswordMinLength: l.positiveInt("TRACELET_PASSWORD_MIN_LENGTH", 8),
-		LoginMaxAttempts:  l.positiveInt("TRACELET_LOGIN_MAX_ATTEMPTS", 10),
-		LoginWindow:       l.duration("TRACELET_LOGIN_WINDOW", 15*time.Minute),
-		InviteTTL:         l.duration("TRACELET_INVITE_TTL", 7*24*time.Hour),
+		SessionTTL:          l.duration("TRACELET_SESSION_TTL", 30*24*time.Hour),
+		AllowSignup:         l.bool("TRACELET_ALLOW_SIGNUP", false),
+		PasswordMinLength:   l.positiveInt("TRACELET_PASSWORD_MIN_LENGTH", 8),
+		LoginMaxAttempts:    l.positiveInt("TRACELET_LOGIN_MAX_ATTEMPTS", 10),
+		LoginWindow:         l.duration("TRACELET_LOGIN_WINDOW", 15*time.Minute),
+		InviteTTL:           l.duration("TRACELET_INVITE_TTL", 7*24*time.Hour),
+		MaxConcurrentHashes: l.positiveInt("TRACELET_AUTH_MAX_CONCURRENT_HASHES", 4),
 	}
 	cfg.Ingest = Ingest{
 		MaxCompressedSize:   l.size("TRACELET_INGEST_MAX_COMPRESSED_SIZE", 20*mib),

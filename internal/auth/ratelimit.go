@@ -12,10 +12,16 @@ type Limiter struct {
 	window time.Duration
 	now    func() time.Time
 
+	maxKeys int
+
 	mu        sync.Mutex
 	buckets   map[string]*bucket
 	lastSweep time.Time
 }
+
+// defaultMaxKeys bounds the keys held, so attempts under ever new keys cannot grow the map
+// without end.
+const defaultMaxKeys = 100_000
 
 type bucket struct {
 	tokens float64
@@ -23,7 +29,7 @@ type bucket struct {
 }
 
 func NewLimiter(burst int, window time.Duration) *Limiter {
-	return &Limiter{burst: float64(burst), window: window, now: time.Now, buckets: map[string]*bucket{}}
+	return &Limiter{burst: float64(burst), window: window, now: time.Now, buckets: map[string]*bucket{}, maxKeys: defaultMaxKeys}
 }
 
 // Allow takes one attempt for key. When it refuses, it also says how long until the next one.
@@ -35,6 +41,12 @@ func (l *Limiter) Allow(key string) (bool, time.Duration) {
 	l.sweep(now)
 	b, ok := l.buckets[key]
 	if !ok {
+		if len(l.buckets) >= l.maxKeys {
+			for k := range l.buckets {
+				delete(l.buckets, k)
+				break
+			}
+		}
 		b = &bucket{tokens: l.burst, last: now}
 		l.buckets[key] = b
 	}

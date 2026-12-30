@@ -163,7 +163,7 @@ func (a *API) acceptInvite(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(w, r, &req); err != nil {
 		return err
 	}
-	nu, err := a.validateAccount(accountRequest{Name: req.Name, Email: inv.Email, Password: req.Password})
+	nu, err := a.validateAccount(r.Context(), accountRequest{Name: req.Name, Email: inv.Email, Password: req.Password})
 	if err != nil {
 		return err
 	}

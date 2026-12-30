@@ -73,7 +73,7 @@ func New(o Options) (*API, error) {
 		otlpGRPCURL:        o.OTLPGRPCURL,
 		secureCookie:       o.PublicURL.Scheme == "https",
 		logger:             o.Logger,
-		passwords:          &auth.PasswordVerifier{Params: o.Passwords},
+		passwords:          &auth.PasswordVerifier{Params: o.Passwords, MaxConcurrent: o.Auth.MaxConcurrentHashes},
 		limiter:            auth.NewLimiter(o.Auth.LoginMaxAttempts, o.Auth.LoginWindow),
 		keysChanged:        o.KeysChanged,
 		alerts:             o.Alerts,

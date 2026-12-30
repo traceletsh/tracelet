@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
@@ -71,25 +72,61 @@ func VerifyPassword(password, encoded string) (bool, error) {
 }
 
 // PasswordVerifier checks passwords and spends the same time on unknown accounts, so response
-// times do not reveal which emails are registered.
+// times do not reveal which emails are registered. Each hash takes Params.Memory, so at most
+// MaxConcurrent run at once and the others wait: a flood of logins slows down instead of running
+// the server out of memory.
 type PasswordVerifier struct {
-	Params    PasswordParams
-	dummyOnce sync.Once
-	dummy     string
+	Params        PasswordParams
+	MaxConcurrent int
+	once          sync.Once
+	slots         chan struct{}
+	dummy         string
 }
 
-func (v *PasswordVerifier) Hash(password string) (string, error) { return v.Params.Hash(password) }
+func (v *PasswordVerifier) init() {
+	v.once.Do(func() {
+		v.slots = make(chan struct{}, max(v.MaxConcurrent, 1))
+		v.dummy, _ = v.Params.Hash("tracelet-dummy-password")
+	})
+}
 
-func (v *PasswordVerifier) Verify(password, encoded string) bool {
+func (v *PasswordVerifier) acquire(ctx context.Context) error {
+	v.init()
+	select {
+	case v.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (v *PasswordVerifier) release() { <-v.slots }
+
+func (v *PasswordVerifier) Hash(ctx context.Context, password string) (string, error) {
+	if err := v.acquire(ctx); err != nil {
+		return "", err
+	}
+	defer v.release()
+	return v.Params.Hash(password)
+}
+
+func (v *PasswordVerifier) Verify(ctx context.Context, password, encoded string) (bool, error) {
+	if err := v.acquire(ctx); err != nil {
+		return false, err
+	}
+	defer v.release()
 	ok, err := VerifyPassword(password, encoded)
-	return err == nil && ok
+	return err == nil && ok, nil
 }
 
 // VerifyMissing burns the time of one verification and always fails.
-func (v *PasswordVerifier) VerifyMissing(password string) bool {
-	v.dummyOnce.Do(func() { v.dummy, _ = v.Params.Hash("tracelet-dummy-password") })
+func (v *PasswordVerifier) VerifyMissing(ctx context.Context, password string) error {
+	if err := v.acquire(ctx); err != nil {
+		return err
+	}
+	defer v.release()
 	_, _ = VerifyPassword(password, v.dummy)
-	return false
+	return nil
 }
 
 // ValidatePassword enforces length only; NIST SP 800-63B advises against composition rules.

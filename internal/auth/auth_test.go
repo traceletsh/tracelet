@@ -1,6 +1,9 @@
 package auth
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +33,7 @@ func TestPasswordHashAndVerify(t *testing.T) {
 func TestVerifyKeepsWorkingAfterParamsChange(t *testing.T) {
 	old, _ := fastParams.Hash("pw")
 	v := &PasswordVerifier{Params: PasswordParams{Memory: 128, Iterations: 2, Parallelism: 1, SaltLength: 16, KeyLength: 32}}
-	if !v.Verify("pw", old) {
+	if ok, err := v.Verify(t.Context(), "pw", old); !ok || err != nil {
 		t.Fatal("hash with old params no longer verifies")
 	}
 }
@@ -43,10 +46,26 @@ func TestVerifyRejectsMalformedHashes(t *testing.T) {
 	}
 }
 
-func TestVerifyMissingAlwaysFails(t *testing.T) {
+func TestVerifyMissingTakesAVerification(t *testing.T) {
 	v := &PasswordVerifier{Params: fastParams}
-	if v.VerifyMissing("tracelet-dummy-password") {
-		t.Fatal("VerifyMissing succeeded")
+	if err := v.VerifyMissing(t.Context(), "tracelet-dummy-password"); err != nil || v.dummy == "" {
+		t.Fatalf("VerifyMissing = %v", err)
+	}
+}
+
+func TestHashesWaitForASlot(t *testing.T) {
+	v := &PasswordVerifier{Params: fastParams, MaxConcurrent: 1}
+	if err := v.acquire(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := v.Hash(ctx, "pw"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("hashed with every slot taken: %v", err)
+	}
+	v.release()
+	if _, err := v.Hash(t.Context(), "pw"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -113,5 +132,16 @@ func TestLimiterSweepsIdleKeys(t *testing.T) {
 	l.Allow("b")
 	if _, ok := l.buckets["a"]; ok || len(l.buckets) != 1 {
 		t.Fatalf("buckets = %v", l.buckets)
+	}
+}
+
+func TestLimiterBoundsKeys(t *testing.T) {
+	l := NewLimiter(1, time.Hour)
+	l.maxKeys = 3
+	for i := range 10 {
+		l.Allow(fmt.Sprint("user", i))
+	}
+	if len(l.buckets) != 3 {
+		t.Errorf("holds %d keys", len(l.buckets))
 	}
 }

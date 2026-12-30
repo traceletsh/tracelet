@@ -47,11 +47,12 @@ func TestLoadDefaults(t *testing.T) {
 		t.Errorf("DB = %+v, want %+v", cfg.DB, wantDB)
 	}
 	wantAuth := Auth{
-		SessionTTL:        30 * 24 * time.Hour,
-		PasswordMinLength: 8,
-		LoginMaxAttempts:  10,
-		LoginWindow:       15 * time.Minute,
-		InviteTTL:         7 * 24 * time.Hour,
+		SessionTTL:          30 * 24 * time.Hour,
+		PasswordMinLength:   8,
+		LoginMaxAttempts:    10,
+		LoginWindow:         15 * time.Minute,
+		InviteTTL:           7 * 24 * time.Hour,
+		MaxConcurrentHashes: 4,
 	}
 	if cfg.Auth != wantAuth {
 		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)
@@ -183,6 +184,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_PASSWORD_MIN_LENGTH":            "12",
 		"TRACELET_LOGIN_MAX_ATTEMPTS":             "3",
 		"TRACELET_LOGIN_WINDOW":                   "1m",
+		"TRACELET_AUTH_MAX_CONCURRENT_HASHES":     "2",
 		"TRACELET_INVITE_TTL":                     "48h",
 		"TRACELET_INGEST_MAX_COMPRESSED_SIZE":     "10MB",
 		"TRACELET_INGEST_MAX_DECOMPRESSED_SIZE":   "1GiB",
@@ -273,12 +275,13 @@ func TestLoadOverrides(t *testing.T) {
 		t.Errorf("DB = %+v, want %+v", cfg.DB, wantDB)
 	}
 	wantAuth := Auth{
-		SessionTTL:        12 * time.Hour,
-		AllowSignup:       true,
-		PasswordMinLength: 12,
-		LoginMaxAttempts:  3,
-		LoginWindow:       time.Minute,
-		InviteTTL:         48 * time.Hour,
+		SessionTTL:          12 * time.Hour,
+		AllowSignup:         true,
+		PasswordMinLength:   12,
+		LoginMaxAttempts:    3,
+		LoginWindow:         time.Minute,
+		InviteTTL:           48 * time.Hour,
+		MaxConcurrentHashes: 2,
 	}
 	if cfg.Auth != wantAuth {
 		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)

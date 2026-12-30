@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -30,7 +31,7 @@ type accountRequest struct {
 	Password string `json:"password"`
 }
 
-func (a *API) validateAccount(req accountRequest) (store.NewUser, error) {
+func (a *API) validateAccount(ctx context.Context, req accountRequest) (store.NewUser, error) {
 	f := fieldErrors{}
 	nu := store.NewUser{Name: f.name("name", req.Name), Email: f.email("email", req.Email)}
 	if err := auth.ValidatePassword(req.Password, a.cfg.PasswordMinLength); err != nil {
@@ -39,7 +40,7 @@ func (a *API) validateAccount(req accountRequest) (store.NewUser, error) {
 	if err := f.err(); err != nil {
 		return store.NewUser{}, err
 	}
-	hash, err := a.passwords.Hash(req.Password)
+	hash, err := a.passwords.Hash(ctx, req.Password)
 	if err != nil {
 		return store.NewUser{}, err
 	}
@@ -55,7 +56,7 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(w, r, &req); err != nil {
 		return err
 	}
-	nu, err := a.validateAccount(req)
+	nu, err := a.validateAccount(r.Context(), req)
 	if err != nil {
 		return err
 	}
@@ -85,7 +86,7 @@ func (a *API) signup(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(w, r, &req); err != nil {
 		return err
 	}
-	nu, err := a.validateAccount(req)
+	nu, err := a.validateAccount(r.Context(), req)
 	if err != nil {
 		return err
 	}
@@ -125,11 +126,16 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) error {
 	u, err := a.store.UserByEmail(r.Context(), email)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		a.passwords.VerifyMissing(req.Password)
+		if err := a.passwords.VerifyMissing(r.Context(), req.Password); err != nil {
+			return err
+		}
 		return errInvalidCredentials
 	case err != nil:
 		return err
-	case !a.passwords.Verify(req.Password, u.PasswordHash):
+	}
+	if ok, err := a.passwords.Verify(r.Context(), req.Password, u.PasswordHash); err != nil {
+		return err
+	} else if !ok {
 		return errInvalidCredentials
 	}
 	a.limiter.Reset(key)
