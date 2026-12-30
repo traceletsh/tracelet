@@ -19,18 +19,21 @@ import { cn } from '@/lib/utils'
 import { KeyValues } from './issue-bits'
 
 // Exceptions shows a chain with the exception that was raised first and what caused it below,
-// as Sentry SDKs send the cause first. With openRaised false, the raised exception's frames
-// start closed, for a page that already shows its code.
+// as Sentry SDKs send the cause first. With rootCause, the first cause leads instead and what
+// wrapped it follows. With openRaised false, the leading exception's frames start closed, for a
+// page that already shows its code.
 export function Exceptions({
   exceptions,
+  rootCause = false,
   platform,
   openRaised = true,
 }: {
   exceptions: Exception[]
+  rootCause?: boolean
   platform: string
   openRaised?: boolean
 }) {
-  const ordered = [...exceptions].reverse()
+  const ordered = rootCause ? exceptions : [...exceptions].reverse()
   return (
     <div className="grid gap-6">
       {ordered.map((x, i) => (
@@ -38,7 +41,7 @@ export function Exceptions({
         <div key={i} className="grid gap-3">
           {i > 0 && (
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              Caused by
+              {rootCause ? 'Wrapped by' : 'Caused by'}
             </p>
           )}
           <div className="grid gap-1">

@@ -53,6 +53,7 @@ import {
   type IssueEvent,
   issueEventQuery,
   issueQuery,
+  mainException,
   snoozeText,
   splitTitle,
 } from '@/lib/issues'
@@ -280,13 +281,18 @@ function EventNav({
 function EventBody({ orgSlug, event }: { orgSlug: string; event: EventData }) {
   const platform = event.platform
   const exceptions = event.exceptions ?? []
-  const mainValue = exceptions[exceptions.length - 1]?.value
+  const mainValue = mainException(event)?.value
   return (
     <div className="grid gap-8">
       {exceptions.length > 0 && (
         <Section title={exceptions.length > 1 ? 'Exceptions' : 'Exception'}>
-          {/* The summary above already shows the raised exception's code. */}
-          <Exceptions exceptions={exceptions} platform={platform} openRaised={false} />
+          {/* The summary above already shows the main exception's code. */}
+          <Exceptions
+            exceptions={exceptions}
+            rootCause={event.root_cause}
+            platform={platform}
+            openRaised={false}
+          />
         </Section>
       )}
       {event.message && event.message !== mainValue && <MessageBlock message={event.message} />}

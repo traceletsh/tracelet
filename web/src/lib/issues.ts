@@ -282,6 +282,8 @@ export interface EventData {
   logger?: string
   message?: string
   exceptions?: Exception[]
+  // root_cause names the event by its first exception, what went wrong; the others wrap it.
+  root_cause?: boolean
   stacktrace?: Stacktrace
   release?: string
   environment?: string
@@ -618,4 +620,22 @@ export function frameLanguage(frame: Frame, platform: string): string {
   const file = frame.filename || frame.abs_path || ''
   const ext = file.includes('.') ? file.slice(file.lastIndexOf('.') + 1).toLowerCase() : ''
   return extensionLanguages[ext] ?? platformLanguages[platform] ?? 'text'
+}
+
+// mainException is the exception an event is named after: the one raised, the last of the
+// chain, or the first cause for events named by their root cause.
+export function mainException(event: EventData): Exception | undefined {
+  const exceptions = event.exceptions ?? []
+  return event.root_cause ? exceptions[0] : exceptions[exceptions.length - 1]
+}
+
+// mainFrames are the frames of the main exception. A root cause without any takes those of the
+// nearest exception wrapping it, raised where the cause was caught.
+export function mainFrames(event: EventData): Frame[] {
+  let frames = mainException(event)?.stacktrace?.frames ?? []
+  if (frames.length === 0 && event.root_cause) {
+    const wrapper = event.exceptions?.slice(1).find((x) => x.stacktrace?.frames?.length)
+    frames = wrapper?.stacktrace?.frames ?? []
+  }
+  return frames.length > 0 ? frames : (event.stacktrace?.frames ?? [])
 }

@@ -34,6 +34,9 @@ type Event struct {
 	// Exceptions are ordered as Sentry sends them: the exception that was raised comes last,
 	// the ones that caused it before.
 	Exceptions []Exception `json:"exceptions,omitempty"`
+	// RootCause names and groups the event by its first exception, what went wrong, instead of
+	// the whole chain, so wrapping an error elsewhere does not split its issue.
+	RootCause bool `json:"root_cause,omitempty"`
 	// Stacktrace is a stack captured without an exception, such as a message logged with
 	// attach_stacktrace or the crashing thread of a native crash.
 	Stacktrace *Stacktrace `json:"stacktrace,omitempty"`

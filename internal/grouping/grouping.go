@@ -55,6 +55,12 @@ type Metadata struct {
 // unclassified as in-app or not, so the stored event agrees with how it was grouped.
 func Group(e *event.Event) Result {
 	MarkInApp(e)
+	full := e
+	if e.RootCause && len(e.Exceptions) > 1 {
+		cause := *e
+		cause.Exceptions = e.Exceptions[:1]
+		e = &cause
+	}
 	r := Result{Type: eventType(e)}
 	r.Components = defaultComponents(e)
 	if len(e.Fingerprint) > 0 {
@@ -63,6 +69,15 @@ func Group(e *event.Event) Result {
 	r.Hash = hash(r.Components)
 	r.Title, r.Metadata = title(e, r.Type)
 	culprit := culpritFrame(e)
+	if culprit == nil && full != e {
+		// A root cause without a stack happened where the nearest exception wrapping it was raised.
+		for _, x := range full.Exceptions[1:] {
+			if x.Stacktrace != nil && len(x.Stacktrace.Frames) > 0 {
+				culprit = culpritFrame(&event.Event{Exceptions: []event.Exception{x}})
+				break
+			}
+		}
+	}
 	if culprit != nil {
 		r.Culprit = describeFrame(*culprit)
 		r.Metadata.Filename = firstNonEmpty(culprit.Filename, culprit.AbsPath, culprit.Module)

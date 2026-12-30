@@ -189,6 +189,26 @@ func TestGroupChains(t *testing.T) {
 	}
 }
 
+func TestGroupRootCause(t *testing.T) {
+	cause := event.Exception{Type: "ValueError", Value: "card declined", Stacktrace: &event.Stacktrace{Frames: []event.Frame{frame("shop.pay", "charge", 1, true)}}}
+	wrapper := func(fn string) event.Exception {
+		return event.Exception{Type: "RuntimeError", Value: "failed", Stacktrace: &event.Stacktrace{Frames: []event.Frame{frame("shop.views", fn, 1, true)}}}
+	}
+	a := Group(&event.Event{RootCause: true, Exceptions: []event.Exception{cause, wrapper("checkout")}})
+	b := Group(&event.Event{RootCause: true, Exceptions: []event.Exception{cause, wrapper("retry")}})
+	alone := Group(&event.Event{RootCause: true, Exceptions: []event.Exception{cause}})
+	if a.Hash != b.Hash || a.Hash != alone.Hash {
+		t.Error("wrappers should not split a root cause's issue")
+	}
+	if a.Title != "ValueError: card declined" || a.Culprit != "shop.pay in charge" {
+		t.Errorf("title and culprit should come from the root cause: %+v", a)
+	}
+	bare := event.Exception{Type: "ValueError", Value: "card declined"}
+	if r := Group(&event.Event{RootCause: true, Transaction: "POST /checkout", Exceptions: []event.Exception{bare, wrapper("checkout"), wrapper("retry")}}); r.Culprit != "shop.views in checkout" {
+		t.Errorf("a root cause without frames should take its nearest wrapper's: %+v", r)
+	}
+}
+
 func TestGroupMessages(t *testing.T) {
 	a := Group(&event.Event{Message: "Payment for order 41 failed"})
 	b := Group(&event.Event{Message: "Payment for order 97 failed"})

@@ -9,6 +9,8 @@ import {
   type Issue,
   listParam,
   localDays,
+  mainException,
+  mainFrames,
   parseIssueFilters,
   parseList,
   parsePriorities,
@@ -264,5 +266,47 @@ describe('frameLanguage', () => {
     expect(frameLanguage({ filename: 'shop/views.py' }, 'other')).toBe('python')
     expect(frameLanguage({ module: 'main' }, 'go')).toBe('go')
     expect(frameLanguage({ filename: 'Main.java' }, 'java')).toBe('text')
+  })
+})
+
+describe('mainException', () => {
+  const exceptions = [{ type: 'Cause' }, { type: 'Raised' }]
+  const event = {
+    event_id: 'x',
+    timestamp: '',
+    received: '',
+    platform: 'go',
+    level: 'error' as const,
+    exceptions,
+  }
+
+  it('names an event after the raised exception, or its root cause when it asks', () => {
+    expect(mainException(event)?.type).toBe('Raised')
+    expect(mainException({ ...event, root_cause: true })?.type).toBe('Cause')
+    expect(mainException({ ...event, exceptions: undefined })).toBeUndefined()
+  })
+})
+
+describe('mainFrames', () => {
+  const at = (fn: string) => ({ stacktrace: { frames: [{ function: fn }] } })
+  const event = {
+    event_id: 'x',
+    timestamp: '',
+    received: '',
+    platform: 'go',
+    level: 'error' as const,
+  }
+
+  it('takes the main exception frames, or a bare root cause from its nearest wrapper', () => {
+    const exceptions = [
+      { type: 'Cause' },
+      { type: 'Wrap', ...at('wrap') },
+      { type: 'Outer', ...at('outer') },
+    ]
+    expect(mainFrames({ ...event, exceptions, root_cause: true }).map((f) => f.function)).toEqual([
+      'wrap',
+    ])
+    expect(mainFrames({ ...event, exceptions }).map((f) => f.function)).toEqual(['outer'])
+    expect(mainFrames({ ...event, exceptions: [{ type: 'Cause' }], root_cause: true })).toEqual([])
   })
 })

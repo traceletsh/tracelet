@@ -9,6 +9,8 @@ import {
   type Issue,
   type IssueEvent,
   localDays,
+  mainException,
+  mainFrames,
   unmappedFrame,
 } from '@/lib/issues'
 import { standsOut, type TagFacet } from '@/lib/tags'
@@ -38,16 +40,14 @@ export function IssueSummary({
 // failingFrame is the frame of the app's own code nearest the error, else the frame nearest
 // the error.
 function failingFrame(event: EventData): Frame | undefined {
-  const exceptions = event.exceptions ?? []
-  const frames =
-    exceptions[exceptions.length - 1]?.stacktrace?.frames ?? event.stacktrace?.frames ?? []
+  const frames = mainFrames(event)
   return frames.findLast((f) => f.in_app) ?? frames[frames.length - 1]
 }
 
 function Failure({ event }: { event: EventData | undefined }) {
   if (!event) return <div className="min-h-32" />
   const frame = failingFrame(event)
-  const main = event.exceptions?.[event.exceptions.length - 1]
+  const main = mainException(event)
   const what = main ? [main.type, main.value].filter(Boolean).join(': ') : event.message
   if (!frame) {
     return (

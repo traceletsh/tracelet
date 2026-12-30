@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { StackTrace } from './stack-trace'
+import { Exceptions, StackTrace } from './stack-trace'
 
 const frames = [
   { filename: 'runpy.py', function: '_run_code', lineno: 88, in_app: false },
@@ -90,5 +90,25 @@ describe('StackTrace', () => {
     )
     expect(screen.getByText('Map missing')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Minified' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Exceptions', () => {
+  const chain = [
+    { type: 'ValueError', value: 'card declined' },
+    { type: 'RuntimeError', value: 'checkout failed' },
+  ]
+  const order = () => screen.getAllByText(/^(ValueError|RuntimeError)$/).map((e) => e.textContent)
+
+  it('leads with the raised exception and lists its causes', () => {
+    render(<Exceptions exceptions={chain} platform="python" />)
+    expect(order()).toEqual(['RuntimeError', 'ValueError'])
+    expect(screen.getByText('Caused by')).toBeInTheDocument()
+  })
+
+  it('leads with the root cause and lists what wrapped it', () => {
+    render(<Exceptions exceptions={chain} rootCause platform="python" />)
+    expect(order()).toEqual(['ValueError', 'RuntimeError'])
+    expect(screen.getByText('Wrapped by')).toBeInTheDocument()
   })
 })

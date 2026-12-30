@@ -2,7 +2,13 @@ import type * as React from 'react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { type Breadcrumb, beforeEvent, type EventData, formatValue } from '@/lib/issues'
+import {
+  type Breadcrumb,
+  beforeEvent,
+  type EventData,
+  formatValue,
+  mainException,
+} from '@/lib/issues'
 import { cn } from '@/lib/utils'
 import { KeyValues, LevelMark, Section } from './issue-bits'
 
@@ -15,7 +21,7 @@ export function Timeline({ breadcrumbs, event }: { breadcrumbs: Breadcrumb[]; ev
   const [all, setAll] = useState(false)
   const hidden = all ? 0 : Math.max(0, breadcrumbs.length - breadcrumbsShown)
   const shown = breadcrumbs.map((b, position) => ({ b, position })).slice(hidden)
-  const main = event.exceptions?.[event.exceptions.length - 1]
+  const main = mainException(event)
   const what = main ? [main.type, main.value].filter(Boolean).join(': ') : event.message
   return (
     <Section
