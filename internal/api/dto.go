@@ -164,6 +164,7 @@ type projectJSON struct {
 	Slug           string     `json:"slug"`
 	Name           string     `json:"name"`
 	Platform       string     `json:"platform"`
+	ScrubData      bool       `json:"scrub_data"`
 	CreatedAt      time.Time  `json:"created_at"`
 	ReceivedEvents int64      `json:"received_events"`
 	FirstEventAt   *time.Time `json:"first_event_at"`
@@ -176,6 +177,7 @@ func toProject(p store.Project) projectJSON {
 		Slug:           p.Slug,
 		Name:           p.Name,
 		Platform:       p.Platform,
+		ScrubData:      p.ScrubData,
 		CreatedAt:      p.CreatedAt,
 		ReceivedEvents: p.ReceivedEvents,
 		FirstEventAt:   p.FirstEventAt,

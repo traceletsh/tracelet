@@ -623,7 +623,7 @@ func TestIngestKey(t *testing.T) {
 	k := keys[0]
 
 	got, err := s.IngestKey(ctx, k.PublicKey)
-	if err != nil || got != (store.IngestKey{ID: k.ID, ProjectID: p.ID, Active: true}) {
+	if err != nil || got != (store.IngestKey{ID: k.ID, ProjectID: p.ID, Active: true, Scrub: true}) {
 		t.Fatalf("IngestKey = %+v, %v", got, err)
 	}
 
@@ -633,10 +633,16 @@ func TestIngestKey(t *testing.T) {
 	if err := s.UpdateProjectKey(ctx, k); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetProjectScrubbing(ctx, p.ID, false); err != nil {
+		t.Fatal(err)
+	}
 	got, err = s.IngestKey(ctx, k.PublicKey)
 	if err != nil || got.Active || got.RateLimit == nil || *got.RateLimit != *k.RateLimit ||
-		got.SpanRateLimit == nil || *got.SpanRateLimit != *k.SpanRateLimit || got.LogRateLimit != nil {
+		got.SpanRateLimit == nil || *got.SpanRateLimit != *k.SpanRateLimit || got.LogRateLimit != nil || got.Scrub {
 		t.Fatalf("updated IngestKey = %+v, %v", got, err)
+	}
+	if scrubbing, err := s.ProjectsScrubbing(ctx, []int64{p.ID, 999}); err != nil || len(scrubbing) != 1 || scrubbing[p.ID] {
+		t.Fatalf("ProjectsScrubbing = %v, %v", scrubbing, err)
 	}
 
 	if _, err := s.IngestKey(ctx, "0000"); !errors.Is(err, store.ErrNotFound) {

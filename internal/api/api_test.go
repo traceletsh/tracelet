@@ -892,3 +892,24 @@ func TestUnchangedFieldsAreNotRechecked(t *testing.T) {
 	}
 	owner.expect(http.StatusBadRequest, "PATCH", base+"/"+legacy, map[string]string{"slug": legacy + "-x"})
 }
+
+func TestProjectScrubbing(t *testing.T) {
+	e := newEnv(t)
+	owner := e.setUp()
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", createProjectRequest{Name: "Web", Platform: "javascript"})
+	path := "/api/v1/organizations/default/projects/web"
+	var p projectJSON
+	owner.expect(http.StatusOK, "GET", path, nil).decode(t, &p)
+	if !p.ScrubData {
+		t.Fatal("a new project does not scrub")
+	}
+	before := e.keyChanges.Load()
+	owner.expect(http.StatusOK, "PATCH", path, map[string]bool{"scrub_data": false}).decode(t, &p)
+	if p.ScrubData || e.keyChanges.Load() == before {
+		t.Fatalf("scrub_data = %v, key changes %d", p.ScrubData, e.keyChanges.Load()-before)
+	}
+	owner.expect(http.StatusOK, "GET", path, nil).decode(t, &p)
+	if p.ScrubData {
+		t.Fatal("turning scrubbing off was not saved")
+	}
+}

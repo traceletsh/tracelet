@@ -8,6 +8,7 @@ export interface Project {
   slug: string
   name: string
   platform: Platform
+  scrub_data: boolean
   created_at: string
   received_events: number
   first_event_at: string | null

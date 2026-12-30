@@ -70,9 +70,10 @@ func (a *API) getProject(w http.ResponseWriter, _ *http.Request, _ store.Members
 }
 
 type updateProjectRequest struct {
-	Name     *string `json:"name"`
-	Slug     *string `json:"slug"`
-	Platform *string `json:"platform"`
+	Name      *string `json:"name"`
+	Slug      *string `json:"slug"`
+	Platform  *string `json:"platform"`
+	ScrubData *bool   `json:"scrub_data"`
 }
 
 func (a *API) updateProject(w http.ResponseWriter, r *http.Request, m store.Membership, p store.Project) error {
@@ -104,6 +105,14 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request, m store.Memb
 	}
 	if err != nil {
 		return err
+	}
+	if req.ScrubData != nil && *req.ScrubData != p.ScrubData {
+		if err := a.store.SetProjectScrubbing(r.Context(), p.ID, *req.ScrubData); err != nil {
+			return err
+		}
+		p.ScrubData = *req.ScrubData
+		// Ingestion reads the setting with the client key, which it caches.
+		a.keysChanged()
 	}
 	writeJSON(w, http.StatusOK, toProject(p))
 	return nil

@@ -21,6 +21,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/db"
 	"github.com/traceletsh/tracelet/internal/event"
 	"github.com/traceletsh/tracelet/internal/grouping"
+	"github.com/traceletsh/tracelet/internal/scrub"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
@@ -30,6 +31,7 @@ type Store interface {
 	RetryEvent(ctx context.Context, id int64, retryAt time.Time, reason string) error
 	PostponeEvents(ctx context.Context, ids []int64, retryAt time.Time, reason string) error
 	FailEvent(ctx context.Context, id int64, reason string) error
+	ProjectsScrubbing(ctx context.Context, projectIDs []int64) (map[int64]bool, error)
 }
 
 // Decoder converts a queued payload of one kind into an event.
@@ -162,6 +164,14 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 		postponed []int64
 		outage    error
 	)
+	ids := make([]int64, 0, len(claimed))
+	for _, c := range claimed {
+		ids = append(ids, c.ProjectID)
+	}
+	scrubbing, err := d.Store.ProjectsScrubbing(ctx, ids)
+	if err != nil {
+		return err
+	}
 	for _, c := range claimed {
 		// An event claimed this often keeps ending its worker's batch before it is saved, as a
 		// crash would; it is set aside unread.
@@ -180,6 +190,9 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 			e, err := decode(c.Payload, c.ProjectID, c.ReceivedAt)
 			if err != nil {
 				return err
+			}
+			if scrubbing[c.ProjectID] {
+				scrub.Event(e)
 			}
 			if next, rerr = d.resolve(ctx, e, c); next != resolveDone {
 				return nil

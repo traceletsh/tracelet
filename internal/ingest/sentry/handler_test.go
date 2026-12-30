@@ -19,6 +19,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/monitor"
 	"github.com/traceletsh/tracelet/internal/queue"
+	"github.com/traceletsh/tracelet/internal/scrub"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
@@ -142,6 +143,7 @@ func newHarness(t *testing.T) *harness {
 			"other":         {ID: 3, ProjectID: 7, Active: true},
 			"limited":       {ID: 4, ProjectID: fixtureProject, Active: true, RateLimit: &store.RateLimit{Count: 2, Window: time.Minute}},
 			"spans-limited": {ID: 5, ProjectID: fixtureProject, Active: true, SpanRateLimit: &store.RateLimit{Count: 1, Window: time.Minute}},
+			"scrubbed":      {ID: 6, ProjectID: fixtureProject, Active: true, Scrub: true},
 		}},
 		queue:    &fakeQueue{},
 		spans:    &fakeSpans{},
@@ -697,6 +699,30 @@ func TestSpanRateLimit(t *testing.T) {
 	secs, rest, _ := strings.Cut(w.Header().Get("X-Sentry-Rate-Limits"), ":")
 	if n, err := strconv.Atoi(secs); err != nil || n < 1 || n > 60 || rest != "transaction;span:key" {
 		t.Errorf("X-Sentry-Rate-Limits = %q", w.Header().Get("X-Sentry-Rate-Limits"))
+	}
+}
+
+func TestScrubsSpans(t *testing.T) {
+	child := `{"span_id":"8b6cfcaf7292782a","parent_span_id":"` + rootID + `","op":"db","start_timestamp":1798576405.1,` +
+		`"timestamp":1798576405.2,"data":{"db.password":"hunter2","db.system":"postgresql"}}`
+	for key, want := range map[string]any{"scrubbed": scrub.Filtered, fixtureKey: "hunter2"} {
+		h := newHarness(t)
+		if w := h.do(post("/api/42/envelope/", key, envelope(transactionItem(child)))); w.Code != http.StatusOK {
+			t.Fatalf("status = %d", w.Code)
+		}
+		found := false
+		for _, sp := range h.spans.spans {
+			if sp.SpanID != "8b6cfcaf7292782a" {
+				continue
+			}
+			found = true
+			if sp.Attributes["db.password"] != want || sp.Attributes["db.system"] != "postgresql" {
+				t.Errorf("%s: attributes = %v", key, sp.Attributes)
+			}
+		}
+		if !found {
+			t.Errorf("%s: span not stored", key)
+		}
 	}
 }
 

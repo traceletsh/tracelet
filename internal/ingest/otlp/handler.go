@@ -20,6 +20,7 @@ import (
 
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/ingest"
+	"github.com/traceletsh/tracelet/internal/scrub"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
@@ -100,6 +101,9 @@ func (h *Handler) exportTraces(ctx context.Context, key store.IngestKey, resourc
 	spans := make([]store.Span, len(x.spans))
 	for i, sp := range x.spans {
 		spans[i] = store.Span{ProjectID: key.ProjectID, ReceivedAt: received, Span: sp}
+		if key.Scrub {
+			scrub.Span(&spans[i].Span)
+		}
 	}
 	var warning string
 	if ok, _ := h.Limiter.Allow(key.ID, ingest.CategorySpans, h.RateLimits.For(key, ingest.CategorySpans), len(spans)); !ok {

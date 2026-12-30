@@ -16,7 +16,9 @@ type Project struct {
 	Slug           string
 	Name           string
 	Platform       string
-	CreatedAt      time.Time
+	// ScrubData takes secrets out of what the project's apps send before it is stored.
+	ScrubData bool
+	CreatedAt time.Time
 	// ReceivedEvents counts error events accepted for processing; FirstEventAt and LastEventAt
 	// are nil until the first one arrives.
 	ReceivedEvents int64
@@ -107,7 +109,8 @@ func (s *Store) CreateProject(ctx context.Context, orgID int64, name, platform s
 }
 
 const projectSelect = `
-	SELECT id, organization_id, slug, name, platform, created_at, received_events, first_event_at, last_event_at
+	SELECT id, organization_id, slug, name, platform, scrub_data, created_at, received_events, first_event_at,
+		last_event_at
 	FROM projects`
 
 func scanProject(row interface{ Scan(...any) error }) (Project, error) {
@@ -116,7 +119,7 @@ func scanProject(row interface{ Scan(...any) error }) (Project, error) {
 		created     int64
 		first, last sql.NullInt64
 	)
-	if err := row.Scan(&p.ID, &p.OrganizationID, &p.Slug, &p.Name, &p.Platform, &created,
+	if err := row.Scan(&p.ID, &p.OrganizationID, &p.Slug, &p.Name, &p.Platform, &p.ScrubData, &created,
 		&p.ReceivedEvents, &first, &last); err != nil {
 		return Project{}, err
 	}
@@ -161,6 +164,39 @@ func (q *queries) UpdateProject(ctx context.Context, projectID int64, name, slug
 	res, err := q.exec(ctx, `UPDATE projects SET name = ?, slug = ?, platform = ?, updated_at = ? WHERE id = ?`,
 		name, slug, platform, q.nowMillis(), projectID)
 	return affectedOne(res, conflict(err))
+}
+
+func (q *queries) SetProjectScrubbing(ctx context.Context, projectID int64, on bool) error {
+	return affectedOne(q.exec(ctx, `UPDATE projects SET scrub_data = ?, updated_at = ? WHERE id = ?`, on, q.nowMillis(), projectID))
+}
+
+// ProjectsScrubbing tells, of the given projects, which scrub what their apps send. Projects
+// that no longer exist are left out.
+func (q *queries) ProjectsScrubbing(ctx context.Context, projectIDs []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(projectIDs) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(projectIDs))
+	for i, id := range projectIDs {
+		args[i] = id
+	}
+	rows, err := q.query(ctx, `SELECT id, scrub_data FROM projects WHERE id IN (`+placeholders(len(args))+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			id int64
+			on bool
+		)
+		if err := rows.Scan(&id, &on); err != nil {
+			return nil, err
+		}
+		out[id] = on
+	}
+	return out, rows.Err()
 }
 
 // DeleteProject removes the project and, through cascading foreign keys, its client keys.

@@ -19,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -72,6 +73,7 @@ function ProjectSettings() {
   return (
     <div className="grid w-full max-w-4xl gap-6">
       <GeneralCard orgSlug={org.slug} project={project} editable={manager} />
+      <ScrubbingCard orgSlug={org.slug} project={project} editable={manager} />
       <KeysCard orgSlug={org.slug} project={project} editable={manager} />
       {manager && <DeleteCard orgSlug={org.slug} project={project} />}
     </div>
@@ -197,6 +199,54 @@ function GeneralCard({
           )}
         </CardFooter>
       </form>
+    </Card>
+  )
+}
+
+function ScrubbingCard({
+  orgSlug,
+  project,
+  editable,
+}: {
+  orgSlug: string
+  project: Project
+  editable: boolean
+}) {
+  const queryClient = useQueryClient()
+  const update = useMutation({
+    mutationFn: (on: boolean) =>
+      api<Project>('PATCH', `/organizations/${orgSlug}/projects/${project.slug}`, {
+        scrub_data: on,
+      }),
+    onSuccess: (p) => {
+      queryClient.setQueryData(projectQuery(orgSlug, p.slug).queryKey, p)
+      toast.success(p.scrub_data ? 'Secrets are scrubbed now.' : 'Secrets are kept now.')
+    },
+    onError: (err) => toast.error(err.message),
+  })
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Data scrubbing</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-start gap-3 rounded-md border px-3 py-3 has-disabled:bg-muted/40">
+          <Checkbox
+            id="scrub-data"
+            className="mt-0.5"
+            checked={project.scrub_data}
+            disabled={!editable || update.isPending}
+            onCheckedChange={(v) => update.mutate(v === true)}
+          />
+          <Label htmlFor="scrub-data" className="grid min-w-0 gap-0.5 font-normal">
+            <span className="font-medium">Scrub secrets before storing</span>
+            <span className="text-muted-foreground">
+              Replaces passwords, tokens, cookies, authorization headers and card numbers with
+              [Filtered] in errors, spans and logs. Data already stored is not changed.
+            </span>
+          </Label>
+        </div>
+      </CardContent>
     </Card>
   )
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/health"
 	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/monitor"
+	"github.com/traceletsh/tracelet/internal/scrub"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
@@ -294,6 +295,14 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 	records = allow(h, req.key, ingest.CategoryLogs, records, "log_item", &limited)
 	if len(limited) > 0 {
 		w.Header().Set("X-Sentry-Rate-Limits", strings.Join(limited, ","))
+	}
+	if req.key.Scrub {
+		for i := range spans {
+			scrub.Span(&spans[i].Span)
+		}
+		for i := range records {
+			scrub.Log(&records[i].Record)
+		}
 	}
 	if err := h.writeTelemetry(r.Context(), spans, records); err != nil {
 		return err

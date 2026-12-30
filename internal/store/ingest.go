@@ -18,6 +18,8 @@ type IngestKey struct {
 	// SpanRateLimit and LogRateLimit are the key's own; nil leaves them to the server's defaults.
 	SpanRateLimit *RateLimit
 	LogRateLimit  *RateLimit
+	// Scrub is the project's ScrubData.
+	Scrub bool
 }
 
 func (q *queries) IngestKey(ctx context.Context, publicKey string) (IngestKey, error) {
@@ -26,9 +28,10 @@ func (q *queries) IngestKey(ctx context.Context, publicKey string) (IngestKey, e
 		limits rateLimitColumns
 	)
 	err := q.queryRow(ctx, `
-		SELECT id, project_id, is_active, `+rateLimitSelect+`
-		FROM project_keys WHERE public_key = ?`, publicKey).
-		Scan(append([]any{&k.ID, &k.ProjectID, &k.Active}, limits.dest()...)...)
+		SELECT k.id, k.project_id, k.is_active, p.scrub_data, `+rateLimitSelect+`
+		FROM project_keys k JOIN projects p ON p.id = k.project_id
+		WHERE k.public_key = ?`, publicKey).
+		Scan(append([]any{&k.ID, &k.ProjectID, &k.Active, &k.Scrub}, limits.dest()...)...)
 	if err != nil {
 		return IngestKey{}, notFound(err)
 	}

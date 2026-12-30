@@ -25,6 +25,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/ingest/sentry"
 	"github.com/traceletsh/tracelet/internal/ingest/sentry/sentrytest"
 	"github.com/traceletsh/tracelet/internal/queue"
+	"github.com/traceletsh/tracelet/internal/scrub"
 	"github.com/traceletsh/tracelet/internal/span"
 	"github.com/traceletsh/tracelet/internal/store"
 )
@@ -629,5 +630,28 @@ func TestKeepsEventsSourceMapsCannotResolve(t *testing.T) {
 	issues, _ := e.store.Issues(t.Context(), e.project.ID)
 	if len(failed) != 0 || len(issues) != 1 || issues[0].Title != "kept as it came in" {
 		t.Fatalf("failed %+v, issues %+v", failed, issues)
+	}
+}
+
+func TestScrubsWhenTheProjectDoes(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		e := newEnv(t)
+		if err := e.store.SetProjectScrubbing(t.Context(), e.project.ID, on); err != nil {
+			t.Fatal(err)
+		}
+		e.enqueue(`{"message":"login failed","extra":{"password":"hunter2"}}`)
+		e.drain(e.digester(e.store))
+		issues, _ := e.store.Issues(t.Context(), e.project.ID)
+		events, err := e.store.IssueEvents(t.Context(), issues[0].ID)
+		if err != nil || len(events) != 1 {
+			t.Fatalf("events = %d, %v", len(events), err)
+		}
+		ev, err := event.Decode(events[0].Payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := ev.Extra["password"], map[bool]any{true: scrub.Filtered, false: "hunter2"}[on]; got != want {
+			t.Errorf("scrubbing %v: password = %v, want %v", on, got, want)
+		}
 	}
 }
