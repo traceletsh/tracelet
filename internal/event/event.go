@@ -19,6 +19,8 @@ type Source string
 const (
 	SourceSentry Source = "sentry"
 	SourceOTLP   Source = "otlp"
+	// SourceMonitor marks the events Tracelet raises itself when a cron job fails.
+	SourceMonitor Source = "monitor"
 )
 
 type Event struct {

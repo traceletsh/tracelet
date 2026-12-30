@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -239,11 +240,11 @@ func (q *queries) setHealth(ctx context.Context, envID int64, h monitor.Health) 
 // never counted without its issue being raised.
 func (q *queries) queueFailure(ctx context.Context, f monitor.Failure, received time.Time) error {
 	id := monitor.NewCheckInID()
-	payload, err := f.Event(id)
+	payload, err := json.Marshal(f.Event(id))
 	if err != nil {
 		return err
 	}
-	e := []QueuedEvent{{ProjectID: f.Monitor.ProjectID, Kind: KindSentryEvent, EventID: id, Payload: payload, ReceivedAt: received}}
+	e := []QueuedEvent{{ProjectID: f.Monitor.ProjectID, Kind: KindEvent, EventID: id, Payload: payload, ReceivedAt: received}}
 	if err := q.insertQueued(ctx, e); err != nil {
 		return err
 	}

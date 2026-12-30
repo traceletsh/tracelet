@@ -1,9 +1,11 @@
 package monitor
 
 import (
-	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/span"
 )
 
 // Health is a monitor's state in one environment, as runs finish.
@@ -50,37 +52,32 @@ type Failure struct {
 	Time time.Time
 }
 
-// Event encodes the failure as a Sentry event, so it is grouped, alerted on and shown like any
-// error. All failures of a monitor in one environment group into one issue.
-func (f Failure) Event(eventID string) ([]byte, error) {
+// Event reports the failure as an error event, so it is grouped, alerted on and shown like any
+// other. All failures of a monitor in one environment group into one issue.
+func (f Failure) Event(eventID string) *event.Event {
 	m := f.Monitor
-	e := map[string]any{
-		"event_id":  eventID,
-		"timestamp": f.Time.UTC().Format(time.RFC3339Nano),
-		"level":     "error",
-		"platform":  "other",
-		"logger":    "tracelet.monitor",
+	e := &event.Event{
+		EventID:   eventID,
+		Timestamp: f.Time.UTC(),
+		Source:    event.SourceMonitor,
+		Platform:  "other",
+		Level:     event.LevelError,
+		Logger:    "tracelet.monitor",
 		// The title stays the same whatever the failure, so the issue keeps its name; the
 		// reason is in the monitor context and tags.
-		"message":     fmt.Sprintf("Cron job %s failed", m.Name),
-		"transaction": m.Slug,
-		"environment": f.Environment,
-		"fingerprint": []string{"tracelet.monitor", fmt.Sprint(m.ID), f.Environment},
-		"tags": map[string]string{
+		Message:     fmt.Sprintf("Cron job %s failed", m.Name),
+		Transaction: m.Slug,
+		Environment: f.Environment,
+		Release:     f.Release,
+		Fingerprint: []string{"tracelet.monitor", fmt.Sprint(m.ID), f.Environment},
+		Tags: map[string]string{
 			"monitor.slug":    m.Slug,
 			"monitor.failure": string(f.Status),
 		},
-		"contexts": map[string]any{
-			"monitor": f.context(),
-		},
+		Contexts: map[string]any{"monitor": f.context()},
 	}
-	if f.Release != "" {
-		e["release"] = f.Release
-	}
-	if f.TraceID != "" {
-		e["contexts"].(map[string]any)["trace"] = map[string]string{"trace_id": f.TraceID}
-	}
-	return json.Marshal(e)
+	e.TraceID, _ = span.TraceID(f.TraceID)
+	return e
 }
 
 func (f Failure) reason() string {

@@ -72,7 +72,7 @@ func newEnv(t *testing.T) *env {
 func (e *env) digester(s Store) *Digester {
 	d := New(Options{
 		Store:    s,
-		Decoders: map[string]Decoder{store.KindSentryEvent: sentry.Normalize},
+		Decoders: map[string]Decoder{store.KindSentryEvent: sentry.Normalize, store.KindEvent: event.FromQueue},
 		Config:   testConfig,
 		Logger:   slog.New(slog.DiscardHandler),
 	})

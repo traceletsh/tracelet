@@ -24,7 +24,7 @@ func (e *issueEnv) checkIn(slug string, status monitor.Status, id string, config
 
 func (e *issueEnv) queuedFailures() int {
 	e.t.Helper()
-	claimed, err := e.s.ClaimEvents(e.t.Context(), store.KindSentryEvent, "test", 100, time.Minute)
+	claimed, err := e.s.ClaimEvents(e.t.Context(), store.KindEvent, "test", 100, time.Minute)
 	if err != nil {
 		e.t.Fatal(err)
 	}

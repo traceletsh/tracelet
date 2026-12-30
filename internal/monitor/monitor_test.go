@@ -1,9 +1,11 @@
 package monitor
 
 import (
-	"encoding/json"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/traceletsh/tracelet/internal/event"
 )
 
 func at(s string) time.Time {
@@ -168,35 +170,26 @@ func TestCheckInID(t *testing.T) {
 func TestFailureEvent(t *testing.T) {
 	s, _ := ParseCrontab("0 3 * * *", "UTC")
 	m := Monitor{ID: 7, Slug: "backup-db", Name: "Backup DB", Schedule: s, Margin: 5, MaxRuntime: 30}
-	raw, err := Failure{
-		Monitor: m, Environment: "production", Status: Missed, Release: "worker@1.0", TraceID: "abc",
-		Time: at("2026-12-30T03:05:00Z"),
-	}.Event("0123456789abcdef0123456789abcdef")
-	if err != nil {
-		t.Fatal(err)
+	f := Failure{
+		Monitor: m, Environment: "production", Status: Missed, Release: "worker@1.0",
+		TraceID: "0af7651916cd43dd8448eb211c80319c", Time: at("2026-12-30T03:05:00Z"),
 	}
-	var e struct {
-		Message     string            `json:"message"`
-		Level       string            `json:"level"`
-		Fingerprint []string          `json:"fingerprint"`
-		Tags        map[string]string `json:"tags"`
-		Release     string            `json:"release"`
-		Contexts    struct {
-			Monitor map[string]any    `json:"monitor"`
-			Trace   map[string]string `json:"trace"`
-		} `json:"contexts"`
-	}
-	if err := json.Unmarshal(raw, &e); err != nil {
-		t.Fatal(err)
-	}
-	if e.Message != "Cron job Backup DB failed" || e.Contexts.Monitor["failure"] != "No run started by 2026-12-30 03:05 UTC" || e.Level != "error" || e.Release != "worker@1.0" {
+	e := f.Event("0123456789abcdef0123456789abcdef")
+	monitor, _ := e.Contexts["monitor"].(map[string]any)
+	if e.Message != "Cron job Backup DB failed" || monitor["failure"] != "No run started by 2026-12-30 03:05 UTC" ||
+		e.Level != event.LevelError || e.Release != "worker@1.0" || e.Source != event.SourceMonitor {
 		t.Errorf("event = %+v", e)
 	}
-	if len(e.Fingerprint) != 3 || e.Fingerprint[1] != "7" || e.Fingerprint[2] != "production" {
+	if !slices.Equal(e.Fingerprint, []string{"tracelet.monitor", "7", "production"}) {
 		t.Errorf("fingerprint = %v", e.Fingerprint)
 	}
-	if e.Tags["monitor.failure"] != "missed" || e.Contexts.Monitor["schedule"] != "0 3 * * *" || e.Contexts.Trace["trace_id"] != "abc" {
-		t.Errorf("tags %v, contexts %+v", e.Tags, e.Contexts)
+	if e.Tags["monitor.failure"] != "missed" || monitor["schedule"] != "0 3 * * *" || e.TraceID != f.TraceID {
+		t.Errorf("tags %v, monitor %v, trace %q", e.Tags, monitor, e.TraceID)
+	}
+
+	f.TraceID = "abc"
+	if e := f.Event("0123456789abcdef0123456789abcdef"); e.TraceID != "" {
+		t.Errorf("invalid trace ID kept: %q", e.TraceID)
 	}
 }
 
