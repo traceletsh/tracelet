@@ -156,6 +156,11 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	workers.Go(func() { janitor.Run(background) })
 	workers.Go(func() { waker.Run(background) })
 	workers.Go(func() { sender.Run(background) })
+	monitors := &digest.Monitors{
+		Store: st, Interval: cfg.Monitors.CheckInterval, MaxPerProject: cfg.Monitors.MaxPerProject,
+		Notify: digester.Notify, Logger: logger,
+	}
+	workers.Go(func() { monitors.Run(background) })
 	summaries := notify.NewSummarizer(notify.SummaryOptions{
 		Store: st, Config: cfg.WeeklySummary, Alerts: cfg.Alerts, PublicURL: cfg.PublicURL, Logger: logger, Mailer: mailer,
 	})
@@ -226,6 +231,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Spans:    spans,
 		Limits:   cfg.Ingest,
 		MaxSpans: cfg.Traces.MaxSpans,
+		Monitors: monitors,
 		Logger:   logger,
 	})
 

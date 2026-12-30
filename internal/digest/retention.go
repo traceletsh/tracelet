@@ -81,8 +81,8 @@ func (j *Janitor) RunOnce(ctx context.Context) {
 			j.Logger.Error("delete unused source maps", slog.Any("error", err))
 		}
 	}
-	if res.Events > 0 || res.Issues > 0 || spans > 0 || failed > 0 || alerts > 0 || summaries > 0 {
-		j.Logger.Info("deleted expired data", slog.Int64("events", res.Events), slog.Int64("issues", res.Issues),
+	if res.Events > 0 || res.Issues > 0 || res.CheckIns > 0 || spans > 0 || failed > 0 || alerts > 0 || summaries > 0 {
+		j.Logger.Info("deleted expired data", slog.Int64("events", res.Events), slog.Int64("issues", res.Issues), slog.Int64("check_ins", res.CheckIns),
 			slog.Int64("spans", spans), slog.Int64("failed_events", failed), slog.Int64("alerts", alerts), slog.Int64("weekly_summaries", summaries))
 	}
 }

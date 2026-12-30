@@ -15,6 +15,7 @@ import (
 
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/ingest"
+	"github.com/traceletsh/tracelet/internal/monitor"
 	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/store"
 )
@@ -66,13 +67,35 @@ func (f *fakeSpans) Write(_ context.Context, spans []store.Span) error {
 	return nil
 }
 
+type fakeMonitors struct {
+	mu       sync.Mutex
+	checkIns []monitor.CheckIn
+	latest   []bool
+	err      error
+}
+
+func (f *fakeMonitors) CheckIn(_ context.Context, _ int64, c monitor.CheckIn, latest bool) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return "", f.err
+	}
+	f.checkIns = append(f.checkIns, c)
+	f.latest = append(f.latest, latest)
+	if c.ID == "" {
+		return "generated", nil
+	}
+	return c.ID, nil
+}
+
 type harness struct {
-	keys    *fakeKeys
-	queue   *fakeQueue
-	spans   *fakeSpans
-	limiter *ingest.RateLimiter
-	logs    *bytes.Buffer
-	mux     *http.ServeMux
+	keys     *fakeKeys
+	queue    *fakeQueue
+	spans    *fakeSpans
+	monitors *fakeMonitors
+	limiter  *ingest.RateLimiter
+	logs     *bytes.Buffer
+	mux      *http.ServeMux
 }
 
 var testLimits = config.Ingest{MaxCompressedSize: 1 << 20, MaxDecompressedSize: 4 << 20, MaxEventSize: 64 << 10}
@@ -86,19 +109,21 @@ func newHarness(t *testing.T) *harness {
 			"other":    {ID: 3, ProjectID: 7, Active: true},
 			"limited":  {ID: 4, ProjectID: fixtureProject, Active: true, RateLimit: &store.RateLimit{Count: 2, Window: time.Minute}},
 		}},
-		queue:   &fakeQueue{},
-		spans:   &fakeSpans{},
-		limiter: ingest.NewRateLimiter(),
-		logs:    &bytes.Buffer{},
-		mux:     http.NewServeMux(),
+		queue:    &fakeQueue{},
+		spans:    &fakeSpans{},
+		monitors: &fakeMonitors{},
+		limiter:  ingest.NewRateLimiter(),
+		logs:     &bytes.Buffer{},
+		mux:      http.NewServeMux(),
 	}
 	New(Options{
-		Keys:    h.keys,
-		Limiter: h.limiter,
-		Queue:   h.queue,
-		Spans:   h.spans,
-		Limits:  testLimits,
-		Logger:  slog.New(slog.NewTextHandler(h.logs, nil)),
+		Keys:     h.keys,
+		Limiter:  h.limiter,
+		Queue:    h.queue,
+		Spans:    h.spans,
+		Monitors: h.monitors,
+		Limits:   testLimits,
+		Logger:   slog.New(slog.NewTextHandler(h.logs, nil)),
 	}).Register(h.mux)
 	return h
 }

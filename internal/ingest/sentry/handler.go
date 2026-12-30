@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/monitor"
 	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/store"
 )
@@ -37,6 +38,11 @@ type Spans interface {
 	Write(ctx context.Context, spans []store.Span) error
 }
 
+// Monitors records cron check-ins and returns the run's ID.
+type Monitors interface {
+	CheckIn(ctx context.Context, projectID int64, c monitor.CheckIn, latest bool) (string, error)
+}
+
 const defaultMaxSpans = 1000
 
 type Options struct {
@@ -48,6 +54,8 @@ type Options struct {
 	Limits config.Ingest
 	// MaxSpans bounds the spans kept of one transaction or span item.
 	MaxSpans int
+	// Monitors takes check_in items and HTTP check-ins; without it they are dropped.
+	Monitors Monitors
 	Logger   *slog.Logger
 }
 
@@ -80,6 +88,15 @@ func (h *Handler) Register(mux *http.ServeMux) {
 			mux.HandleFunc("OPTIONS "+path, preflight)
 		}
 	}
+	// HTTP check-ins, for jobs without an SDK: the key may be in the path, as Sentry's are.
+	cron := h.serve(h.cronCheckIn)
+	for _, path := range []string{"/api/{project_id}/cron/{monitor_slug}", "/api/{project_id}/cron/{monitor_slug}/{sentry_key}"} {
+		for _, p := range []string{path, path + "/{$}"} {
+			mux.Handle("GET "+p, cron)
+			mux.Handle("POST "+p, cron)
+			mux.HandleFunc("OPTIONS "+p, preflight)
+		}
+	}
 }
 
 func setCORS(h http.Header) {
@@ -90,7 +107,7 @@ func setCORS(h http.Header) {
 func preflight(w http.ResponseWriter, _ *http.Request) {
 	h := w.Header()
 	setCORS(h)
-	h.Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 	h.Set("Access-Control-Allow-Headers",
 		"Content-Type, Content-Encoding, Authorization, X-Sentry-Auth, sentry-trace, baggage")
 	h.Set("Access-Control-Max-Age", "3600")
@@ -151,7 +168,11 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, handle func(h
 	req := &request{projectID: projectID}
 	// Check the key before reading the body when the request carries it, so invalid keys cost
 	// no more than a header parse.
-	if pk := requestKey(r); pk != "" {
+	pk := requestKey(r)
+	if pk == "" {
+		pk = r.PathValue("sentry_key")
+	}
+	if pk != "" {
 		if err := h.authenticate(r.Context(), req, pk); err != nil {
 			return err
 		}
@@ -215,8 +236,9 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 	headerID, _ := normalizeEventID(env.Header.EventID)
 	received := h.now()
 	var (
-		events []store.QueuedEvent
-		spans  []store.Span
+		events   []store.QueuedEvent
+		spans    []store.Span
+		checkIns []monitor.CheckIn
 	)
 	// Errors, messages and spans are kept; the SDK is told every other item was accepted so
 	// that it does not retry or warn.
@@ -228,6 +250,17 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 				return err
 			}
 			events = append(events, e)
+		case "check_in":
+			if h.Monitors == nil {
+				continue
+			}
+			if int64(len(item.Payload)) > h.Limits.MaxEventSize {
+				return fail(http.StatusRequestEntityTooLarge, "Check-in is too large.")
+			}
+			// A check-in that cannot be read is dropped, so it never costs the errors sent with it.
+			if c, err := checkIn(item.Payload, received, time.Second); err == nil {
+				checkIns = append(checkIns, c)
+			}
 		case "transaction", "span":
 			if h.Spans == nil {
 				continue
@@ -249,6 +282,14 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 	}
 	if err := h.writeSpans(r.Context(), spans); err != nil {
 		return err
+	}
+	for _, c := range checkIns {
+		if _, err := h.recordCheckIn(r.Context(), req, c, false); err != nil {
+			var he *httpError
+			if !errors.As(err, &he) {
+				return err
+			}
+		}
 	}
 
 	id := headerID

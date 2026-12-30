@@ -3,10 +3,10 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { ChevronRight, FileCode2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { CodeBlock } from '@/components/code-block'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormError } from '@/components/form'
 import { useOrganization } from '@/components/organization-context'
+import { SetupGuides } from '@/components/setup-guides'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -234,9 +234,6 @@ function BundleFiles({ bundle }: { bundle: Bundle }) {
 function SetupCard() {
   const { orgSlug, projectSlug } = Route.useParams()
   const setup = useQuery(sourceMapSetupQuery(orgSlug, projectSlug))
-  const [picked, setPicked] = useState<string | null>(null)
-  const guides = setup.data ?? []
-  const guide = guides.find((g) => g.id === picked) ?? guides[0]
   return (
     <Card>
       <CardHeader>
@@ -256,45 +253,7 @@ function SetupCard() {
       <CardContent className="grid gap-6">
         <FormError error={setup.error} />
         {setup.isPending && <Skeleton className="h-48" />}
-        {guide && (
-          <>
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Uploader">
-              {guides.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={g.id === guide.id}
-                  onClick={() => setPicked(g.id)}
-                  className={cn(
-                    'rounded-md border px-2.5 py-1.5 text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                    g.id === guide.id && 'border-primary bg-accent font-medium',
-                  )}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-            <ol className="grid gap-6">
-              {guide.steps.map((step, i) => (
-                <li key={step.title} className="grid gap-3">
-                  <div className="flex items-start gap-3">
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
-                      {i + 1}
-                    </span>
-                    <div className="grid gap-0.5">
-                      <h3 className="text-sm font-medium">{step.title}</h3>
-                      {step.description && (
-                        <p className="text-sm text-muted-foreground">{step.description}</p>
-                      )}
-                    </div>
-                  </div>
-                  <CodeBlock code={step.code} language={step.language} />
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
+        {setup.data && <SetupGuides guides={setup.data} label="Uploader" />}
       </CardContent>
     </Card>
   )

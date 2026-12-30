@@ -24,3 +24,15 @@ export function formatDateTime(iso: string | number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
+
+// timeUntil describes a coming moment like "in 5 minutes"; one already past reads as overdue.
+export function timeUntil(iso: string, now: Date = new Date()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now.getTime()) / 1000)
+  if (seconds < 0) return 'overdue'
+  if (seconds < 60) return 'in under a minute'
+  const format = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+  for (const [unit, size] of units) {
+    if (seconds >= size) return format.format(Math.floor(seconds / size), unit)
+  }
+  return 'in under a minute'
+}

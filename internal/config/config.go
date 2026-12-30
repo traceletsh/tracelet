@@ -38,6 +38,7 @@ type Config struct {
 	WeeklySummary WeeklySummary
 	Retention     Retention
 	Traces        Traces
+	Monitors      Monitors
 	Storage       Storage
 	SourceMaps    SourceMaps
 	LogLevel      slog.Level
@@ -221,6 +222,15 @@ type Traces struct {
 	MaxSpans int
 }
 
+// Monitors tunes cron monitoring.
+type Monitors struct {
+	// CheckInterval is how often missed runs and runs past their maximum runtime are looked for.
+	CheckInterval time.Duration
+	// MaxPerProject bounds the monitors check-ins can create in one project, against a job
+	// that sends a new slug every run.
+	MaxPerProject int
+}
+
 // Retention decides how long stored events are kept.
 type Retention struct {
 	// Days is the default for organizations that do not set their own.
@@ -354,6 +364,11 @@ func Load(getenv func(string) string) (*Config, error) {
 	cfg.Traces = Traces{
 		RetentionDays: l.positiveInt("TRACELET_TRACES_RETENTION_DAYS", 30),
 		MaxSpans:      l.positiveInt("TRACELET_TRACES_MAX_SPANS", 1000),
+	}
+
+	cfg.Monitors = Monitors{
+		CheckInterval: l.duration("TRACELET_MONITORS_CHECK_INTERVAL", 30*time.Second),
+		MaxPerProject: l.positiveInt("TRACELET_MONITORS_MAX_PER_PROJECT", 100),
 	}
 
 	if err := errors.Join(l.errs...); err != nil {

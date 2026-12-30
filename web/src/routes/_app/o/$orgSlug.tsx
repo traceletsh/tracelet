@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useRouterState } from '@tanstack/react-router'
 import {
+  AlarmClock,
   Bug,
   Check,
   ChevronsUpDown,
@@ -45,6 +46,7 @@ import {
 import { useLogout } from '@/components/use-logout'
 import { type Me, meQuery, type Organization, useMe } from '@/lib/auth'
 import { issueQuery } from '@/lib/issues'
+import { monitorQuery } from '@/lib/monitors'
 import { projectQuery } from '@/lib/projects'
 import { cn } from '@/lib/utils'
 
@@ -133,6 +135,21 @@ function Breadcrumb() {
       ),
     )
     if (slug) crumbs.push(<span className="font-mono">{slug.slice(0, 8)}</span>)
+  } else if (section === 'crons') {
+    crumbs.push(
+      slug ? (
+        <Link
+          to="/o/$orgSlug/crons"
+          params={{ orgSlug: org.slug }}
+          className="hover:text-foreground"
+        >
+          Crons
+        </Link>
+      ) : (
+        'Crons'
+      ),
+    )
+    if (slug) crumbs.push(<MonitorName orgSlug={org.slug} id={slug} />)
   } else if (section === 'projects') {
     crumbs.push(
       slug ? (
@@ -183,6 +200,11 @@ function ProjectName({ orgSlug, slug }: { orgSlug: string; slug: string }) {
   return project.data?.name ?? slug
 }
 
+function MonitorName({ orgSlug, id }: { orgSlug: string; id: string }) {
+  const monitor = useQuery({ ...monitorQuery(orgSlug, id), enabled: false })
+  return monitor.data?.name ?? id
+}
+
 function IssueName({ orgSlug, id }: { orgSlug: string; id: string }) {
   const issue = useQuery({ ...issueQuery(orgSlug, id), enabled: false })
   return issue.data?.short_id ?? id
@@ -205,6 +227,7 @@ function AppSidebar() {
   const inProjects = pathname.startsWith(`${base}/projects`)
   const inIssues = pathname.startsWith(`${base}/issues`)
   const inTraces = pathname.startsWith(`${base}/traces`)
+  const inCrons = pathname.startsWith(`${base}/crons`)
 
   return (
     <Sidebar collapsible="icon">
@@ -241,6 +264,14 @@ function AppSidebar() {
                   <Link to="/o/$orgSlug/traces" params={{ orgSlug: org.slug }}>
                     <Waypoints />
                     <span>Traces</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Crons" className={navItem} isActive={inCrons}>
+                  <Link to="/o/$orgSlug/crons" params={{ orgSlug: org.slug }}>
+                    <AlarmClock />
+                    <span>Crons</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

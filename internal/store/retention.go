@@ -14,13 +14,14 @@ import (
 const retentionChunk = 1000
 
 type RetentionResult struct {
-	Events int64
-	Issues int64
+	Events   int64
+	Issues   int64
+	CheckIns int64
 }
 
 // ApplyRetention deletes what each organization no longer keeps: events received more than its
 // retention (or defaultDays) ago, issues not seen in that time with all they hold, hourly
-// counts older than that, and events beyond maxPerIssue per issue, oldest first. Issue counts
+// counts and cron runs older than that, and events beyond maxPerIssue per issue, oldest first. Issue counts
 // such as times_seen are kept.
 func (s *Store) ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int) (RetentionResult, error) {
 	var res RetentionResult
@@ -48,6 +49,15 @@ func (s *Store) ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int
 				SELECT i.id FROM issues i JOIN projects p ON p.id = i.project_id
 				WHERE p.organization_id = ? AND i.last_seen_at < ? LIMIT ?)`, cutoff, orgID, cutoff)
 		res.Issues += n
+		if err != nil {
+			return res, err
+		}
+		n, err = s.deleteChunks(ctx, `
+			DELETE FROM monitor_checkins WHERE id IN (
+				SELECT c.id FROM monitor_checkins c JOIN monitors m ON m.id = c.monitor_id
+				JOIN projects p ON p.id = m.project_id
+				WHERE p.organization_id = ? AND c.received_at < ? LIMIT ?)`, orgID, cutoff)
+		res.CheckIns += n
 		if err != nil {
 			return res, err
 		}

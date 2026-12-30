@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDateTime, timeAgo } from './time'
+import { formatDateTime, timeAgo, timeUntil } from './time'
 
 describe('timeAgo', () => {
   const now = new Date('2026-12-17T12:00:00Z')
@@ -28,5 +28,17 @@ describe('formatDateTime', () => {
     expect(formatDateTime(new Date(2026, 11, 29, 21, 26, 31).toISOString())).toBe(
       '2026-12-29 21:26:31',
     )
+  })
+})
+
+describe('timeUntil', () => {
+  const now = new Date('2026-12-30T10:00:00Z')
+  it('names the coming moment', () => {
+    expect(timeUntil('2026-12-30T10:00:30Z', now)).toBe('in under a minute')
+    expect(timeUntil('2026-12-30T10:05:00Z', now)).toBe('in 5 minutes')
+    expect(timeUntil('2026-12-30T13:00:00Z', now)).toBe('in 3 hours')
+  })
+  it('marks a passed moment as overdue', () => {
+    expect(timeUntil('2026-12-30T09:59:00Z', now)).toBe('overdue')
   })
 })
