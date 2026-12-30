@@ -466,6 +466,8 @@ func TestRunWakesOnNotifyAndStops(t *testing.T) {
 	e := newEnv(t)
 	e.now = time.Now()
 	d := e.digester(e.store)
+	// Run's first pass takes this one, so Run is then waiting out the hour-long poll interval.
+	e.enqueue(`{"message":"first pass"}`)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
@@ -473,16 +475,20 @@ func TestRunWakesOnNotifyAndStops(t *testing.T) {
 		close(done)
 	}()
 
-	// The poll interval is an hour, so only Notify can explain a quick pickup.
-	time.Sleep(20 * time.Millisecond)
+	drained := func() bool {
+		deadline := time.Now().Add(5 * time.Second)
+		for e.queued() != 0 && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		return e.queued() == 0
+	}
+	if !drained() {
+		t.Fatal("Run did not process the queue on start")
+	}
 	e.enqueue(`{"message":"wake up"}`)
 	d.Notify()
 	d.Notify() // never blocks
-	deadline := time.Now().Add(5 * time.Second)
-	for e.queued() != 0 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
-	if e.queued() != 0 {
+	if !drained() {
 		t.Fatal("Notify did not wake the worker")
 	}
 

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -169,6 +170,10 @@ func TestFullBuffer(t *testing.T) {
 }
 
 func TestCloseCommitsPendingWrites(t *testing.T) {
+	synctest.Test(t, testCloseCommitsPendingWrites)
+}
+
+func testCloseCommitsPendingWrites(t *testing.T) {
 	s := &sink{}
 	opts := options()
 	opts.Window = time.Hour
@@ -178,8 +183,8 @@ func TestCloseCommitsPendingWrites(t *testing.T) {
 	for i := range 5 {
 		go func() { results <- w.Write(context.Background(), []int{i}) }()
 	}
-	// The hour-long window holds all five; give the goroutines time to hand them over.
-	time.Sleep(100 * time.Millisecond)
+	// All five are waiting in the hour-long window.
+	synctest.Wait()
 	w.Close()
 	for range 5 {
 		if err := <-results; err != nil {

@@ -1,6 +1,7 @@
 package artifact_test
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -163,6 +164,20 @@ func TestUploadKeepsFilesFromCleanup(t *testing.T) {
 	}
 }
 
+// signal sends on c for each record logged: the upload logs when it waits for a deletion.
+type signal struct{ c chan struct{} }
+
+func (s signal) Enabled(context.Context, slog.Level) bool { return true }
+func (s signal) Handle(context.Context, slog.Record) error {
+	select {
+	case s.c <- struct{}{}:
+	default:
+	}
+	return nil
+}
+func (s signal) WithAttrs([]slog.Attr) slog.Handler { return s }
+func (s signal) WithGroup(string) slog.Handler      { return s }
+
 // A file the janitor is deleting is stored again by an upload, once the deletion is over.
 func TestUploadWaitsForDeletion(t *testing.T) {
 	e := newEnv(t)
@@ -175,9 +190,11 @@ func TestUploadWaitsForDeletion(t *testing.T) {
 		t.Fatalf("claimed %+v, %v", claimed, err)
 	}
 	e.svc.BusyWait = 20 * time.Millisecond
+	waiting := make(chan struct{}, 10)
+	e.svc.Logger = slog.New(signal{waiting})
 	done := make(chan error)
 	go func() {
-		time.Sleep(10 * time.Millisecond)
+		<-waiting
 		keys := []string{blob.FileKey(e.org.ID, claimed[0].SHA256), blob.FileKey(e.org.ID, claimed[1].SHA256)}
 		done <- errors.Join(e.blobs.Delete(t.Context(), keys...), e.st.DeleteBlobs(t.Context(), claimed))
 	}()
