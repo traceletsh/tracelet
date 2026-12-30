@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +63,7 @@ func TestLoadDefaults(t *testing.T) {
 		MaxCompressedSize:     20 << 20,
 		MaxDecompressedSize:   100 << 20,
 		MaxConcurrentRequests: 32,
+		ReservedErrorRequests: 8,
 		MaxEventSize:          1 << 20,
 		BatchWindow:           10 * time.Millisecond,
 		BatchSize:             500,
@@ -193,6 +195,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_INGEST_MAX_DECOMPRESSED_SIZE":   "1GiB",
 		"TRACELET_INGEST_MAX_CONCURRENT_REQUESTS": "8",
 		"TRACELET_INGEST_MAX_EVENT_SIZE":          "524288",
+		"TRACELET_INGEST_RESERVED_ERROR_REQUESTS": "2",
 		"TRACELET_INGEST_BATCH_WINDOW":            "5ms",
 		"TRACELET_INGEST_BATCH_SIZE":              "100",
 		"TRACELET_INGEST_BUFFER":                  "50",
@@ -215,12 +218,14 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_TRACES_RETENTION_DAYS":          "7",
 		"TRACELET_TRACES_MAX_SPANS":               "200",
 		"TRACELET_TRACES_MAX_EXPORT_SPANS":        "300",
+		"TRACELET_TRACES_RATE_LIMIT":              "10000/1m",
 		"TRACELET_OTLP_GRPC_ENABLED":              "false",
 		"TRACELET_OTLP_GRPC_HOST":                 "127.0.0.1",
 		"TRACELET_OTLP_GRPC_PORT":                 "14317",
 		"TRACELET_LOGS_RETENTION_DAYS":            "3",
 		"TRACELET_LOGS_MAX_BODY_SIZE":             "2KiB",
 		"TRACELET_LOGS_MAX_ATTRIBUTES":            "16",
+		"TRACELET_LOGS_RATE_LIMIT":                "500/1h",
 		"TRACELET_HEALTH_SESSION_TTL":             "6h",
 		"TRACELET_MONITORS_CHECK_INTERVAL":        "10s",
 		"TRACELET_MONITORS_MAX_PER_PROJECT":       "20",
@@ -295,6 +300,7 @@ func TestLoadOverrides(t *testing.T) {
 		MaxCompressedSize:     10_000_000,
 		MaxDecompressedSize:   1 << 30,
 		MaxConcurrentRequests: 8,
+		ReservedErrorRequests: 2,
 		MaxEventSize:          524288,
 		BatchWindow:           5 * time.Millisecond,
 		BatchSize:             100,
@@ -360,13 +366,13 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
 	}
-	if want := (Traces{RetentionDays: 7, MaxSpans: 200, MaxExportSpans: 300}); cfg.Traces != want {
+	if want := (Traces{RetentionDays: 7, MaxSpans: 200, MaxExportSpans: 300, RateLimit: &RateLimit{Count: 10000, Window: time.Minute}}); !reflect.DeepEqual(cfg.Traces, want) {
 		t.Errorf("Traces = %+v, want %+v", cfg.Traces, want)
 	}
 	if o := cfg.OTLP; o.GRPCEnabled || o.GRPCAddr() != "127.0.0.1:14317" || o.GRPCURL.String() != "http://ingest.example.com:14317" {
 		t.Errorf("OTLP = %+v", o)
 	}
-	if want := (Logs{RetentionDays: 3, MaxBodySize: 2 << 10, MaxAttributes: 16}); cfg.Logs != want {
+	if want := (Logs{RetentionDays: 3, MaxBodySize: 2 << 10, MaxAttributes: 16, RateLimit: &RateLimit{Count: 500, Window: time.Hour}}); !reflect.DeepEqual(cfg.Logs, want) {
 		t.Errorf("Logs = %+v, want %+v", cfg.Logs, want)
 	}
 	if want := (Health{SessionTTL: 6 * time.Hour}); cfg.Health != want {
@@ -414,38 +420,41 @@ func TestLoadInvalid(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"relative public url":  {map[string]string{"TRACELET_PUBLIC_URL": "localhost:8000"}, "TRACELET_PUBLIC_URL"},
-		"ftp public url":       {map[string]string{"TRACELET_PUBLIC_URL": "ftp://x"}, "TRACELET_PUBLIC_URL"},
-		"query in public url":  {map[string]string{"TRACELET_PUBLIC_URL": "https://x?a=b"}, "TRACELET_PUBLIC_URL"},
-		"relative ingest url":  {map[string]string{"TRACELET_INGEST_URL": "ingest.example.com"}, "TRACELET_INGEST_URL"},
-		"bad log level":        {map[string]string{"TRACELET_LOG_LEVEL": "loud"}, "TRACELET_LOG_LEVEL"},
-		"bad log format":       {map[string]string{"TRACELET_LOG_FORMAT": "xml"}, "TRACELET_LOG_FORMAT"},
-		"non-numeric port":     {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},
-		"port out of range":    {map[string]string{"TRACELET_HTTP_PORT": "70000"}, "TRACELET_HTTP_PORT"},
-		"zero max conns":       {map[string]string{"TRACELET_DB_MAX_OPEN_CONNS": "0"}, "TRACELET_DB_MAX_OPEN_CONNS"},
-		"bad smtp from":        {map[string]string{"TRACELET_SMTP_FROM": "not an address"}, "TRACELET_SMTP_FROM"},
-		"bad smtp security":    {map[string]string{"TRACELET_SMTP_SECURITY": "ssl"}, "TRACELET_SMTP_SECURITY"},
-		"bad summary day":      {map[string]string{"TRACELET_WEEKLY_SUMMARY_DAY": "mon"}, "TRACELET_WEEKLY_SUMMARY_DAY"},
-		"bad summary hour":     {map[string]string{"TRACELET_WEEKLY_SUMMARY_HOUR": "24"}, "TRACELET_WEEKLY_SUMMARY_HOUR"},
-		"zero login attempts":  {map[string]string{"TRACELET_LOGIN_MAX_ATTEMPTS": "0"}, "TRACELET_LOGIN_MAX_ATTEMPTS"},
-		"negative session ttl": {map[string]string{"TRACELET_SESSION_TTL": "-1h"}, "TRACELET_SESSION_TTL"},
-		"bad bool":             {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},
-		"bad duration":         {map[string]string{"TRACELET_SHUTDOWN_TIMEOUT": "soon"}, "TRACELET_SHUTDOWN_TIMEOUT"},
-		"zero duration":        {map[string]string{"TRACELET_HTTP_IDLE_TIMEOUT": "0s"}, "TRACELET_HTTP_IDLE_TIMEOUT"},
-		"bad size unit":        {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "1TB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
-		"zero size":            {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "0MiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
-		"fractional size":      {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "1.5MiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
-		"overflowing size":     {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "9999999999GiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
-		"zero batch size":      {map[string]string{"TRACELET_INGEST_BATCH_SIZE": "0"}, "TRACELET_INGEST_BATCH_SIZE"},
-		"fractional days":      {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "1.5d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
-		"zero days":            {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "0d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
-		"overflowing days":     {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "999999999d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
-		"zero retention days":  {map[string]string{"TRACELET_RETENTION_DAYS": "0"}, "TRACELET_RETENTION_DAYS"},
-		"zero tag values":      {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "0"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
-		"below unlimited":      {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "-2"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
-		"bad storage backend":  {map[string]string{"TRACELET_STORAGE_BACKEND": "disk"}, "TRACELET_STORAGE_BACKEND"},
-		"s3 without bucket":    {map[string]string{"TRACELET_STORAGE_BACKEND": "s3"}, "TRACELET_STORAGE_S3_BUCKET"},
-		"relative s3 endpoint": {map[string]string{"TRACELET_STORAGE_S3_ENDPOINT": "minio:9000"}, "TRACELET_STORAGE_S3_ENDPOINT"},
+		"relative public url":        {map[string]string{"TRACELET_PUBLIC_URL": "localhost:8000"}, "TRACELET_PUBLIC_URL"},
+		"ftp public url":             {map[string]string{"TRACELET_PUBLIC_URL": "ftp://x"}, "TRACELET_PUBLIC_URL"},
+		"query in public url":        {map[string]string{"TRACELET_PUBLIC_URL": "https://x?a=b"}, "TRACELET_PUBLIC_URL"},
+		"relative ingest url":        {map[string]string{"TRACELET_INGEST_URL": "ingest.example.com"}, "TRACELET_INGEST_URL"},
+		"bad log level":              {map[string]string{"TRACELET_LOG_LEVEL": "loud"}, "TRACELET_LOG_LEVEL"},
+		"bad log format":             {map[string]string{"TRACELET_LOG_FORMAT": "xml"}, "TRACELET_LOG_FORMAT"},
+		"non-numeric port":           {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},
+		"port out of range":          {map[string]string{"TRACELET_HTTP_PORT": "70000"}, "TRACELET_HTTP_PORT"},
+		"zero max conns":             {map[string]string{"TRACELET_DB_MAX_OPEN_CONNS": "0"}, "TRACELET_DB_MAX_OPEN_CONNS"},
+		"bad smtp from":              {map[string]string{"TRACELET_SMTP_FROM": "not an address"}, "TRACELET_SMTP_FROM"},
+		"bad smtp security":          {map[string]string{"TRACELET_SMTP_SECURITY": "ssl"}, "TRACELET_SMTP_SECURITY"},
+		"bad summary day":            {map[string]string{"TRACELET_WEEKLY_SUMMARY_DAY": "mon"}, "TRACELET_WEEKLY_SUMMARY_DAY"},
+		"bad summary hour":           {map[string]string{"TRACELET_WEEKLY_SUMMARY_HOUR": "24"}, "TRACELET_WEEKLY_SUMMARY_HOUR"},
+		"zero login attempts":        {map[string]string{"TRACELET_LOGIN_MAX_ATTEMPTS": "0"}, "TRACELET_LOGIN_MAX_ATTEMPTS"},
+		"negative session ttl":       {map[string]string{"TRACELET_SESSION_TTL": "-1h"}, "TRACELET_SESSION_TTL"},
+		"bad bool":                   {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},
+		"bad duration":               {map[string]string{"TRACELET_SHUTDOWN_TIMEOUT": "soon"}, "TRACELET_SHUTDOWN_TIMEOUT"},
+		"zero duration":              {map[string]string{"TRACELET_HTTP_IDLE_TIMEOUT": "0s"}, "TRACELET_HTTP_IDLE_TIMEOUT"},
+		"bad size unit":              {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "1TB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
+		"zero size":                  {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "0MiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
+		"fractional size":            {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "1.5MiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
+		"overflowing size":           {map[string]string{"TRACELET_INGEST_MAX_EVENT_SIZE": "9999999999GiB"}, "TRACELET_INGEST_MAX_EVENT_SIZE"},
+		"zero batch size":            {map[string]string{"TRACELET_INGEST_BATCH_SIZE": "0"}, "TRACELET_INGEST_BATCH_SIZE"},
+		"rate limit without window":  {map[string]string{"TRACELET_TRACES_RATE_LIMIT": "100"}, "TRACELET_TRACES_RATE_LIMIT"},
+		"rate limit of zero":         {map[string]string{"TRACELET_LOGS_RATE_LIMIT": "0/1m"}, "TRACELET_LOGS_RATE_LIMIT"},
+		"rate limit window too long": {map[string]string{"TRACELET_LOGS_RATE_LIMIT": "10/2d"}, "TRACELET_LOGS_RATE_LIMIT"},
+		"fractional days":            {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "1.5d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
+		"zero days":                  {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "0d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
+		"overflowing days":           {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "999999999d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
+		"zero retention days":        {map[string]string{"TRACELET_RETENTION_DAYS": "0"}, "TRACELET_RETENTION_DAYS"},
+		"zero tag values":            {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "0"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
+		"below unlimited":            {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "-2"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
+		"bad storage backend":        {map[string]string{"TRACELET_STORAGE_BACKEND": "disk"}, "TRACELET_STORAGE_BACKEND"},
+		"s3 without bucket":          {map[string]string{"TRACELET_STORAGE_BACKEND": "s3"}, "TRACELET_STORAGE_S3_BUCKET"},
+		"relative s3 endpoint":       {map[string]string{"TRACELET_STORAGE_S3_ENDPOINT": "minio:9000"}, "TRACELET_STORAGE_S3_ENDPOINT"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

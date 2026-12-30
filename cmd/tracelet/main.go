@@ -248,7 +248,8 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	})
 	// One limiter, so a key's limit counts its errors from every protocol together.
 	limiter := ingest.NewRateLimiter()
-	gate := ingest.NewGate(cfg.Ingest.MaxConcurrentRequests)
+	gate := ingest.NewGate(cfg.Ingest.MaxConcurrentRequests, cfg.Ingest.ReservedErrorRequests)
+	rateLimits := ingest.DefaultLimits{Spans: rateLimit(cfg.Traces.RateLimit), Logs: rateLimit(cfg.Logs.RateLimit)}
 	sentryIngest := sentry.New(sentry.Options{
 		Keys:     keys,
 		Limiter:  limiter,
@@ -262,19 +263,21 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		LogLimits: sentry.LogLimits{
 			MaxBodySize: int(cfg.Logs.MaxBodySize), MaxAttributes: cfg.Logs.MaxAttributes,
 		},
-		Gate:   gate,
-		Logger: logger,
+		RateLimits: rateLimits,
+		Gate:       gate,
+		Logger:     logger,
 	})
 
 	otlpIngest := otlp.New(otlp.Options{
-		Keys:     keys,
-		Limiter:  limiter,
-		Queue:    events,
-		Spans:    spans,
-		Limits:   cfg.Ingest,
-		MaxSpans: cfg.Traces.MaxExportSpans,
-		Gate:     gate,
-		Logger:   logger,
+		Keys:       keys,
+		Limiter:    limiter,
+		Queue:      events,
+		Spans:      spans,
+		Limits:     cfg.Ingest,
+		MaxSpans:   cfg.Traces.MaxExportSpans,
+		RateLimits: rateLimits,
+		Gate:       gate,
+		Logger:     logger,
 	})
 
 	var ui http.Handler
@@ -315,4 +318,11 @@ func otlpGRPCURL(o config.OTLP) *url.URL {
 		return nil
 	}
 	return o.GRPCURL
+}
+
+func rateLimit(r *config.RateLimit) *store.RateLimit {
+	if r == nil {
+		return nil
+	}
+	return &store.RateLimit{Count: r.Count, Window: r.Window}
 }

@@ -50,6 +50,8 @@ type Options struct {
 	// Logs takes log items; without it they are dropped.
 	Logs      ingest.Logs
 	LogLimits LogLimits
+	// RateLimits apply to keys that do not limit their spans and logs themselves.
+	RateLimits ingest.DefaultLimits
 	// Gate is shared with the other ingest protocols.
 	Gate   *ingest.Gate
 	Logger *slog.Logger
@@ -285,10 +287,15 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 	if err := h.enqueue(r.Context(), req, events); err != nil {
 		return err
 	}
-	if err := h.writeSpans(r.Context(), spans); err != nil {
-		return err
+	// Spans and logs over the key's limits are dropped, and the SDK told to hold them back, while
+	// the rest of the envelope is kept.
+	var limited []string
+	spans = allow(h, req.key, ingest.CategorySpans, spans, "transaction;span", &limited)
+	records = allow(h, req.key, ingest.CategoryLogs, records, "log_item", &limited)
+	if len(limited) > 0 {
+		w.Header().Set("X-Sentry-Rate-Limits", strings.Join(limited, ","))
 	}
-	if err := h.writeLogs(r.Context(), records); err != nil {
+	if err := h.writeTelemetry(r.Context(), spans, records); err != nil {
 		return err
 	}
 	if len(reports) > 0 {
@@ -370,12 +377,40 @@ func (h *Handler) enqueue(ctx context.Context, req *request, events []store.Queu
 	if len(events) == 0 {
 		return nil
 	}
-	if ok, wait := h.Limiter.Allow(req.key.ID, req.key.RateLimit, len(events)); !ok {
+	if ok, wait := h.Limiter.Allow(req.key.ID, ingest.CategoryErrors, req.key.RateLimit, len(events)); !ok {
 		e := &ingest.Error{Reason: ingest.RateLimited, Message: "Client key rate limit reached.", RetryAfter: wait}
 		// Only errors are limited; the SDK keeps sending other kinds of data.
 		return &limitedError{err: e, rateLimits: strconv.FormatInt(e.RetryAfterSeconds(), 10) + ":error:key"}
 	}
 	return ingest.Write(ctx, h.Queue.Write, events)
+}
+
+// allow keeps items if the key's limit for their category lets them through, and otherwise adds
+// the categories to hold back, in X-Sentry-Rate-Limits form, to limited.
+func allow[T any](h *Handler, key *store.IngestKey, c ingest.Category, items []T, categories string, limited *[]string) []T {
+	ok, wait := h.Limiter.Allow(key.ID, c, h.RateLimits.For(*key, c), len(items))
+	if ok {
+		return items
+	}
+	*limited = append(*limited, strconv.FormatInt(ingest.Seconds(wait), 10)+":"+categories+":key")
+	return nil
+}
+
+// writeTelemetry stores spans and logs. They may only hold some of the server's ingest slots,
+// so that a flood of them never keeps errors out.
+func (h *Handler) writeTelemetry(ctx context.Context, spans []store.Span, records []store.Log) error {
+	if len(spans) == 0 && len(records) == 0 {
+		return nil
+	}
+	release, ok := h.Gate.TryTelemetry()
+	if !ok {
+		return holdBack(ingest.ErrBusy, "transaction;span;log_item")
+	}
+	defer release()
+	if err := h.writeSpans(ctx, spans); err != nil {
+		return err
+	}
+	return h.writeLogs(ctx, records)
 }
 
 // holdBack tells SDKs that are refused for being too busy to hold back the given categories of
@@ -387,8 +422,8 @@ func holdBack(err error, categories string) error {
 	return err
 }
 
-// writeSpans stores spans. Key rate limits count errors only; when the server is busy, SDKs are
-// told to hold back spans and keep sending errors.
+// writeSpans stores spans; when the server is busy, SDKs are told to hold back spans and keep
+// sending errors.
 func (h *Handler) writeSpans(ctx context.Context, spans []store.Span) error {
 	if len(spans) == 0 {
 		return nil

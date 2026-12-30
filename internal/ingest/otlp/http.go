@@ -53,7 +53,7 @@ func (h *Handler) serve(handle func(http.ResponseWriter, *http.Request, call) er
 		setCORS(w.Header())
 		enc, err := encodingOf(r.Header.Get("Content-Type"))
 		if err == nil {
-			if release, ok := h.Gate.Enter(r.Context()); ok {
+			if release, ok := h.Gate.EnterTelemetry(r.Context()); ok {
 				err = h.dispatch(w, r, enc, handle)
 				release()
 			} else {

@@ -45,7 +45,7 @@ func (h *Handler) authenticate(ctx context.Context, req any, _ *grpc.UnaryServer
 	if err != nil {
 		return nil, h.grpcError(ctx, err)
 	}
-	release, ok := h.Gate.Enter(ctx)
+	release, ok := h.Gate.EnterTelemetry(ctx)
 	if !ok {
 		return nil, h.grpcError(ctx, ingest.ErrBusy)
 	}

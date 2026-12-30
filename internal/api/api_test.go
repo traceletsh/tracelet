@@ -772,6 +772,16 @@ func TestProjectKeyRateLimit(t *testing.T) {
 		t.Fatalf("cleared rate limit = %+v", k.RateLimit)
 	}
 
+	telemetry := map[string]any{
+		"span_rate_limit": map[string]int{"count": 50000, "window_seconds": 60},
+		"log_rate_limit":  map[string]int{"count": 9000, "window_seconds": 60},
+	}
+	owner.expect(http.StatusOK, "PATCH", keyPath, telemetry).decode(t, &k)
+	if k.SpanRateLimit == nil || k.SpanRateLimit.Count != 50000 || k.LogRateLimit == nil || k.LogRateLimit.Count != 9000 || k.RateLimit != nil {
+		t.Fatalf("telemetry limits = %+v", k)
+	}
+	owner.expect(http.StatusBadRequest, "PATCH", keyPath, map[string]any{"log_rate_limit": map[string]int{"count": 0, "window_seconds": 60}})
+
 	for name, body := range map[string]map[string]any{
 		"zero count":      {"rate_limit": map[string]int{"count": 0, "window_seconds": 60}},
 		"huge count":      {"rate_limit": map[string]int{"count": 2_000_000_000, "window_seconds": 60}},

@@ -32,7 +32,10 @@ type ProjectKey struct {
 	PublicKey string
 	Active    bool
 	RateLimit *RateLimit
-	CreatedAt time.Time
+	// SpanRateLimit and LogRateLimit are the key's own; nil leaves them to the server's defaults.
+	SpanRateLimit *RateLimit
+	LogRateLimit  *RateLimit
+	CreatedAt     time.Time
 }
 
 // RateLimit caps how many events a client key may send per window; nil means unlimited.
@@ -54,6 +57,24 @@ func rateLimitFrom(count, windowSeconds sql.NullInt64) *RateLimit {
 		return nil
 	}
 	return &RateLimit{Count: int(count.Int64), Window: time.Duration(windowSeconds.Int64) * time.Second}
+}
+
+// rateLimitSelect reads a key's three rate limits into rateLimitColumns.
+const rateLimitSelect = `rate_limit_count, rate_limit_window_seconds, span_rate_limit_count,
+	span_rate_limit_window_seconds, log_rate_limit_count, log_rate_limit_window_seconds`
+
+type rateLimitColumns [6]sql.NullInt64
+
+func (c *rateLimitColumns) dest() []any {
+	out := make([]any, len(c))
+	for i := range c {
+		out[i] = &c[i]
+	}
+	return out
+}
+
+func (c *rateLimitColumns) limits() (errors, spans, logs *RateLimit) {
+	return rateLimitFrom(c[0], c[1]), rateLimitFrom(c[2], c[3]), rateLimitFrom(c[4], c[5])
 }
 
 const DefaultProjectKeyLabel = "Default"
@@ -167,19 +188,19 @@ func (q *queries) CreateProjectKey(ctx context.Context, projectID int64, label s
 }
 
 const projectKeySelect = `
-	SELECT id, project_id, label, public_key, is_active, rate_limit_count, rate_limit_window_seconds, created_at
+	SELECT id, project_id, label, public_key, is_active, created_at, ` + rateLimitSelect + `
 	FROM project_keys`
 
 func scanProjectKey(row interface{ Scan(...any) error }) (ProjectKey, error) {
 	var (
-		k             ProjectKey
-		count, window sql.NullInt64
-		created       int64
+		k       ProjectKey
+		limits  rateLimitColumns
+		created int64
 	)
-	if err := row.Scan(&k.ID, &k.ProjectID, &k.Label, &k.PublicKey, &k.Active, &count, &window, &created); err != nil {
+	if err := row.Scan(append([]any{&k.ID, &k.ProjectID, &k.Label, &k.PublicKey, &k.Active, &created}, limits.dest()...)...); err != nil {
 		return ProjectKey{}, err
 	}
-	k.RateLimit = rateLimitFrom(count, window)
+	k.RateLimit, k.SpanRateLimit, k.LogRateLimit = limits.limits()
 	k.CreatedAt = db.FromMillis(created)
 	return k, nil
 }
@@ -209,15 +230,19 @@ func (q *queries) ProjectKey(ctx context.Context, projectID, keyID int64) (Proje
 	return k, nil
 }
 
-// UpdateProjectKey saves a key's label, active flag and rate limit. The public key itself never
+// UpdateProjectKey saves a key's label, active flag and rate limits. The public key itself never
 // changes, so a DSN stays valid for as long as its key exists.
 func (q *queries) UpdateProjectKey(ctx context.Context, k ProjectKey) error {
 	count, window := k.RateLimit.columns()
+	spanCount, spanWindow := k.SpanRateLimit.columns()
+	logCount, logWindow := k.LogRateLimit.columns()
 	return affectedOne(q.exec(ctx, `
 		UPDATE project_keys
-		SET label = ?, is_active = ?, rate_limit_count = ?, rate_limit_window_seconds = ?, updated_at = ?
+		SET label = ?, is_active = ?, rate_limit_count = ?, rate_limit_window_seconds = ?,
+			span_rate_limit_count = ?, span_rate_limit_window_seconds = ?,
+			log_rate_limit_count = ?, log_rate_limit_window_seconds = ?, updated_at = ?
 		WHERE project_id = ? AND id = ?`,
-		k.Label, k.Active, count, window, q.nowMillis(), k.ProjectID, k.ID))
+		k.Label, k.Active, count, window, spanCount, spanWindow, logCount, logWindow, q.nowMillis(), k.ProjectID, k.ID))
 }
 
 func (q *queries) DeleteProjectKey(ctx context.Context, projectID, keyID int64) error {

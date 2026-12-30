@@ -90,6 +90,9 @@ type Ingest struct {
 	// MaxConcurrentRequests bounds the SDK requests handled at once, each holding up to
 	// MaxDecompressedSize of body; the others are told to retry.
 	MaxConcurrentRequests int
+	// ReservedErrorRequests of those slots are kept for requests with errors: spans and logs
+	// never take them, so a flood of telemetry cannot crowd errors out.
+	ReservedErrorRequests int
 	MaxEventSize          int64
 	BatchWindow           time.Duration
 	BatchSize             int
@@ -236,6 +239,9 @@ type Traces struct {
 	// MaxExportSpans bounds the spans kept of one OTLP export, which a collector may fill with
 	// many services' spans.
 	MaxExportSpans int
+	// RateLimit is the spans a client key may send, for keys that do not set their own; nil
+	// means unlimited.
+	RateLimit *RateLimit
 }
 
 // OTLP tunes the OpenTelemetry endpoint. OTLP/HTTP shares the HTTP port; OTLP/gRPC has a port
@@ -261,6 +267,15 @@ type Logs struct {
 	MaxBodySize int64
 	// MaxAttributes bounds the attributes kept of one record.
 	MaxAttributes int
+	// RateLimit is the records a client key may send, for keys that do not set their own; nil
+	// means unlimited.
+	RateLimit *RateLimit
+}
+
+// RateLimit is a number of items per window of time.
+type RateLimit struct {
+	Count  int
+	Window time.Duration
 }
 
 // Health tunes release health.
@@ -336,6 +351,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		MaxCompressedSize:     l.size("TRACELET_INGEST_MAX_COMPRESSED_SIZE", 20*mib),
 		MaxDecompressedSize:   l.size("TRACELET_INGEST_MAX_DECOMPRESSED_SIZE", 100*mib),
 		MaxConcurrentRequests: l.positiveInt("TRACELET_INGEST_MAX_CONCURRENT_REQUESTS", 32),
+		ReservedErrorRequests: l.positiveInt("TRACELET_INGEST_RESERVED_ERROR_REQUESTS", 8),
 		MaxEventSize:          l.size("TRACELET_INGEST_MAX_EVENT_SIZE", 1*mib),
 		BatchWindow:           l.duration("TRACELET_INGEST_BATCH_WINDOW", 10*time.Millisecond),
 		BatchSize:             l.positiveInt("TRACELET_INGEST_BATCH_SIZE", 500),
@@ -416,6 +432,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		RetentionDays:  l.positiveInt("TRACELET_TRACES_RETENTION_DAYS", 30),
 		MaxSpans:       l.positiveInt("TRACELET_TRACES_MAX_SPANS", 1000),
 		MaxExportSpans: l.positiveInt("TRACELET_TRACES_MAX_EXPORT_SPANS", 10000),
+		RateLimit:      l.rateLimit("TRACELET_TRACES_RATE_LIMIT"),
 	}
 
 	cfg.OTLP = OTLP{
@@ -433,6 +450,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		RetentionDays: l.positiveInt("TRACELET_LOGS_RETENTION_DAYS", 14),
 		MaxBodySize:   l.size("TRACELET_LOGS_MAX_BODY_SIZE", 8*kib),
 		MaxAttributes: l.positiveInt("TRACELET_LOGS_MAX_ATTRIBUTES", 128),
+		RateLimit:     l.rateLimit("TRACELET_LOGS_RATE_LIMIT"),
 	}
 
 	cfg.Health = Health{SessionTTL: l.duration("TRACELET_HEALTH_SESSION_TTL", 24*time.Hour)}
@@ -509,6 +527,22 @@ func (l *loader) limit(key string, def int) int {
 		return def
 	}
 	return n
+}
+
+// rateLimit reads COUNT/WINDOW, such as 10000/1m. Unset means no limit.
+func (l *loader) rateLimit(key string) *RateLimit {
+	v, ok := l.lookup(key)
+	if !ok || v == "" {
+		return nil
+	}
+	count, window, _ := strings.Cut(v, "/")
+	n, err := strconv.Atoi(count)
+	d, derr := parseDuration(window)
+	if err != nil || n < 1 || derr != nil || d < time.Second || d > 24*time.Hour {
+		l.fail(key, fmt.Errorf("must be a count and a window of 1s to 24h, like 10000/1m, got %q", v))
+		return nil
+	}
+	return &RateLimit{Count: n, Window: d}
 }
 
 func (l *loader) port(key string, def int) int {

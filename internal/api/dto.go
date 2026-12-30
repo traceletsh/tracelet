@@ -190,7 +190,10 @@ type projectKeyJSON struct {
 	DSN       string         `json:"dsn"`
 	Active    bool           `json:"is_active"`
 	RateLimit *rateLimitJSON `json:"rate_limit"`
-	CreatedAt time.Time      `json:"created_at"`
+	// SpanRateLimit and LogRateLimit are the key's own; null means the server's default.
+	SpanRateLimit *rateLimitJSON `json:"span_rate_limit"`
+	LogRateLimit  *rateLimitJSON `json:"log_rate_limit"`
+	CreatedAt     time.Time      `json:"created_at"`
 }
 
 type rateLimitJSON struct {

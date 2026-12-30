@@ -629,11 +629,13 @@ func TestIngestKey(t *testing.T) {
 
 	k.Active = false
 	k.RateLimit = &store.RateLimit{Count: 10, Window: time.Minute}
+	k.SpanRateLimit = &store.RateLimit{Count: 20, Window: time.Hour}
 	if err := s.UpdateProjectKey(ctx, k); err != nil {
 		t.Fatal(err)
 	}
 	got, err = s.IngestKey(ctx, k.PublicKey)
-	if err != nil || got.Active || got.RateLimit == nil || *got.RateLimit != *k.RateLimit {
+	if err != nil || got.Active || got.RateLimit == nil || *got.RateLimit != *k.RateLimit ||
+		got.SpanRateLimit == nil || *got.SpanRateLimit != *k.SpanRateLimit || got.LogRateLimit != nil {
 		t.Fatalf("updated IngestKey = %+v, %v", got, err)
 	}
 

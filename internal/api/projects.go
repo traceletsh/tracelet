@@ -123,13 +123,15 @@ func (a *API) deleteProject(w http.ResponseWriter, r *http.Request, m store.Memb
 
 func (a *API) toProjectKey(k store.ProjectKey) projectKeyJSON {
 	return projectKeyJSON{
-		ID:        k.ID,
-		Label:     k.Label,
-		PublicKey: k.PublicKey,
-		DSN:       dsn.Build(a.ingestURL, k.PublicKey, k.ProjectID),
-		Active:    k.Active,
-		RateLimit: toRateLimit(k.RateLimit),
-		CreatedAt: k.CreatedAt,
+		ID:            k.ID,
+		Label:         k.Label,
+		PublicKey:     k.PublicKey,
+		DSN:           dsn.Build(a.ingestURL, k.PublicKey, k.ProjectID),
+		Active:        k.Active,
+		RateLimit:     toRateLimit(k.RateLimit),
+		SpanRateLimit: toRateLimit(k.SpanRateLimit),
+		LogRateLimit:  toRateLimit(k.LogRateLimit),
+		CreatedAt:     k.CreatedAt,
 	}
 }
 
@@ -172,9 +174,11 @@ func (a *API) createProjectKey(w http.ResponseWriter, r *http.Request, m store.M
 }
 
 type updateProjectKeyRequest struct {
-	Label     *string                 `json:"label"`
-	Active    *bool                   `json:"is_active"`
-	RateLimit nullable[rateLimitJSON] `json:"rate_limit"`
+	Label         *string                 `json:"label"`
+	Active        *bool                   `json:"is_active"`
+	RateLimit     nullable[rateLimitJSON] `json:"rate_limit"`
+	SpanRateLimit nullable[rateLimitJSON] `json:"span_rate_limit"`
+	LogRateLimit  nullable[rateLimitJSON] `json:"log_rate_limit"`
 }
 
 func (a *API) updateProjectKey(w http.ResponseWriter, r *http.Request, m store.Membership, p store.Project) error {
@@ -198,6 +202,12 @@ func (a *API) updateProjectKey(w http.ResponseWriter, r *http.Request, m store.M
 	}
 	if req.RateLimit.Set {
 		k.RateLimit = f.rateLimit("rate_limit", req.RateLimit.Value)
+	}
+	if req.SpanRateLimit.Set {
+		k.SpanRateLimit = f.rateLimit("span_rate_limit", req.SpanRateLimit.Value)
+	}
+	if req.LogRateLimit.Set {
+		k.LogRateLimit = f.rateLimit("log_rate_limit", req.LogRateLimit.Value)
 	}
 	if err := f.err(); err != nil {
 		return err

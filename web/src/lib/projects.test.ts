@@ -30,6 +30,9 @@ describe('describeRateLimit', () => {
 
   it('handles windows the UI does not offer, set through the API', () => {
     expect(describeRateLimit({ count: 10, window_seconds: 7 })).toBe('10 events per 7 seconds')
+    expect(describeRateLimit({ count: 1, window_seconds: 60 }, ['span', 'spans'])).toBe(
+      '1 span per minute',
+    )
   })
 })
 

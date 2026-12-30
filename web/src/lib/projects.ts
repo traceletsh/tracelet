@@ -26,8 +26,19 @@ export interface ProjectKey {
   dsn: string
   is_active: boolean
   rate_limit: RateLimit | null
+  // null leaves spans and logs to the server's default.
+  span_rate_limit: RateLimit | null
+  log_rate_limit: RateLimit | null
   created_at: string
 }
+
+export type RateLimitField = 'rate_limit' | 'span_rate_limit' | 'log_rate_limit'
+
+export const rateLimitKinds: { field: RateLimitField; label: string; unit: [string, string] }[] = [
+  { field: 'rate_limit', label: 'Errors', unit: ['error', 'errors'] },
+  { field: 'span_rate_limit', label: 'Spans', unit: ['span', 'spans'] },
+  { field: 'log_rate_limit', label: 'Logs', unit: ['log', 'logs'] },
+]
 
 export const rateLimitWindows: { seconds: number; label: string }[] = [
   { seconds: 60, label: 'minute' },
@@ -38,13 +49,15 @@ export const rateLimitWindows: { seconds: number; label: string }[] = [
 ]
 
 // describeRateLimit reads like "1,000 events per hour".
-export function describeRateLimit(limit: RateLimit | null): string {
+export function describeRateLimit(
+  limit: RateLimit | null,
+  [one, many]: [string, string] = ['event', 'events'],
+): string {
   if (!limit) return 'No rate limit'
   const window =
     rateLimitWindows.find((w) => w.seconds === limit.window_seconds)?.label ??
     `${limit.window_seconds.toLocaleString()} seconds`
-  const events = limit.count === 1 ? 'event' : 'events'
-  return `${limit.count.toLocaleString()} ${events} per ${window}`
+  return `${limit.count.toLocaleString()} ${limit.count === 1 ? one : many} per ${window}`
 }
 
 export function describeEventCount(n: number): string {

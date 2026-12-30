@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -136,10 +137,11 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{
 		keys: &fakeKeys{keys: map[string]store.IngestKey{
-			fixtureKey: {ID: 1, ProjectID: fixtureProject, Active: true},
-			"disabled": {ID: 2, ProjectID: fixtureProject, Active: false},
-			"other":    {ID: 3, ProjectID: 7, Active: true},
-			"limited":  {ID: 4, ProjectID: fixtureProject, Active: true, RateLimit: &store.RateLimit{Count: 2, Window: time.Minute}},
+			fixtureKey:      {ID: 1, ProjectID: fixtureProject, Active: true},
+			"disabled":      {ID: 2, ProjectID: fixtureProject, Active: false},
+			"other":         {ID: 3, ProjectID: 7, Active: true},
+			"limited":       {ID: 4, ProjectID: fixtureProject, Active: true, RateLimit: &store.RateLimit{Count: 2, Window: time.Minute}},
+			"spans-limited": {ID: 5, ProjectID: fixtureProject, Active: true, SpanRateLimit: &store.RateLimit{Count: 1, Window: time.Minute}},
 		}},
 		queue:    &fakeQueue{},
 		spans:    &fakeSpans{},
@@ -147,7 +149,7 @@ func newHarness(t *testing.T) *harness {
 		health:   &fakeHealth{},
 		records:  &fakeLogs{},
 		limiter:  ingest.NewRateLimiter(),
-		gate:     ingest.NewGate(1),
+		gate:     ingest.NewGate(1, 0),
 		logs:     &bytes.Buffer{},
 		mux:      http.NewServeMux(),
 	}
@@ -682,6 +684,36 @@ func TestSpansDoNotUseRateLimit(t *testing.T) {
 	}
 	if len(h.spans.spans) != 5 {
 		t.Errorf("stored %d spans", len(h.spans.spans))
+	}
+}
+
+func TestSpanRateLimit(t *testing.T) {
+	h := newHarness(t)
+	child := `{"span_id":"8b6cfcaf7292782a","parent_span_id":"` + rootID + `","op":"db","start_timestamp":1798576405.1,"timestamp":1798576405.2}`
+	w := h.do(post("/api/42/envelope/", "spans-limited", envelope(eventItem(`{"message":"boom"}`), transactionItem(child))))
+	if w.Code != http.StatusOK || len(h.queue.events) != 1 || len(h.spans.spans) != 0 {
+		t.Fatalf("status = %d, events %d, spans %d", w.Code, len(h.queue.events), len(h.spans.spans))
+	}
+	secs, rest, _ := strings.Cut(w.Header().Get("X-Sentry-Rate-Limits"), ":")
+	if n, err := strconv.Atoi(secs); err != nil || n < 1 || n > 60 || rest != "transaction;span:key" {
+		t.Errorf("X-Sentry-Rate-Limits = %q", w.Header().Get("X-Sentry-Rate-Limits"))
+	}
+}
+
+// Spans and logs may not take the slots kept for errors; the errors sent with them still are.
+func TestTelemetryShareFull(t *testing.T) {
+	h := newHarness(t)
+	release, ok := h.gate.TryTelemetry()
+	if !ok {
+		t.Fatal("no telemetry slot")
+	}
+	defer release()
+	w := h.do(post("/api/42/envelope/", fixtureKey, envelope(eventItem(`{"message":"boom"}`), transactionItem(""))))
+	if w.Code != http.StatusTooManyRequests || len(h.queue.events) != 1 || len(h.spans.spans) != 0 {
+		t.Fatalf("status = %d, events %d, spans %d", w.Code, len(h.queue.events), len(h.spans.spans))
+	}
+	if got := w.Header().Get("X-Sentry-Rate-Limits"); got != "1:transaction;span;log_item:organization" {
+		t.Errorf("X-Sentry-Rate-Limits = %q", got)
 	}
 }
 

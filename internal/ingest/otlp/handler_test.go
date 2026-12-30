@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,10 +50,11 @@ func (k fakeKeys) Get(_ context.Context, pk string) (store.IngestKey, bool, erro
 	return key, ok, nil
 }
 
-type fakeLimiter struct{ deny bool }
+// fakeLimiter refuses the categories in deny.
+type fakeLimiter struct{ deny []ingest.Category }
 
-func (l *fakeLimiter) Allow(int64, *store.RateLimit, int) (bool, time.Duration) {
-	return !l.deny, time.Minute
+func (l *fakeLimiter) Allow(_ int64, c ingest.Category, _ *store.RateLimit, _ int) (bool, time.Duration) {
+	return !slices.Contains(l.deny, c), time.Minute
 }
 
 type fakeQueue struct {
@@ -92,7 +94,7 @@ type harness struct {
 
 func newHarness(t *testing.T, maxSpans int) *harness {
 	t.Helper()
-	h := &harness{gate: ingest.NewGate(1), mux: http.NewServeMux(), queue: &fakeQueue{}, spans: &fakeSpans{}, limiter: &fakeLimiter{}}
+	h := &harness{gate: ingest.NewGate(1, 0), mux: http.NewServeMux(), queue: &fakeQueue{}, spans: &fakeSpans{}, limiter: &fakeLimiter{}}
 	h.handler = New(Options{
 		Keys: fakeKeys{
 			"good": {ID: 1, ProjectID: 7, Active: true},
@@ -188,10 +190,17 @@ func TestPartialSuccess(t *testing.T) {
 	}
 
 	h = newHarness(t, 0)
-	h.limiter.deny = true
+	h.limiter.deny = []ingest.Category{ingest.CategoryErrors}
 	w = h.post("/v1/traces", "good", "application/json", readFixture(t, "java"))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "rate limit") || len(h.queue.events) != 0 || len(h.spans.spans) != 6 {
-		t.Errorf("rate limited: status %d: %s, events %d", w.Code, w.Body, len(h.queue.events))
+		t.Errorf("errors rate limited: status %d: %s, events %d", w.Code, w.Body, len(h.queue.events))
+	}
+
+	h = newHarness(t, 0)
+	h.limiter.deny = []ingest.Category{ingest.CategorySpans}
+	w = h.post("/v1/traces", "good", "application/json", readFixture(t, "java"))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"rejectedSpans":"6"`) || len(h.queue.events) == 0 || len(h.spans.spans) != 0 {
+		t.Errorf("spans rate limited: status %d: %s, events %d, spans %d", w.Code, w.Body, len(h.queue.events), len(h.spans.spans))
 	}
 }
 

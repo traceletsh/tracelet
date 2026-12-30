@@ -13,7 +13,21 @@ type RateLimiter struct {
 	now func() time.Time
 
 	mu      sync.Mutex
-	windows map[int64]*window
+	windows map[counter]*window
+}
+
+// Category is a kind of data a key's limits count apart.
+type Category int
+
+const (
+	CategoryErrors Category = iota
+	CategorySpans
+	CategoryLogs
+)
+
+type counter struct {
+	keyID    int64
+	category Category
 }
 
 type window struct {
@@ -23,15 +37,15 @@ type window struct {
 }
 
 func NewRateLimiter() *RateLimiter {
-	return &RateLimiter{now: time.Now, windows: map[int64]*window{}}
+	return &RateLimiter{now: time.Now, windows: map[counter]*window{}}
 }
 
 // SetClock replaces the limiter's clock; for tests.
 func (r *RateLimiter) SetClock(now func() time.Time) { r.now = now }
 
-// Allow counts n events against the key's limit. If they don't all fit, none are counted and
-// retryAfter says when the window resets.
-func (r *RateLimiter) Allow(keyID int64, limit *store.RateLimit, n int) (ok bool, retryAfter time.Duration) {
+// Allow counts n items of a category against the key's limit for it. If they don't all fit,
+// none are counted and retryAfter says when the window resets.
+func (r *RateLimiter) Allow(keyID int64, c Category, limit *store.RateLimit, n int) (ok bool, retryAfter time.Duration) {
 	if limit == nil || n == 0 {
 		return true, 0
 	}
@@ -40,10 +54,11 @@ func (r *RateLimiter) Allow(keyID int64, limit *store.RateLimit, n int) (ok bool
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	w := r.windows[keyID]
+	k := counter{keyID, c}
+	w := r.windows[k]
 	if w == nil || w.limit != *limit || !w.start.Equal(start) {
 		w = &window{limit: *limit, start: start}
-		r.windows[keyID] = w
+		r.windows[k] = w
 	}
 	if w.count+n > limit.Count {
 		return false, start.Add(limit.Window).Sub(now)

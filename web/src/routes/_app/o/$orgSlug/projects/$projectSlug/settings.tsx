@@ -55,6 +55,8 @@ import {
   projectQuery,
   projectsQuery,
   type RateLimit,
+  type RateLimitField,
+  rateLimitKinds,
   rateLimitWindows,
 } from '@/lib/projects'
 import { useProject } from '../$projectSlug'
@@ -273,10 +275,13 @@ function KeysCard({
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <span className="truncate text-sm font-medium">{k.label}</span>
                   {!k.is_active && <Badge variant="outline">Off</Badge>}
-                  {k.rate_limit && (
-                    <Badge variant="secondary" className="hidden sm:inline-flex">
-                      {describeRateLimit(k.rate_limit)}
-                    </Badge>
+                  {rateLimitKinds.map(
+                    ({ field, unit }) =>
+                      k[field] && (
+                        <Badge key={field} variant="secondary" className="hidden sm:inline-flex">
+                          {describeRateLimit(k[field], unit)}
+                        </Badge>
+                      ),
                   )}
                 </div>
                 <span className="hidden text-sm text-muted-foreground sm:block">
@@ -292,7 +297,7 @@ function KeysCard({
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => setLabelling(k)}>Rename</DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => setLimiting(k)}>
-                        Rate limit…
+                        Rate limits…
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => toggle.mutate(k)}>
                         {k.is_active ? 'Turn off' : 'Turn on'}
@@ -459,25 +464,16 @@ function RateLimitForm({
   onClose: () => void
   onSaved: () => Promise<unknown>
 }) {
-  const current = target.rate_limit
-  const [windowSeconds, setWindowSeconds] = useState(String(current?.window_seconds ?? 3600))
-  const windows = rateLimitWindows.some((w) => w.seconds === current?.window_seconds)
-    ? rateLimitWindows
-    : current
-      ? [
-          ...rateLimitWindows,
-          { seconds: current.window_seconds, label: `${current.window_seconds} seconds` },
-        ]
-      : rateLimitWindows
+  const [windows, setWindows] = useState<Record<RateLimitField, string>>({
+    rate_limit: String(target.rate_limit?.window_seconds ?? 3600),
+    span_rate_limit: String(target.span_rate_limit?.window_seconds ?? 60),
+    log_rate_limit: String(target.log_rate_limit?.window_seconds ?? 60),
+  })
   const save = useMutation({
-    mutationFn: (rateLimit: RateLimit | null) =>
-      api<ProjectKey>('PATCH', `${base}/${target.id}`, { rate_limit: rateLimit }),
+    mutationFn: (limits: Record<RateLimitField, RateLimit | null>) =>
+      api<ProjectKey>('PATCH', `${base}/${target.id}`, limits),
     onSuccess: async (k) => {
-      toast.success(
-        k.rate_limit
-          ? `${k.label} now accepts ${describeRateLimit(k.rate_limit).toLowerCase()}.`
-          : `${k.label} has no rate limit now.`,
-      )
+      toast.success(`Rate limits of ${k.label} saved.`)
       onClose()
       await onSaved()
     },
@@ -488,60 +484,69 @@ function RateLimitForm({
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        const count = Number(formValues(e.currentTarget)['rate_limit.count'])
-        save.mutate({ count, window_seconds: Number(windowSeconds) })
+        const values = formValues(e.currentTarget)
+        const limits = {} as Record<RateLimitField, RateLimit | null>
+        for (const { field } of rateLimitKinds) {
+          const count = values[`${field}.count`]
+          limits[field] = count
+            ? { count: Number(count), window_seconds: Number(windows[field]) }
+            : null
+        }
+        save.mutate(limits)
       }}
     >
       <DialogHeader>
-        <DialogTitle>Rate limit for {target.label}</DialogTitle>
+        <DialogTitle>Rate limits for {target.label}</DialogTitle>
         <DialogDescription>
-          Caps how many errors apps using this key can send. Past the limit, Tracelet tells the SDK
-          to wait until the window resets, and the SDK drops errors until then. Other data, like
-          sessions, is not limited.
+          Past a limit, Tracelet tells the SDK to wait until the window resets, and the SDK drops
+          that kind of data until then. Empty spans and logs limits follow the server's default.
         </DialogDescription>
       </DialogHeader>
       <FormError error={save.error} />
-      <div className="grid grid-cols-[1fr_auto] items-start gap-3">
-        <Field
-          name="rate_limit.count"
-          label="Events"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          step={1}
-          defaultValue={current?.count ?? ''}
-          placeholder="1000"
-          required
-          autoFocus
-          error={save.error}
-        />
-        <div className="grid gap-2">
-          <Label htmlFor="rate-limit-window">Per</Label>
-          <Select value={windowSeconds} onValueChange={setWindowSeconds}>
-            <SelectTrigger id="rate-limit-window" className="w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {windows.map((w) => (
-                <SelectItem key={w.seconds} value={String(w.seconds)}>
-                  {w.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      {rateLimitKinds.map(({ field, label }) => {
+        const current = target[field]
+        const options =
+          current && !rateLimitWindows.some((w) => w.seconds === current.window_seconds)
+            ? [
+                ...rateLimitWindows,
+                { seconds: current.window_seconds, label: `${current.window_seconds} seconds` },
+              ]
+            : rateLimitWindows
+        return (
+          <div key={field} className="grid grid-cols-[1fr_auto] items-start gap-3">
+            <Field
+              name={`${field}.count`}
+              label={label}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              defaultValue={current?.count ?? ''}
+              placeholder={field === 'rate_limit' ? 'No limit' : 'Server default'}
+              error={save.error}
+            />
+            <div className="grid gap-2">
+              <Label htmlFor={`${field}-window`}>Per</Label>
+              <Select
+                value={windows[field]}
+                onValueChange={(v) => setWindows((w) => ({ ...w, [field]: v }))}
+              >
+                <SelectTrigger id={`${field}-window`} className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map((w) => (
+                    <SelectItem key={w.seconds} value={String(w.seconds)}>
+                      {w.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        )
+      })}
       <DialogFooter>
-        {current && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={save.isPending}
-            onClick={() => save.mutate(null)}
-          >
-            Remove limit
-          </Button>
-        )}
         <Button type="submit" loading={save.isPending}>
           Save
         </Button>

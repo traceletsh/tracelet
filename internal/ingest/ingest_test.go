@@ -120,35 +120,38 @@ func TestRateLimiter(t *testing.T) {
 	r.SetClock(func() time.Time { return now })
 	perMinute := &store.RateLimit{Count: 3, Window: time.Minute}
 
-	if ok, _ := r.Allow(1, nil, 1000); !ok {
+	if ok, _ := r.Allow(1, CategoryErrors, nil, 1000); !ok {
 		t.Fatal("no limit must allow everything")
 	}
-	if ok, _ := r.Allow(1, perMinute, 2); !ok {
+	if ok, _ := r.Allow(1, CategoryErrors, perMinute, 2); !ok {
 		t.Fatal("2 of 3")
 	}
-	if ok, wait := r.Allow(1, perMinute, 2); ok || wait != 10*time.Second {
+	if ok, wait := r.Allow(1, CategoryErrors, perMinute, 2); ok || wait != 10*time.Second {
 		t.Fatalf("2 more = %v, %v; want rejected until the minute ends", ok, wait)
 	}
-	if ok, _ := r.Allow(1, perMinute, 1); !ok {
+	if ok, _ := r.Allow(1, CategoryErrors, perMinute, 1); !ok {
 		t.Fatal("a rejected batch must not use up the limit")
 	}
-	if ok, _ := r.Allow(1, perMinute, 1); ok {
+	if ok, _ := r.Allow(1, CategoryErrors, perMinute, 1); ok {
 		t.Fatal("4th event allowed")
 	}
-	if ok, _ := r.Allow(2, perMinute, 3); !ok {
+	if ok, _ := r.Allow(2, CategoryErrors, perMinute, 3); !ok {
 		t.Fatal("keys must be counted separately")
 	}
-	if ok, _ := r.Allow(1, perMinute, 0); !ok {
+	if ok, _ := r.Allow(1, CategorySpans, perMinute, 3); !ok {
+		t.Fatal("spans must be counted apart from errors")
+	}
+	if ok, _ := r.Allow(1, CategoryErrors, perMinute, 0); !ok {
 		t.Fatal("nothing to count must always be allowed")
 	}
 
 	now = now.Add(10 * time.Second)
-	if ok, _ := r.Allow(1, perMinute, 3); !ok {
+	if ok, _ := r.Allow(1, CategoryErrors, perMinute, 3); !ok {
 		t.Fatal("new window")
 	}
 
 	// Changing the limit starts counting again under the new one.
-	if ok, _ := r.Allow(1, &store.RateLimit{Count: 5, Window: time.Minute}, 5); !ok {
+	if ok, _ := r.Allow(1, CategoryErrors, &store.RateLimit{Count: 5, Window: time.Minute}, 5); !ok {
 		t.Fatal("raised limit")
 	}
 }
@@ -164,7 +167,7 @@ func TestRateLimiterConcurrent(t *testing.T) {
 	for range 20 {
 		wg.Go(func() {
 			for range 20 {
-				if ok, _ := r.Allow(1, limit, 1); ok {
+				if ok, _ := r.Allow(1, CategoryErrors, limit, 1); ok {
 					mu.Lock()
 					allowed++
 					mu.Unlock()

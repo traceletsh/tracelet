@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
@@ -34,6 +35,8 @@ type Options struct {
 	Limits config.Ingest
 	// MaxSpans bounds the spans kept of one export.
 	MaxSpans int
+	// RateLimits apply to keys that do not limit their spans themselves.
+	RateLimits ingest.DefaultLimits
 	// Gate is shared with the other ingest protocols.
 	Gate   *ingest.Gate
 	Logger *slog.Logger
@@ -98,6 +101,12 @@ func (h *Handler) exportTraces(ctx context.Context, key store.IngestKey, resourc
 	for i, sp := range x.spans {
 		spans[i] = store.Span{ProjectID: key.ProjectID, ReceivedAt: received, Span: sp}
 	}
+	var warning string
+	if ok, _ := h.Limiter.Allow(key.ID, ingest.CategorySpans, h.RateLimits.For(key, ingest.CategorySpans), len(spans)); !ok {
+		warning = strconv.Itoa(len(spans)) + " spans were not kept: the client key's rate limit was reached."
+		x.rejected += int64(len(spans))
+		spans = nil
+	}
 	if err := ingest.Write(ctx, h.Spans.Write, spans); err != nil {
 		return nil, err
 	}
@@ -105,10 +114,10 @@ func (h *Handler) exportTraces(ctx context.Context, key store.IngestKey, resourc
 	// Counted once the spans are kept, so an export retried because the server was busy does not
 	// count its exceptions twice.
 	events := x.errorEvents()
-	var warning string
 	if len(events) > 0 {
-		if ok, _ := h.Limiter.Allow(key.ID, key.RateLimit, len(events)); !ok {
-			warning = strconv.Itoa(len(events)) + " exceptions were not reported as errors: the client key's rate limit was reached."
+		if ok, _ := h.Limiter.Allow(key.ID, ingest.CategoryErrors, key.RateLimit, len(events)); !ok {
+			warning = strings.TrimSpace(warning + " " + strconv.Itoa(len(events)) +
+				" exceptions were not reported as errors: the client key's rate limit was reached.")
 			events = nil
 		}
 	}

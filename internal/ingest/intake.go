@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -17,7 +18,7 @@ type (
 		Get(ctx context.Context, publicKey string) (store.IngestKey, bool, error)
 	}
 	Limiter interface {
-		Allow(keyID int64, limit *store.RateLimit, n int) (ok bool, retryAfter time.Duration)
+		Allow(keyID int64, c Category, limit *store.RateLimit, n int) (ok bool, retryAfter time.Duration)
 	}
 	Queue interface {
 		Write(ctx context.Context, events []store.QueuedEvent) error
@@ -31,6 +32,23 @@ type (
 		Write(ctx context.Context, records []store.Log) error
 	}
 )
+
+// DefaultLimits are the server's limits on spans and logs, for keys that do not set their own.
+// Errors have none.
+type DefaultLimits struct {
+	Spans, Logs *store.RateLimit
+}
+
+// For is the limit on a category of the key's data: the key's own, or else the default.
+func (d DefaultLimits) For(k store.IngestKey, c Category) *store.RateLimit {
+	switch c {
+	case CategorySpans:
+		return cmp.Or(k.SpanRateLimit, d.Spans)
+	case CategoryLogs:
+		return cmp.Or(k.LogRateLimit, d.Logs)
+	}
+	return k.RateLimit
+}
 
 // Reason is why a request was refused, which each protocol answers with its own codes.
 type Reason int

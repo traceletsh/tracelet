@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"slices"
 	"strings"
 	"time"
@@ -16,21 +15,24 @@ type IngestKey struct {
 	ProjectID int64
 	Active    bool
 	RateLimit *RateLimit
+	// SpanRateLimit and LogRateLimit are the key's own; nil leaves them to the server's defaults.
+	SpanRateLimit *RateLimit
+	LogRateLimit  *RateLimit
 }
 
 func (q *queries) IngestKey(ctx context.Context, publicKey string) (IngestKey, error) {
 	var (
-		k             IngestKey
-		count, window sql.NullInt64
+		k      IngestKey
+		limits rateLimitColumns
 	)
 	err := q.queryRow(ctx, `
-		SELECT id, project_id, is_active, rate_limit_count, rate_limit_window_seconds
+		SELECT id, project_id, is_active, `+rateLimitSelect+`
 		FROM project_keys WHERE public_key = ?`, publicKey).
-		Scan(&k.ID, &k.ProjectID, &k.Active, &count, &window)
+		Scan(append([]any{&k.ID, &k.ProjectID, &k.Active}, limits.dest()...)...)
 	if err != nil {
 		return IngestKey{}, notFound(err)
 	}
-	k.RateLimit = rateLimitFrom(count, window)
+	k.RateLimit, k.SpanRateLimit, k.LogRateLimit = limits.limits()
 	return k, nil
 }
 

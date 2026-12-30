@@ -5,7 +5,7 @@ import (
 )
 
 func TestGate(t *testing.T) {
-	g := NewGate(1)
+	g := NewGate(1, 0)
 	release, ok := g.Enter(t.Context())
 	if !ok {
 		t.Fatal("first request waited")
@@ -21,4 +21,24 @@ func TestGate(t *testing.T) {
 	if _, ok := open.Enter(t.Context()); !ok {
 		t.Fatal("a nil gate refused")
 	}
+	if _, ok := open.EnterTelemetry(t.Context()); !ok {
+		t.Fatal("a nil gate refused telemetry")
+	}
+}
+
+func TestGateReservesErrors(t *testing.T) {
+	g := NewGate(3, 1)
+	for range 2 {
+		if _, ok := g.EnterTelemetry(t.Context()); !ok {
+			t.Fatal("telemetry refused below its share")
+		}
+	}
+	if _, ok := g.TryTelemetry(); ok {
+		t.Fatal("telemetry took a reserved slot")
+	}
+	release, ok := g.Enter(t.Context())
+	if !ok {
+		t.Fatal("an error request found no slot")
+	}
+	release()
 }
