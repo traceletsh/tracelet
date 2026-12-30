@@ -101,7 +101,7 @@ type lookup struct {
 
 // ResolveEvent resolves the frames of a JavaScript event.
 func (r *Resolver) ResolveEvent(ctx context.Context, e *event.Event) error {
-	if e.Platform != "javascript" && e.Platform != "node" {
+	if e.Platform != event.PlatformJavaScript && e.Platform != event.PlatformNode {
 		return nil
 	}
 	in := Input{ProjectID: e.ProjectID, Release: e.Release, Dist: e.Dist, DebugIDs: map[string]string{}}

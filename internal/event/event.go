@@ -23,6 +23,15 @@ const (
 	SourceMonitor Source = "monitor"
 )
 
+// The platforms Tracelet treats differently. An event may name any other.
+const (
+	PlatformJavaScript = "javascript"
+	PlatformNode       = "node"
+	PlatformPython     = "python"
+	PlatformGo         = "go"
+	PlatformOther      = "other"
+)
+
 type Event struct {
 	EventID   string    `json:"event_id"`
 	ProjectID int64     `json:"project_id"`

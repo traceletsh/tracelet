@@ -60,7 +60,7 @@ func (f Failure) Event(eventID string) *event.Event {
 		EventID:   eventID,
 		Timestamp: f.Time.UTC(),
 		Source:    event.SourceMonitor,
-		Platform:  "other",
+		Platform:  event.PlatformOther,
 		Level:     event.LevelError,
 		Logger:    "tracelet.monitor",
 		// The title stays the same whatever the failure, so the issue keeps its name; the

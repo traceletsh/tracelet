@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/traceletsh/tracelet/internal/event"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
@@ -141,7 +142,7 @@ type setupGuideJSON struct {
 func (a *API) sourceMapSetup(w http.ResponseWriter, _ *http.Request, m store.Membership, p store.Project) error {
 	guides := sourceMapGuides(strings.TrimSuffix(a.publicURL.String(), "/"), m.Slug, p.Slug)
 	// Servers are rarely built with Vite.
-	if p.Platform == "node" {
+	if p.Platform == event.PlatformNode {
 		slices.Reverse(guides)
 	}
 	writeJSON(w, http.StatusOK, guides)

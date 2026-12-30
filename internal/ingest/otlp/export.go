@@ -248,8 +248,8 @@ func outerHasChain(outer, inner *failure) bool {
 
 // platforms maps telemetry.sdk.language to the platform events name.
 var platforms = map[string]string{
-	"python": "python", "nodejs": "node", "webjs": "javascript", "go": "go", "java": "java",
-	"dotnet": "csharp", "ruby": "ruby", "php": "php", "rust": "rust", "swift": "cocoa", "erlang": "elixir",
+	"python": event.PlatformPython, "nodejs": event.PlatformNode, "webjs": event.PlatformJavaScript,
+	"go": event.PlatformGo, "java": "java", "dotnet": "csharp", "ruby": "ruby", "php": "php", "rust": "rust", "swift": "cocoa", "erlang": "elixir",
 	"cpp": "native",
 }
 
@@ -268,7 +268,7 @@ func (x *export) errorEvents() []*event.Event {
 			EventID:     eventID(sp, f),
 			Timestamp:   f.time,
 			Source:      event.SourceOTLP,
-			Platform:    firstNonEmpty(platforms[strings.ToLower(res.language)], "other"),
+			Platform:    firstNonEmpty(platforms[strings.ToLower(res.language)], event.PlatformOther),
 			Level:       event.LevelError,
 			Exceptions:  f.chain,
 			RootCause:   true,

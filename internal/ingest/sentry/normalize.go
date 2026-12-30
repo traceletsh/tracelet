@@ -66,7 +66,7 @@ func Normalize(payload []byte, projectID int64, received time.Time) (*event.Even
 	}
 	e.EventID, _ = normalizeEventID(getString("event_id", 64))
 	if e.Platform == "" {
-		e.Platform = "other"
+		e.Platform = event.PlatformOther
 	}
 	e.Timestamp = received.UTC()
 	if raw, ok := fields["timestamp"]; ok {

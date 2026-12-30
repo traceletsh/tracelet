@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/traceletsh/tracelet/internal/event"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
@@ -249,7 +250,9 @@ func (n *nullable[T]) UnmarshalJSON(b []byte) error {
 
 // platforms are the setup guides the UI offers. A project's platform only picks the guide;
 // ingestion accepts events from any Sentry SDK.
-var platforms = []string{"javascript", "node", "python", "go", "other"}
+var platforms = []string{
+	event.PlatformJavaScript, event.PlatformNode, event.PlatformPython, event.PlatformGo, event.PlatformOther,
+}
 
 func (f fieldErrors) platform(field, value string) {
 	if !slices.Contains(platforms, value) {
