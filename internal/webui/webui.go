@@ -7,9 +7,9 @@ import (
 	"strings"
 )
 
-// Handler serves the single-page app from fsys. Paths without a file extension fall back to
-// index.html so client-side routes survive a reload; missing assets and anything under /api/
-// return 404 instead, so API clients never receive HTML. A nil fsys serves a placeholder page.
+// Handler serves the single-page app from fsys. Other paths fall back to index.html so
+// client-side routes survive a reload; missing assets and anything under /api/ return 404
+// instead, so API clients never receive HTML. A nil fsys serves a placeholder page.
 func Handler(fsys fs.FS) http.Handler {
 	if fsys == nil {
 		return http.HandlerFunc(servePlaceholder)
@@ -32,7 +32,9 @@ func Handler(fsys fs.FS) http.Handler {
 			serveFile(w, r, fsys, name)
 			return
 		}
-		if path.Ext(name) != "" {
+		// Files live under assets/ or at the top; deeper paths are routes, which may hold a
+		// dot, as release versions do.
+		if path.Ext(name) != "" && (strings.HasPrefix(name, "assets/") || !strings.Contains(name, "/")) {
 			http.NotFound(w, r)
 			return
 		}

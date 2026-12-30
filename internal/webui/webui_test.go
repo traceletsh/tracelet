@@ -35,6 +35,8 @@ func TestHandler(t *testing.T) {
 		{"/favicon.svg", http.StatusOK, "<svg/>", "no-cache"},
 		{"/assets/index-a1.js", http.StatusOK, "console.log(1)", "public, max-age=31536000, immutable"},
 		{"/assets/missing.js", http.StatusNotFound, "", ""},
+		{"/missing.png", http.StatusNotFound, "", ""},
+		{"/o/acme/releases/web/web@1.2.0", http.StatusOK, "<html>app</html>", "no-cache"},
 		{"/api/v1/unknown", http.StatusNotFound, "", ""},
 		{"/api", http.StatusNotFound, "", ""},
 		{"/assets", http.StatusOK, "<html>app</html>", "no-cache"},
