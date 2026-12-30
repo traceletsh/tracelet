@@ -1,12 +1,11 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ChartGantt, CircleAlert } from 'lucide-react'
-import { useState } from 'react'
 import { FormError } from '@/components/form'
 import { LoadMore } from '@/components/load-more'
-import { MultiSelect } from '@/components/multi-select'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
+import { PeriodFilter, ScopeFilters } from '@/components/scope-filters'
 import { SearchBox } from '@/components/search-box'
 import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
@@ -18,7 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { environmentsQuery, listParam, organizationReleasesQuery } from '@/lib/issues'
+import { listParam } from '@/lib/issues'
 import { preload } from '@/lib/preload'
 import { projectsQuery } from '@/lib/projects'
 import { formatDateTime, timeAgo } from '@/lib/time'
@@ -104,6 +103,12 @@ function Traces() {
 
       <div className="flex flex-wrap items-center gap-2">
         <ScopeFilters filters={filters} onChange={setFilters} />
+        <PeriodFilter
+          value={filters.period}
+          periods={tracePeriods}
+          defaultValue={defaultTracePeriod}
+          onChange={(period) => setFilters({ period })}
+        />
         <SearchBox
           value={filters.query ?? ''}
           onChange={(query) => setFilters({ query: query || undefined })}
@@ -274,84 +279,6 @@ function TraceItem({ orgSlug, row }: { orgSlug: string; row: TraceRow }) {
         {timeAgo(row.start)}
       </span>
     </li>
-  )
-}
-
-function ScopeFilters({
-  filters,
-  onChange,
-}: {
-  filters: TraceFilters
-  onChange: (next: TraceSearch) => void
-}) {
-  const org = useOrganization()
-  const projects = useQuery(projectsQuery(org.slug))
-  const environments = useQuery(environmentsQuery(org.slug, filters.projects))
-  const [releaseSearch, setReleaseSearch] = useState('')
-  const releases = useQuery({
-    ...organizationReleasesQuery(org.slug, filters.projects, releaseSearch),
-    placeholderData: keepPreviousData,
-  })
-  return (
-    <>
-      <MultiSelect
-        name="Projects"
-        allLabel="All projects"
-        className="w-44"
-        options={(projects.data ?? []).map((p) => ({
-          value: p.slug,
-          label: p.name,
-          icon: (
-            <PlatformIcon
-              platform={p.platform}
-              className="size-4 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
-            />
-          ),
-        }))}
-        picked={filters.projects}
-        onChange={(picked) => onChange({ project: listParam(picked) })}
-      />
-      <MultiSelect
-        name="Environments"
-        allLabel="All environments"
-        className="w-40"
-        options={(environments.data ?? []).map((e) => ({ value: e, label: e }))}
-        picked={filters.environments}
-        onChange={(picked) => onChange({ environment: listParam(picked) })}
-        emptyText="No environments yet. SDKs set one with the environment option."
-      />
-      <MultiSelect
-        name="Releases"
-        allLabel="All releases"
-        className="w-40"
-        options={(releases.data ?? []).map((r) => ({ value: r.version, label: r.version }))}
-        picked={filters.releases}
-        onChange={(picked) => onChange({ release: listParam(picked) })}
-        search={{
-          value: releaseSearch,
-          onChange: setReleaseSearch,
-          placeholder: 'Find a release…',
-        }}
-        emptyText={releaseSearch ? 'No release matches.' : 'No releases yet.'}
-      />
-      <Select
-        value={filters.period}
-        onValueChange={(v) =>
-          onChange({ period: v === defaultTracePeriod ? undefined : (v as TracePeriod) })
-        }
-      >
-        <SelectTrigger size="sm" className="w-36" aria-label="Period">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {tracePeriods.map((p) => (
-            <SelectItem key={p.value} value={p.value}>
-              {p.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </>
   )
 }
 

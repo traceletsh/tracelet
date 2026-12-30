@@ -7,9 +7,8 @@ import { LoadMore } from '@/components/load-more'
 import { LogList } from '@/components/logs/log-list'
 import { PatternList, PatternText } from '@/components/logs/pattern-list'
 import { VolumeChart } from '@/components/logs/volume-chart'
-import { MultiSelect } from '@/components/multi-select'
 import { useOrganization } from '@/components/organization-context'
-import { PlatformIcon } from '@/components/platform-icon'
+import { PeriodFilter, ScopeFilters } from '@/components/scope-filters'
 import { SearchBox } from '@/components/search-box'
 import { Segmented } from '@/components/segmented'
 import { SetupGuides } from '@/components/setup-guides'
@@ -22,7 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { environmentsQuery, listParam, organizationReleasesQuery } from '@/lib/issues'
+import { listParam } from '@/lib/issues'
 import {
   aroundRange,
   defaultLogPeriod,
@@ -153,6 +152,14 @@ function Logs() {
 
       <div className="flex flex-wrap items-center gap-2">
         <ScopeFilters filters={filters} onChange={setFilters} />
+        {!filters.since && !filters.trace && (
+          <PeriodFilter
+            value={filters.period}
+            periods={logPeriods}
+            defaultValue={defaultLogPeriod}
+            onChange={(period) => setFilters({ period })}
+          />
+        )}
         <Select
           value={filters.level ?? 'all'}
           onValueChange={(v) => setFilters({ level: v === 'all' ? undefined : (v as LogLevel) })}
@@ -351,86 +358,6 @@ function Rows() {
         <Skeleton key={n} className="h-9 rounded-none" />
       ))}
     </div>
-  )
-}
-
-function ScopeFilters({
-  filters,
-  onChange,
-}: {
-  filters: LogFilters
-  onChange: (next: LogSearch) => void
-}) {
-  const org = useOrganization()
-  const projects = useQuery(projectsQuery(org.slug))
-  const environments = useQuery(environmentsQuery(org.slug, filters.projects))
-  const [releaseSearch, setReleaseSearch] = useState('')
-  const releases = useQuery({
-    ...organizationReleasesQuery(org.slug, filters.projects, releaseSearch),
-    placeholderData: keepPreviousData,
-  })
-  return (
-    <>
-      <MultiSelect
-        name="Projects"
-        allLabel="All projects"
-        className="w-44"
-        options={(projects.data ?? []).map((p) => ({
-          value: p.slug,
-          label: p.name,
-          icon: (
-            <PlatformIcon
-              platform={p.platform}
-              className="size-4 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
-            />
-          ),
-        }))}
-        picked={filters.projects}
-        onChange={(picked) => onChange({ project: listParam(picked) })}
-      />
-      <MultiSelect
-        name="Environments"
-        allLabel="All environments"
-        className="w-40"
-        options={(environments.data ?? []).map((e) => ({ value: e, label: e }))}
-        picked={filters.environments}
-        onChange={(picked) => onChange({ environment: listParam(picked) })}
-        emptyText="No environments yet. SDKs set one with the environment option."
-      />
-      <MultiSelect
-        name="Releases"
-        allLabel="All releases"
-        className="w-40"
-        options={(releases.data ?? []).map((r) => ({ value: r.version, label: r.version }))}
-        picked={filters.releases}
-        onChange={(picked) => onChange({ release: listParam(picked) })}
-        search={{
-          value: releaseSearch,
-          onChange: setReleaseSearch,
-          placeholder: 'Find a release…',
-        }}
-        emptyText={releaseSearch ? 'No release matches.' : 'No releases yet.'}
-      />
-      {!filters.since && !filters.trace && (
-        <Select
-          value={filters.period}
-          onValueChange={(v) =>
-            onChange({ period: v === defaultLogPeriod ? undefined : (v as LogPeriod) })
-          }
-        >
-          <SelectTrigger size="sm" className="w-36" aria-label="Period">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {logPeriods.map((p) => (
-              <SelectItem key={p.value} value={p.value}>
-                {p.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-    </>
   )
 }
 

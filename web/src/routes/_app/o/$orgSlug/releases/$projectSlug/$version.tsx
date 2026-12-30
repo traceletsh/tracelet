@@ -3,21 +3,14 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type * as React from 'react'
 import { FormError } from '@/components/form'
 import { LevelMark, PriorityIcon } from '@/components/issues/issue-bits'
-import { MultiSelect } from '@/components/multi-select'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
 import { CrashFree, Delta } from '@/components/releases/health'
 import { HealthChart } from '@/components/releases/health-chart'
+import { EnvironmentFilter, PeriodFilter } from '@/components/scope-filters'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { environmentsQuery, formatCount, listParam, splitTitle } from '@/lib/issues'
+import { formatCount, listParam, splitTitle } from '@/lib/issues'
 import {
   defaultHealthPeriod,
   delta,
@@ -61,7 +54,6 @@ function ReleasePage() {
     ...releaseDetailQuery(org.slug, projectSlug, version, filters),
     placeholderData: keepPreviousData,
   })
-  const environments = useQuery(environmentsQuery(org.slug, [projectSlug]))
   const setFilters = (next: DetailSearch) =>
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
 
@@ -83,32 +75,17 @@ function ReleasePage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <MultiSelect
-          name="Environments"
-          allLabel="All environments"
-          className="w-40"
-          options={(environments.data ?? []).map((e) => ({ value: e, label: e }))}
+        <EnvironmentFilter
+          projects={[projectSlug]}
           picked={filters.environments}
-          onChange={(picked) => setFilters({ environment: listParam(picked) })}
-          emptyText="No environments yet."
+          onChange={setFilters}
         />
-        <Select
+        <PeriodFilter
           value={filters.period}
-          onValueChange={(v) =>
-            setFilters({ period: v === defaultHealthPeriod ? undefined : (v as HealthPeriod) })
-          }
-        >
-          <SelectTrigger size="sm" className="w-36" aria-label="Period">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {healthPeriods.map((p) => (
-              <SelectItem key={p.value} value={p.value}>
-                {p.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          periods={healthPeriods}
+          defaultValue={defaultHealthPeriod}
+          onChange={(period) => setFilters({ period })}
+        />
       </div>
 
       <div

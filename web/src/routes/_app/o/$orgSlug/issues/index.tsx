@@ -22,6 +22,7 @@ import { MultiSelect } from '@/components/multi-select'
 import { NameAvatar } from '@/components/name-avatar'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
+import { PeriodFilter, ScopeFilters } from '@/components/scope-filters'
 import { SearchBox } from '@/components/search-box'
 import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
@@ -37,14 +38,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   dayLabel,
   defaultPeriod,
-  environmentsQuery,
   formatCount,
   type Issue,
   type IssueFilters,
   issuesQuery,
   listParam,
   localDays,
-  organizationReleasesQuery,
   type Period,
   parseIssueFilters,
   parseList,
@@ -163,6 +162,12 @@ function Issues() {
 
       <div className="flex flex-wrap items-center gap-2">
         <ScopeFilters filters={filters} onChange={setFilters} />
+        <PeriodFilter
+          value={filters.period}
+          periods={periods}
+          defaultValue={defaultPeriod}
+          onChange={(period) => setFilters({ period })}
+        />
         <SearchBox
           value={filters.query ?? ''}
           onChange={(query) => setFilters({ query: query || undefined })}
@@ -513,84 +518,6 @@ function IssueChart({ issue, period }: { issue: Issue; period: (typeof periods)[
       describe={(i, v) => `${v} ${dayLabel(days[i].day, days.length - 1 - i)}`}
       className="hidden w-24 md:block"
     />
-  )
-}
-
-// ScopeFilters say where and when to look: projects, environments, releases and a period.
-// They are remembered for the organization; the other filters belong to this visit.
-function ScopeFilters({
-  filters,
-  onChange,
-}: {
-  filters: IssueFilters
-  onChange: (next: IssueSearch) => void
-}) {
-  const org = useOrganization()
-  const projects = useQuery(projectsQuery(org.slug))
-  const environments = useQuery(environmentsQuery(org.slug, filters.projects))
-  const [releaseSearch, setReleaseSearch] = useState('')
-  const releases = useQuery({
-    ...organizationReleasesQuery(org.slug, filters.projects, releaseSearch),
-    placeholderData: keepPreviousData,
-  })
-  return (
-    <>
-      <MultiSelect
-        name="Projects"
-        allLabel="All projects"
-        className="w-44"
-        options={(projects.data ?? []).map((p) => ({
-          value: p.slug,
-          label: p.name,
-          icon: (
-            <PlatformIcon
-              platform={p.platform}
-              className="size-4 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
-            />
-          ),
-        }))}
-        picked={filters.projects}
-        onChange={(picked) => onChange({ project: listParam(picked) })}
-      />
-      <MultiSelect
-        name="Environments"
-        allLabel="All environments"
-        className="w-40"
-        options={(environments.data ?? []).map((e) => ({ value: e, label: e }))}
-        picked={filters.environments}
-        onChange={(picked) => onChange({ environment: listParam(picked) })}
-        emptyText="No environments yet. SDKs set one with the environment option."
-      />
-      <MultiSelect
-        name="Releases"
-        allLabel="All releases"
-        className="w-40"
-        options={(releases.data ?? []).map((r) => ({ value: r.version, label: r.version }))}
-        picked={filters.releases}
-        onChange={(picked) => onChange({ release: listParam(picked) })}
-        search={{
-          value: releaseSearch,
-          onChange: setReleaseSearch,
-          placeholder: 'Find a release…',
-        }}
-        emptyText={releaseSearch ? 'No release matches.' : 'No releases yet.'}
-      />
-      <Select
-        value={filters.period}
-        onValueChange={(v) => onChange({ period: v === defaultPeriod ? undefined : (v as Period) })}
-      >
-        <SelectTrigger size="sm" className="w-36" aria-label="Period">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {periods.map((p) => (
-            <SelectItem key={p.value} value={p.value}>
-              {p.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </>
   )
 }
 

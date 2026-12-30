@@ -2,20 +2,13 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Tag } from 'lucide-react'
 import { FormError } from '@/components/form'
-import { MultiSelect } from '@/components/multi-select'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
 import { CrashFree } from '@/components/releases/health'
+import { EnvironmentFilter, PeriodFilter, ProjectFilter } from '@/components/scope-filters'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { environmentsQuery, listParam } from '@/lib/issues'
+import { listParam } from '@/lib/issues'
 import { preload } from '@/lib/preload'
 import { projectsQuery } from '@/lib/projects'
 import {
@@ -69,7 +62,6 @@ function Releases() {
     placeholderData: keepPreviousData,
   })
   const projects = useQuery(projectsQuery(org.slug))
-  const environments = useQuery(environmentsQuery(org.slug, filters.projects))
   const setFilters = (next: ReleaseSearch) =>
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
   const rows = releases.data ?? []
@@ -80,49 +72,18 @@ function Releases() {
       <h1 className="text-2xl font-semibold tracking-tight">Releases</h1>
 
       <div className="flex flex-wrap items-center gap-2">
-        <MultiSelect
-          name="Projects"
-          allLabel="All projects"
-          className="w-44"
-          options={(projects.data ?? []).map((p) => ({
-            value: p.slug,
-            label: p.name,
-            icon: (
-              <PlatformIcon
-                platform={p.platform}
-                className="size-4 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
-              />
-            ),
-          }))}
-          picked={filters.projects}
-          onChange={(picked) => setFilters({ project: listParam(picked) })}
-        />
-        <MultiSelect
-          name="Environments"
-          allLabel="All environments"
-          className="w-40"
-          options={(environments.data ?? []).map((e) => ({ value: e, label: e }))}
+        <ProjectFilter picked={filters.projects} onChange={setFilters} />
+        <EnvironmentFilter
+          projects={filters.projects}
           picked={filters.environments}
-          onChange={(picked) => setFilters({ environment: listParam(picked) })}
-          emptyText="No environments yet. SDKs set one with the environment option."
+          onChange={setFilters}
         />
-        <Select
+        <PeriodFilter
           value={filters.period}
-          onValueChange={(v) =>
-            setFilters({ period: v === defaultHealthPeriod ? undefined : (v as HealthPeriod) })
-          }
-        >
-          <SelectTrigger size="sm" className="w-36" aria-label="Period">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {healthPeriods.map((p) => (
-              <SelectItem key={p.value} value={p.value}>
-                {p.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          periods={healthPeriods}
+          defaultValue={defaultHealthPeriod}
+          onChange={(period) => setFilters({ period })}
+        />
       </div>
 
       <FormError error={releases.error} />

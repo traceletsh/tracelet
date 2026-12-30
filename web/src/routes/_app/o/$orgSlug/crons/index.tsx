@@ -5,13 +5,13 @@ import { useState } from 'react'
 import { MonitorForm } from '@/components/crons/monitor-form'
 import { MonitorStateBadge, RunTimeline } from '@/components/crons/run-status'
 import { FormError } from '@/components/form'
-import { MultiSelect } from '@/components/multi-select'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
+import { EnvironmentFilter, ProjectFilter } from '@/components/scope-filters'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { canManage } from '@/lib/auth'
-import { environmentsQuery, listParam } from '@/lib/issues'
+import { listParam } from '@/lib/issues'
 import {
   describeSchedule,
   type MonitorFilters,
@@ -60,7 +60,6 @@ function Crons() {
     placeholderData: keepPreviousData,
   })
   const projects = useQuery(projectsQuery(org.slug))
-  const environments = useQuery(environmentsQuery(org.slug, filters.projects))
   const [adding, setAdding] = useState(false)
   const setFilters = (next: CronSearch) =>
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
@@ -81,31 +80,11 @@ function Crons() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <MultiSelect
-          name="Projects"
-          allLabel="All projects"
-          className="w-44"
-          options={(projects.data ?? []).map((p) => ({
-            value: p.slug,
-            label: p.name,
-            icon: (
-              <PlatformIcon
-                platform={p.platform}
-                className="size-4 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
-              />
-            ),
-          }))}
-          picked={filters.projects}
-          onChange={(picked) => setFilters({ project: listParam(picked) })}
-        />
-        <MultiSelect
-          name="Environments"
-          allLabel="All environments"
-          className="w-40"
-          options={(environments.data ?? []).map((e) => ({ value: e, label: e }))}
+        <ProjectFilter picked={filters.projects} onChange={setFilters} />
+        <EnvironmentFilter
+          projects={filters.projects}
           picked={filters.environments}
-          onChange={(picked) => setFilters({ environment: listParam(picked) })}
-          emptyText="No environments yet. SDKs set one with the environment option."
+          onChange={setFilters}
         />
       </div>
 
