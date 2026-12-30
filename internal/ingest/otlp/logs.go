@@ -3,36 +3,51 @@ package otlp
 import (
 	"encoding/hex"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
 
+	"github.com/traceletsh/tracelet/internal/event"
 	"github.com/traceletsh/tracelet/internal/logs"
 	"github.com/traceletsh/tracelet/internal/span"
 )
 
-// readLogs converts an export's log records, up to maxRecords of them. It also returns how many
-// were left out.
-func readLogs(resourceLogs []*logspb.ResourceLogs, received time.Time, limits logs.Limits, maxRecords int) ([]logs.Record, int64) {
-	var (
-		out      []logs.Record
-		rejected int64
-	)
+// logExport is what one export of log records carried.
+type logExport struct {
+	records []logs.Record
+	// errors are the events made of error records that carry an exception.
+	errors []*event.Event
+	// rejected counts records over the limit of one export.
+	rejected int64
+}
+
+// readLogs converts an export's log records, up to maxRecords of them.
+func readLogs(resourceLogs []*logspb.ResourceLogs, received time.Time, limits logs.Limits, maxRecords int) *logExport {
+	x := &logExport{}
+	seen := map[string]bool{}
 	for _, rl := range resourceLogs {
 		res := readResource(rl.GetResource().GetAttributes())
 		for _, sl := range rl.GetScopeLogs() {
 			for _, lr := range sl.GetLogRecords() {
-				if len(out) >= maxRecords {
-					rejected++
+				if len(x.records) >= maxRecords {
+					x.rejected++
 					continue
 				}
-				out = append(out, readLog(lr, sl.GetScope(), res, received, limits))
+				r := readLog(lr, sl.GetScope(), res, received, limits)
+				x.records = append(x.records, r)
+				if len(x.errors) < maxFailures && r.Severity >= logs.LevelError.Severity() && carriesException(lr) {
+					if e := logError(lr, r, res); !seen[e.EventID] {
+						seen[e.EventID] = true
+						x.errors = append(x.errors, e)
+					}
+				}
 			}
 		}
 	}
-	return out, rejected
+	return x
 }
 
 func readLog(lr *logspb.LogRecord, scope *commonpb.InstrumentationScope, res *resource, received time.Time, limits logs.Limits) logs.Record {
@@ -94,4 +109,37 @@ func body(v *commonpb.AnyValue, limit int) string {
 		return ""
 	}
 	return clip(string(b), limit)
+}
+
+func carriesException(lr *logspb.LogRecord) bool {
+	for _, kv := range lr.GetAttributes() {
+		switch kv.GetKey() {
+		case "exception.type", "exception.message", "exception.stacktrace":
+			if kv.GetValue().GetStringValue() != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// logError is the error event of a record that carries an exception, as loggers write one
+// when told to log an error with it. In a trace it is the same event as the span's recording
+// of the exception, if the span recorded it too.
+func logError(lr *logspb.LogRecord, r logs.Record, res *resource) *event.Event {
+	chain, stack, extra := readException(attributes(lr.GetAttributes(), maxStackLength), res)
+	e := errorEvent(res, r.Time, chain, stack, extra)
+	if r.Level() == logs.LevelFatal {
+		e.Level = event.LevelFatal
+	}
+	e.Logger = r.Logger
+	e.Message = r.Body
+	e.TraceID, e.SpanID = r.TraceID, r.SpanID
+	if r.TraceID != "" {
+		e.EventID = failureID(r.TraceID, chain)
+	} else {
+		root := chain[0]
+		e.EventID = hashID("log", strconv.FormatInt(r.Time.UnixNano(), 10), r.Logger, r.Body, root.Type, root.Value)
+	}
+	return e
 }

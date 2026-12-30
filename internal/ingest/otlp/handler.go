@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/event"
 	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/logs"
 	"github.com/traceletsh/tracelet/internal/scrub"
@@ -130,27 +131,11 @@ func (h *Handler) exportTraces(ctx context.Context, key store.IngestKey, resourc
 
 	// Counted once the spans are kept, so an export retried because the server was busy does not
 	// count its exceptions twice.
-	events := x.errorEvents()
-	if len(events) > 0 {
-		if ok, _ := h.Limiter.Allow(key.ID, ingest.CategoryErrors, key.RateLimit, len(events)); !ok {
-			warning = strings.TrimSpace(warning + " " + strconv.Itoa(len(events)) +
-				" exceptions were not reported as errors: the client key's rate limit was reached.")
-			events = nil
-		}
-	}
-	queued := make([]store.QueuedEvent, 0, len(events))
-	for _, e := range events {
-		payload, err := json.Marshal(e)
-		if err != nil {
-			return nil, err
-		}
-		queued = append(queued, store.QueuedEvent{
-			ProjectID: key.ProjectID, Kind: store.KindEvent, EventID: e.EventID, Payload: payload, ReceivedAt: received,
-		})
-	}
-	if err := ingest.Write(ctx, h.Queue.Write, queued); err != nil {
+	limited, err := h.queueErrors(ctx, key, x.errorEvents(), received)
+	if err != nil {
 		return nil, err
 	}
+	warning = strings.TrimSpace(warning + " " + limited)
 	if x.rejected > 0 && warning == "" {
 		warning = strconv.FormatInt(x.rejected, 10) + " spans were invalid or over the limit of one export."
 	}
@@ -164,14 +149,15 @@ func (h *Handler) exportTraces(ctx context.Context, key store.IngestKey, resourc
 // all of it was kept.
 func (h *Handler) exportLogs(ctx context.Context, key store.IngestKey, resourceLogs []*logspb.ResourceLogs) (*collogspb.ExportLogsPartialSuccess, error) {
 	received := h.now()
-	read, rejected := readLogs(resourceLogs, received, h.LogLimits, h.MaxLogs)
-	records := make([]store.Log, len(read))
-	for i, r := range read {
+	x := readLogs(resourceLogs, received, h.LogLimits, h.MaxLogs)
+	records := make([]store.Log, len(x.records))
+	for i, r := range x.records {
 		if key.Scrub {
 			scrub.Log(&r)
 		}
 		records[i] = store.Log{ProjectID: key.ProjectID, ReceivedAt: received, Record: r}
 	}
+	rejected := x.rejected
 	var warning string
 	if ok, _ := h.Limiter.Allow(key.ID, ingest.CategoryLogs, h.RateLimits.For(key, ingest.CategoryLogs), len(records)); !ok {
 		warning = strconv.Itoa(len(records)) + " log records were not kept: the client key's rate limit was reached."
@@ -181,11 +167,38 @@ func (h *Handler) exportLogs(ctx context.Context, key store.IngestKey, resourceL
 	if err := ingest.Write(ctx, h.Logs.Write, records); err != nil {
 		return nil, err
 	}
-	if rejected == 0 {
+	limited, err := h.queueErrors(ctx, key, x.errors, received)
+	if err != nil {
+		return nil, err
+	}
+	warning = strings.TrimSpace(warning + " " + limited)
+	if rejected == 0 && warning == "" {
 		return nil, nil
 	}
-	if warning == "" {
+	if rejected > 0 && warning == "" {
 		warning = strconv.FormatInt(rejected, 10) + " log records were over the limit of one export."
 	}
 	return &collogspb.ExportLogsPartialSuccess{RejectedLogRecords: rejected, ErrorMessage: warning}, nil
+}
+
+// queueErrors queues the error events of an export within the key's limit for errors. It
+// returns a warning for the exporter when some were not reported.
+func (h *Handler) queueErrors(ctx context.Context, key store.IngestKey, events []*event.Event, received time.Time) (string, error) {
+	if len(events) == 0 {
+		return "", nil
+	}
+	if ok, _ := h.Limiter.Allow(key.ID, ingest.CategoryErrors, key.RateLimit, len(events)); !ok {
+		return strconv.Itoa(len(events)) + " exceptions were not reported as errors: the client key's rate limit was reached.", nil
+	}
+	queued := make([]store.QueuedEvent, 0, len(events))
+	for _, e := range events {
+		payload, err := json.Marshal(e)
+		if err != nil {
+			return "", err
+		}
+		queued = append(queued, store.QueuedEvent{
+			ProjectID: key.ProjectID, Kind: store.KindEvent, EventID: e.EventID, Payload: payload, ReceivedAt: received,
+		})
+	}
+	return "", ingest.Write(ctx, h.Queue.Write, queued)
 }

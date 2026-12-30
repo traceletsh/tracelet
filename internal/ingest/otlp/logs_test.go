@@ -13,9 +13,12 @@ import (
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/grouping"
 	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/logs"
 	"github.com/traceletsh/tracelet/internal/scrub"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 var (
@@ -41,11 +44,11 @@ func logsFixture(t *testing.T, name string) *logspb.LogsData {
 
 func readFixtureLogs(t *testing.T, name string) []logs.Record {
 	t.Helper()
-	records, rejected := readLogs(logsFixture(t, name).GetResourceLogs(), logsReceived, testLimits, 100)
-	if rejected != 0 {
-		t.Fatalf("%s: %d rejected", name, rejected)
+	x := readLogs(logsFixture(t, name).GetResourceLogs(), logsReceived, testLimits, 100)
+	if x.rejected != 0 {
+		t.Fatalf("%s: %d rejected", name, x.rejected)
 	}
-	return records
+	return x.records
 }
 
 func TestPythonLogs(t *testing.T) {
@@ -152,18 +155,18 @@ func TestLogMapping(t *testing.T) {
 		},
 		"unnamed service": {&logspb.LogRecord{}, func(r logs.Record) bool { return r.Service == "" && r.Logger == "py.app" }},
 	} {
-		got, _ := readLogs(oneLog(c.record, &commonpb.InstrumentationScope{Name: "py.app"}), logsReceived, logs.Limits{MaxBodySize: 9, MaxAttributes: 2}, 10)
+		got := readLogs(oneLog(c.record, &commonpb.InstrumentationScope{Name: "py.app"}), logsReceived, logs.Limits{MaxBodySize: 9, MaxAttributes: 2}, 10).records
 		if len(got) != 1 || !c.check(got[0]) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
 
-	got, _ := readLogs(oneLog(&logspb.LogRecord{}, &commonpb.InstrumentationScope{Name: "py.app", Version: "1.2"}), logsReceived, testLimits, 10)
+	got := readLogs(oneLog(&logspb.LogRecord{}, &commonpb.InstrumentationScope{Name: "py.app", Version: "1.2"}), logsReceived, testLimits, 10).records
 	if got[0].Attributes["otel.scope.version"] != "1.2" {
 		t.Errorf("scope version = %v", got[0].Attributes)
 	}
-	if got, rejected := readLogs(logsFixture(t, "node").GetResourceLogs(), logsReceived, testLimits, 4); len(got) != 4 || rejected != 2 {
-		t.Errorf("limit: kept %d, rejected %d", len(got), rejected)
+	if x := readLogs(logsFixture(t, "node").GetResourceLogs(), logsReceived, testLimits, 4); len(x.records) != 4 || x.rejected != 2 {
+		t.Errorf("limit: kept %d, rejected %d", len(x.records), x.rejected)
 	}
 }
 
@@ -173,8 +176,16 @@ func TestLogs(t *testing.T) {
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != "{}" {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
-	if len(h.logs.records) != 6 || h.logs.records[0].ProjectID != 7 || h.logs.records[0].ReceivedAt.IsZero() || len(h.queue.events) != 0 {
+	if len(h.logs.records) != 6 || h.logs.records[0].ProjectID != 7 || h.logs.records[0].ReceivedAt.IsZero() {
 		t.Fatalf("records = %+v", h.logs.records)
+	}
+	// Each trace's error record carrying an exception is reported as an error.
+	if len(h.queue.events) != 2 || h.queue.events[0].ProjectID != 7 || h.queue.events[0].Kind != store.KindEvent {
+		t.Fatalf("events = %+v", h.queue.events)
+	}
+	e, err := event.FromQueue(h.queue.events[0].Payload, 7, time.Now())
+	if err != nil || e.Logger != "web.orders" || e.Message != "checkout failed" || e.TraceID == "" || !e.RootCause {
+		t.Errorf("queued event = %+v, %v", e, err)
 	}
 
 	b, _ := proto.Marshal(logsFixture(t, "python"))
@@ -198,6 +209,14 @@ func TestLogs(t *testing.T) {
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &body) != nil || body.PartialSuccess.RejectedLogRecords != "3" ||
 		!strings.Contains(body.PartialSuccess.ErrorMessage, "rate limit") || len(h.logs.records) != 0 {
 		t.Errorf("rate limited: %d %s", w.Code, w.Body)
+	}
+
+	h = newHarness(t, 0)
+	h.limiter.deny = []ingest.Category{ingest.CategoryErrors}
+	w = h.post("/v1/logs", "good", "application/json", readFixture(t, "node-logs"))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "2 exceptions were not reported") || len(h.queue.events) != 0 ||
+		len(h.logs.records) != 6 {
+		t.Errorf("errors rate limited: %d %s", w.Code, w.Body)
 	}
 
 	if w := h.post("/v1/logs", "good", "application/json", []byte("{")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Log records") {
@@ -237,5 +256,100 @@ func TestGRPCLogs(t *testing.T) {
 	}
 	if !strings.Contains(h.logs.records[0].Body, "Checkout") {
 		t.Errorf("first record = %+v", h.logs.records[0].Record)
+	}
+}
+
+func logErrors(t *testing.T, name string) []*event.Event {
+	t.Helper()
+	return readLogs(logsFixture(t, name).GetResourceLogs(), logsReceived, testLimits, 100).errors
+}
+
+func TestLogErrors(t *testing.T) {
+	got := logErrors(t, "python")
+	if len(got) != 3 {
+		t.Fatalf("%d events", len(got))
+	}
+	byMessage := map[string]*event.Event{}
+	for _, e := range got {
+		byMessage[e.Message] = e
+	}
+	flask := byMessage["Exception on /checkout/1007 [GET]"]
+	if flask == nil || flask.Logger != "app" || flask.Platform != event.PlatformPython || flask.Release != "2.0.0" ||
+		len(flask.Exceptions) != 2 || flask.Exceptions[0].Type != "ValueError" || flask.Exceptions[1].Type != "RuntimeError" ||
+		flask.Exceptions[0].Stacktrace == nil || flask.Level != event.LevelError || flask.TraceID == "" || flask.Tags["service"] != "shop" {
+		t.Errorf("flask error = %+v", flask)
+	}
+	// Outside a trace the event is named by the record, so an export sent again makes it again.
+	outside := byMessage["import failed for batch b-19"]
+	if outside == nil || outside.TraceID != "" || outside.Exceptions[0].Type != "ValueError" ||
+		outside.EventID != logErrors(t, "python")[2].EventID {
+		t.Errorf("error outside a trace = %+v", outside)
+	}
+
+	// Go's slog bridge sends the error's text without a stack, under a type that says nothing.
+	g := logErrors(t, "go")
+	if len(g) != 1 || g[0].Exceptions[0].Type != "" || g[0].Exceptions[0].Value != "checkout failed: card declined for order 1007" ||
+		g[0].Extra["exception.type"] != "*errors.errorString" || g[0].Extra["order"] != int64(1007) {
+		t.Errorf("go = %+v", g)
+	}
+	if n := len(logErrors(t, "node")); n != 2 {
+		t.Errorf("node: %d events", n)
+	}
+}
+
+// The Python and Java fixtures of traces and of logs come from the same runs: an exception the
+// span recorded and the error record logged with it are one event.
+func TestLogAndSpanAgree(t *testing.T) {
+	for _, name := range []string{"python", "java"} {
+		x := readExport(fixture(t, name).GetResourceSpans(), 100)
+		x.mergeFailures()
+		spanIDs := map[string]string{}
+		for _, e := range x.errorEvents() {
+			spanIDs[e.EventID] = grouping.Group(e).Title
+		}
+		matched := 0
+		for _, e := range logErrors(t, name) {
+			if title, ok := spanIDs[e.EventID]; ok {
+				matched++
+				if got := grouping.Group(e).Title; got != title {
+					t.Errorf("%s: log titled %q, span %q", name, got, title)
+				}
+			}
+		}
+		if matched == 0 {
+			t.Errorf("%s: no log error matches a span's", name)
+		}
+	}
+}
+
+func TestLogErrorLevels(t *testing.T) {
+	exception := kvs("exception.type", "Boom", "exception.message", "it broke")
+	for name, c := range map[string]struct {
+		record *logspb.LogRecord
+		want   event.Level
+	}{
+		"error":                {&logspb.LogRecord{SeverityNumber: 17, Attributes: exception}, event.LevelError},
+		"fatal":                {&logspb.LogRecord{SeverityNumber: 21, Attributes: exception}, event.LevelFatal},
+		"warning":              {&logspb.LogRecord{SeverityNumber: 13, Attributes: exception}, ""},
+		"error without one":    {&logspb.LogRecord{SeverityNumber: 17, Attributes: kvs("order", "7")}, ""},
+		"empty exception type": {&logspb.LogRecord{SeverityNumber: 17, Attributes: []*commonpb.KeyValue{{Key: "exception.type", Value: str("")}}}, ""},
+	} {
+		got := readLogs(oneLog(c.record, nil), logsReceived, testLimits, 10).errors
+		if c.want == "" {
+			if len(got) != 0 {
+				t.Errorf("%s: %+v", name, got)
+			}
+			continue
+		}
+		if len(got) != 1 || got[0].Level != c.want || got[0].Exceptions[0].Type != "Boom" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// The same failure logged twice in one trace is one event.
+	twice := &logspb.LogRecord{SeverityNumber: 17, TraceId: []byte("0123456789abcdef"), Attributes: exception}
+	rl := oneLog(twice, nil)
+	rl[0].ScopeLogs[0].LogRecords = append(rl[0].ScopeLogs[0].LogRecords, twice)
+	if got := readLogs(rl, logsReceived, testLimits, 10); len(got.records) != 2 || len(got.errors) != 1 {
+		t.Errorf("logged twice: %d records, %d events", len(got.records), len(got.errors))
 	}
 }

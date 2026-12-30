@@ -180,7 +180,7 @@ func TestJavaExport(t *testing.T) {
 	want := []string{
 		`Shop.PaymentException: card declined for order 1007`,
 		`java.io.EOFException: EOF reached while reading`,
-		`java.lang.NullPointerException: Cannot invoke "Object.toString()" because "<local1>" is null`,
+		// The client retried, so the same failure was recorded by two requests of one trace.
 		`java.lang.NullPointerException: Cannot invoke "Object.toString()" because "<local1>" is null`,
 	}
 	if !slices.Equal(got, want) {
@@ -233,8 +233,9 @@ func TestMergeFailures(t *testing.T) {
 	if len(events) != 1 || len(events[0].Exceptions) != 1 || events[0].SpanID != "0101010101010101" {
 		t.Errorf("repeated = %+v", events)
 	}
-	// Errors that do not carry one another, and siblings, stay apart.
-	if events := run("ruby", exception(1, 0, "A", "first failure", ""), exception(2, 1, "B", "second failure", ""), exception(3, 1, "B", "second failure", "")); len(events) != 3 {
+	// Errors that do not carry one another stay apart; siblings failing alike are one failure
+	// of the trace.
+	if events := run("ruby", exception(1, 0, "A", "first failure", ""), exception(2, 1, "B", "second failure", ""), exception(3, 1, "B", "second failure", "")); len(events) != 2 {
 		t.Errorf("unrelated = %d events", len(events))
 	}
 	// A short message is not taken for a quote.

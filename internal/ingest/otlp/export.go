@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -30,9 +29,7 @@ type export struct {
 
 // failure is an exception a span recorded, read into its chain of exceptions.
 type failure struct {
-	span int
-	// event is the exception's place among its span's events.
-	event int
+	span  int
 	time  time.Time
 	chain []event.Exception
 	// stack is the text when no parser could read it, kept so the event still shows it.
@@ -60,12 +57,10 @@ func readExport(resourceSpans []*tracepb.ResourceSpans, maxSpans int) *export {
 				x.spans = append(x.spans, sp)
 				x.resources = append(x.resources, res)
 				recorded := 0
-				for j, e := range s.GetEvents() {
+				for _, e := range s.GetEvents() {
 					if e.GetName() == "exception" && recorded < maxSpanFailures && len(x.failures) < maxFailures {
 						recorded++
-						f := readFailure(i, e, sp, res)
-						f.event = j
-						x.failures = append(x.failures, f)
+						x.failures = append(x.failures, readFailure(i, e, sp, res))
 					}
 				}
 			}
@@ -118,35 +113,41 @@ var genericGoTypes = map[string]bool{
 }
 
 func readFailure(i int, e *tracepb.Span_Event, sp span.Span, res *resource) *failure {
-	attrs := attributes(e.GetAttributes(), maxStackLength)
+	f := &failure{span: i, time: eventTime(e.GetTimeUnixNano(), sp)}
+	f.chain, f.stack, f.extra = readException(attributes(e.GetAttributes(), maxStackLength), res)
+	return f
+}
+
+// readException reads the exception.* attributes into a chain of exceptions, the raised one
+// last. stack is the stack trace text when no parser could read it; extra holds the other
+// attributes.
+func readException(attrs map[string]any, res *resource) (chain []event.Exception, stack string, extra map[string]any) {
 	typ := clip(stringAttr(attrs, "exception.type"), maxShortLength)
 	message := clip(stringAttr(attrs, "exception.message"), maxValueLength)
 	text := stringAttr(attrs, "exception.stacktrace")
-	f := &failure{span: i, time: eventTime(e.GetTimeUnixNano(), sp), extra: map[string]any{}}
+	extra = map[string]any{}
 	for k, v := range attrs {
 		if !strings.HasPrefix(k, "exception.") {
-			f.extra[k] = v
+			extra[k] = v
 		}
 	}
 	lang := stacktrace.LanguageOf(res.language)
 	if lang == stacktrace.Go && genericGoTypes[typ] {
-		f.extra["exception.type"] = typ
+		extra["exception.type"] = typ
 		typ = ""
 	}
-	f.chain = stacktrace.Parse(lang, text)
-	if len(f.chain) == 0 {
-		f.chain = []event.Exception{{Type: typ, Value: message}}
-		f.stack = clip(text, maxStackLength)
-		return f
+	chain = stacktrace.Parse(lang, text)
+	if len(chain) == 0 {
+		return []event.Exception{{Type: typ, Value: message}}, clip(text, maxStackLength), extra
 	}
-	raised := &f.chain[len(f.chain)-1]
+	raised := &chain[len(chain)-1]
 	if raised.Type == "" {
 		raised.Type = typ
 	}
 	if raised.Value == "" {
 		raised.Value = message
 	}
-	return f
+	return chain, "", extra
 }
 
 func (f *failure) raised() event.Exception { return f.chain[len(f.chain)-1] }
@@ -253,57 +254,76 @@ var platforms = map[string]string{
 	"cpp": "native",
 }
 
-// errorEvents turns the failures left after merging into error events, linked to their span.
+// errorEvents turns the failures left after merging into error events, linked to their span,
+// one for each root cause in a trace.
 func (x *export) errorEvents() []*event.Event {
 	index := x.index()
+	seen := map[string]bool{}
 	var out []*event.Event
 	for _, f := range x.failures {
-		if f.merged {
+		sp := x.spans[f.span]
+		id := failureID(sp.TraceID, f.chain)
+		if f.merged || seen[id] {
 			continue
 		}
-		sp := x.spans[f.span]
-		res := x.resources[f.span]
+		seen[id] = true
 		segment := x.segment(f.span, index)
-		e := &event.Event{
-			EventID:     eventID(sp, f),
-			Timestamp:   f.time,
-			Source:      event.SourceOTLP,
-			Platform:    firstNonEmpty(platforms[strings.ToLower(res.language)], event.PlatformOther),
-			Level:       event.LevelError,
-			Exceptions:  f.chain,
-			RootCause:   true,
-			Release:     res.release,
-			Environment: res.environment,
-			ServerName:  clip(stringAttr(res.attributes, "host.name"), maxShortLength),
-			Transaction: segment.Name,
-			TraceID:     sp.TraceID,
-			SpanID:      sp.SpanID,
-			Request:     requestOf(segment.Attributes),
-			Contexts:    contexts(res.attributes),
-			Extra:       f.extra,
-		}
-		if res.service != "" {
-			e.Tags = map[string]string{"service": res.service}
-		}
-		if name := stringAttr(res.attributes, "telemetry.sdk.name"); name != "" {
-			e.SDK = &event.SDK{Name: name + "." + strings.ToLower(res.language), Version: stringAttr(res.attributes, "telemetry.sdk.version")}
-		}
-		if f.stack != "" {
-			e.Extra["exception.stacktrace"] = f.stack
-		}
-		if len(e.Extra) == 0 {
-			e.Extra = nil
-		}
+		e := errorEvent(x.resources[f.span], f.time, f.chain, f.stack, f.extra)
+		e.EventID = id
+		e.Transaction = segment.Name
+		e.TraceID = sp.TraceID
+		e.SpanID = sp.SpanID
+		e.Request = requestOf(segment.Attributes)
 		out = append(out, e)
 	}
 	return out
 }
 
-// eventID is the same each time an exporter sends the same exception again, however it splits
-// or joins exports on retry, so a retried export does not report it twice.
-func eventID(sp span.Span, f *failure) string {
-	h := sha256.Sum256([]byte(sp.TraceID + sp.SpanID + strconv.FormatInt(f.time.UnixNano(), 10) + "/" + strconv.Itoa(f.event)))
-	return hex.EncodeToString(h[:16])
+// errorEvent is the event an exception makes, sent by res.
+func errorEvent(res *resource, at time.Time, chain []event.Exception, stack string, extra map[string]any) *event.Event {
+	e := &event.Event{
+		Timestamp:   at,
+		Source:      event.SourceOTLP,
+		Platform:    firstNonEmpty(platforms[strings.ToLower(res.language)], event.PlatformOther),
+		Level:       event.LevelError,
+		Exceptions:  chain,
+		RootCause:   true,
+		Release:     res.release,
+		Environment: res.environment,
+		ServerName:  clip(stringAttr(res.attributes, "host.name"), maxShortLength),
+		Contexts:    contexts(res.attributes),
+		Extra:       extra,
+	}
+	if res.service != "" {
+		e.Tags = map[string]string{"service": res.service}
+	}
+	if name := stringAttr(res.attributes, "telemetry.sdk.name"); name != "" {
+		e.SDK = &event.SDK{Name: name + "." + strings.ToLower(res.language), Version: stringAttr(res.attributes, "telemetry.sdk.version")}
+	}
+	if stack != "" {
+		e.Extra["exception.stacktrace"] = stack
+	}
+	if len(e.Extra) == 0 {
+		e.Extra = nil
+	}
+	return e
+}
+
+// failureID names one failure of a trace by its root cause. A span recording the exception and
+// a log record carrying it, or an exporter sending either again, so make the same event, which
+// is kept once: whichever arrives first.
+func failureID(traceID string, chain []event.Exception) string {
+	root := chain[0]
+	return hashID(traceID, root.Type, root.Value)
+}
+
+func hashID(parts ...string) string {
+	h := sha256.New()
+	for _, p := range parts {
+		h.Write([]byte(p))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
 func requestOf(attrs map[string]any) *event.Request {
