@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -609,19 +610,43 @@ func breadcrumbs(raw json.RawMessage, received time.Time) []event.Breadcrumb {
 	return out
 }
 
-func fingerprint(raw json.RawMessage) []string {
+var fingerprintVariable = regexp.MustCompile(`^\{\{\s*([\w.]+)\s*\}\}$`)
+
+// fingerprintFields are the {{ variables }} a Sentry fingerprint may name. Any other is kept as
+// a literal value.
+var fingerprintFields = map[string]event.FingerprintField{
+	"default":     event.FingerprintDefault,
+	"transaction": event.FingerprintTransaction,
+	"type":        event.FingerprintExceptionType,
+	"error.type":  event.FingerprintExceptionType,
+	"value":       event.FingerprintExceptionValue,
+	"error.value": event.FingerprintExceptionValue,
+	"message":     event.FingerprintMessage,
+	"level":       event.FingerprintLevel,
+	"logger":      event.FingerprintLogger,
+}
+
+func fingerprint(raw json.RawMessage) []event.FingerprintPart {
 	var parts []flexString
 	if json.Unmarshal(raw, &parts) != nil {
 		return nil
 	}
-	var out []string
+	var out []event.FingerprintPart
 	for _, p := range parts {
 		if len(out) == maxFingerprintParts {
 			break
 		}
-		if s := truncate(string(p), maxShortLength); s != "" {
-			out = append(out, s)
+		s := truncate(string(p), maxShortLength)
+		if s == "" {
+			continue
 		}
+		if m := fingerprintVariable.FindStringSubmatch(s); m != nil {
+			if field, ok := fingerprintFields[strings.ToLower(m[1])]; ok {
+				out = append(out, event.FingerprintPart{Field: field})
+				continue
+			}
+		}
+		out = append(out, event.FingerprintPart{Value: s})
 	}
 	return out
 }

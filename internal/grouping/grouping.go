@@ -5,7 +5,6 @@ package grouping
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -187,35 +186,26 @@ func hasInApp(frames []event.Frame) bool {
 	return false
 }
 
-var fingerprintVariable = regexp.MustCompile(`^\{\{\s*([\w.]+)\s*\}\}$`)
-
-// fingerprintComponents expands the client's fingerprint. "{{ default }}" stands for the
-// default grouping, so a client can split an issue further without replacing it.
 func fingerprintComponents(e *event.Event, defaults []string) []string {
 	out := []string{"fingerprint"}
 	for _, part := range e.Fingerprint {
-		m := fingerprintVariable.FindStringSubmatch(part)
-		if m == nil {
-			out = append(out, "value:"+part)
-			continue
-		}
-		switch strings.ToLower(m[1]) {
-		case "default":
+		switch part.Field {
+		case event.FingerprintDefault:
 			out = append(out, defaults...)
-		case "transaction":
+		case event.FingerprintTransaction:
 			out = append(out, "transaction:"+e.Transaction)
-		case "type", "error.type":
+		case event.FingerprintExceptionType:
 			out = append(out, "type:"+mainException(e).Type)
-		case "value", "error.value":
+		case event.FingerprintExceptionValue:
 			out = append(out, "value:"+mainException(e).Value)
-		case "message":
+		case event.FingerprintMessage:
 			out = append(out, "message:"+e.Message)
-		case "level":
+		case event.FingerprintLevel:
 			out = append(out, "level:"+string(e.Level))
-		case "logger":
+		case event.FingerprintLogger:
 			out = append(out, "logger:"+e.Logger)
 		default:
-			out = append(out, "value:"+part)
+			out = append(out, "value:"+part.Value)
 		}
 	}
 	return out

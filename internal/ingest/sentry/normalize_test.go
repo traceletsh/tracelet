@@ -3,6 +3,7 @@ package sentry
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -335,8 +336,13 @@ func TestNormalizeShapes(t *testing.T) {
 	})
 
 	t.Run("fingerprint", func(t *testing.T) {
-		if fp := normalize(t, `{"fingerprint":["{{ default }}",42,"",{"x":1},"db"]}`).Fingerprint; strings.Join(fp, "|") != "{{ default }}|42|db" {
-			t.Errorf("fingerprint = %q", fp)
+		fp := normalize(t, `{"fingerprint":["{{ default }}","{{error.TYPE}}",42,"",{"x":1},"db","{{ unknown }}"]}`).Fingerprint
+		want := []event.FingerprintPart{
+			{Field: event.FingerprintDefault}, {Field: event.FingerprintExceptionType},
+			{Value: "42"}, {Value: "db"}, {Value: "{{ unknown }}"},
+		}
+		if !slices.Equal(fp, want) {
+			t.Errorf("fingerprint = %+v", fp)
 		}
 		if fp := normalize(t, `{"fingerprint":"one"}`).Fingerprint; fp != nil {
 			t.Errorf("fingerprint = %q", fp)

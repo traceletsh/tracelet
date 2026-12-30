@@ -2,6 +2,8 @@ package event
 
 import (
 	"bytes"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,5 +88,16 @@ func TestDecodeFormats(t *testing.T) {
 	}
 	if _, err := Decode(append([]byte{9}, stored[1:]...)); err == nil || !strings.Contains(err.Error(), "version 9") {
 		t.Errorf("unknown version: %v", err)
+	}
+}
+
+func TestFingerprintReadsPlainStrings(t *testing.T) {
+	var e Event
+	if err := json.Unmarshal([]byte(`{"fingerprint":["tracelet.monitor",{"field":"default"},{"value":"eu"}]}`), &e); err != nil {
+		t.Fatal(err)
+	}
+	want := []FingerprintPart{{Value: "tracelet.monitor"}, {Field: FingerprintDefault}, {Value: "eu"}}
+	if !slices.Equal(e.Fingerprint, want) {
+		t.Errorf("fingerprint = %+v", e.Fingerprint)
 	}
 }

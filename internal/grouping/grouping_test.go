@@ -270,28 +270,28 @@ func TestGroupSyntheticExceptions(t *testing.T) {
 }
 
 func TestGroupFingerprint(t *testing.T) {
-	e := func(fp ...string) *event.Event {
+	field := func(f event.FingerprintField) event.FingerprintPart { return event.FingerprintPart{Field: f} }
+	e := func(fp ...event.FingerprintPart) *event.Event {
 		ev := exceptionEvent("DBError", "timeout", frame("shop.db", "query", 1, true))
 		ev.Transaction, ev.Fingerprint, ev.Level = "/checkout", fp, event.LevelError
 		return ev
 	}
 	def := Group(e())
-	custom := Group(e("database-down"))
-	if custom.Hash == def.Hash || Group(e("database-down")).Hash != custom.Hash || Group(e("other")).Hash == custom.Hash {
+	custom := Group(e(event.Values("database-down")...))
+	if custom.Hash == def.Hash || Group(e(event.Values("database-down")...)).Hash != custom.Hash ||
+		Group(e(event.Values("other")...)).Hash == custom.Hash {
 		t.Error("a fingerprint replaces the default grouping")
 	}
-	withDefault := Group(e("{{ default }}", "eu"))
+	withDefault := Group(e(field(event.FingerprintDefault), event.FingerprintPart{Value: "eu"}))
 	if withDefault.Hash == def.Hash || withDefault.Hash == custom.Hash {
 		t.Error("{{ default }} plus a value splits the default issue")
 	}
 	if strings.Join(withDefault.Components, "|") != "fingerprint|"+strings.Join(def.Components, "|")+"|value:eu" {
 		t.Errorf("components = %q", withDefault.Components)
 	}
-	if Group(e("{{default}}")).Hash != Group(e("{{ DEFAULT }}")).Hash {
-		t.Error("variable spelling should not matter")
-	}
-	byTransaction := Group(e("{{ transaction }}", "{{ type }}", "{{ level }}", "{{ unknown }}"))
-	if strings.Join(byTransaction.Components, "|") != "fingerprint|transaction:/checkout|type:DBError|level:error|value:{{ unknown }}" {
+	byTransaction := Group(e(field(event.FingerprintTransaction), field(event.FingerprintExceptionType),
+		field(event.FingerprintLevel), event.FingerprintPart{Value: "db"}))
+	if strings.Join(byTransaction.Components, "|") != "fingerprint|transaction:/checkout|type:DBError|level:error|value:db" {
 		t.Errorf("components = %q", byTransaction.Components)
 	}
 	// The fingerprint changes grouping, not naming.

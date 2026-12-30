@@ -180,7 +180,7 @@ func TestFailureEvent(t *testing.T) {
 		e.Level != event.LevelError || e.Release != "worker@1.0" || e.Source != event.SourceMonitor {
 		t.Errorf("event = %+v", e)
 	}
-	if !slices.Equal(e.Fingerprint, []string{"tracelet.monitor", "7", "production"}) {
+	if !slices.Equal(e.Fingerprint, event.Values("tracelet.monitor", "7", "production")) {
 		t.Errorf("fingerprint = %v", e.Fingerprint)
 	}
 	if e.Tags["monitor.failure"] != "missed" || monitor["schedule"] != "0 3 * * *" || e.TraceID != f.TraceID {

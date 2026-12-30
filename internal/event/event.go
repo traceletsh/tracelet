@@ -65,8 +65,8 @@ type Event struct {
 	Contexts    map[string]any    `json:"contexts,omitempty"`
 	Request     *Request          `json:"request,omitempty"`
 	Breadcrumbs []Breadcrumb      `json:"breadcrumbs,omitempty"`
-	// Fingerprint is the grouping the client asked for; it may contain "{{ default }}".
-	Fingerprint []string          `json:"fingerprint,omitempty"`
+	// Fingerprint is the grouping the client asked for, in place of the default.
+	Fingerprint []FingerprintPart `json:"fingerprint,omitempty"`
 	TraceID     string            `json:"trace_id,omitempty"`
 	SpanID      string            `json:"span_id,omitempty"`
 	SDK         *SDK              `json:"sdk,omitempty"`

@@ -69,7 +69,7 @@ func (f Failure) Event(eventID string) *event.Event {
 		Transaction: m.Slug,
 		Environment: f.Environment,
 		Release:     f.Release,
-		Fingerprint: []string{"tracelet.monitor", fmt.Sprint(m.ID), f.Environment},
+		Fingerprint: event.Values("tracelet.monitor", fmt.Sprint(m.ID), f.Environment),
 		Tags: map[string]string{
 			"monitor.slug":    m.Slug,
 			"monitor.failure": string(f.Status),
