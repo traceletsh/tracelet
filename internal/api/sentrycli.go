@@ -21,7 +21,7 @@ import (
 // organization tokens and answer errors as Sentry does, {"detail": "..."}, which is what those
 // tools print.
 
-func (a *API) sentryRoutes(mux *http.ServeMux) {
+func (a *API) sentryRoutes(mux router) {
 	mux.Handle("GET /api/0/organizations/{org}/{$}", a.handleSentry(a.requireToken(store.ScopeCI, a.sentryOrganization)))
 	mux.Handle("GET /api/0/organizations/{org}/chunk-upload/", a.handleSentry(a.requireToken(store.ScopeCI, a.chunkUploadOptions)))
 	mux.Handle("POST /api/0/organizations/{org}/chunk-upload/", a.handleSentry(a.requireToken(store.ScopeCI, a.uploadChunks)))

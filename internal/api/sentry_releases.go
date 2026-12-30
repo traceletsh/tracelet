@@ -17,7 +17,7 @@ import (
 // tools the organization, naming projects in the body or meaning every project that has the
 // release. Commits are not linked to releases yet.
 
-func (a *API) sentryReleaseRoutes(mux *http.ServeMux) {
+func (a *API) sentryReleaseRoutes(mux router) {
 	org, project := "/api/0/organizations/{org}/releases/", "/api/0/projects/{org}/{project}/releases/"
 	for _, base := range []string{org, project} {
 		mux.Handle("POST "+base+"{$}", a.handleSentry(a.requireToken(store.ScopeCI, a.createSentryRelease)))

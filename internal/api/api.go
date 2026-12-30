@@ -108,7 +108,11 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.handler.ServeHTTP(w, r)
 }
 
-func (a *API) routes(mux *http.ServeMux) {
+type router interface {
+	Handle(pattern string, handler http.Handler)
+}
+
+func (a *API) routes(mux router) {
 	mux.Handle("GET /api/v1/instance", a.handle(a.instance))
 	mux.Handle("POST /api/v1/setup", a.handle(a.setup))
 
