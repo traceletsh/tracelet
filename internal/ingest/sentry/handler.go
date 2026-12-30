@@ -73,7 +73,7 @@ type Options struct {
 	// Logs takes log items; without it they are dropped.
 	Logs      Logs
 	LogLimits LogLimits
-	// Gate bounds the requests handled at once; shared with the other ingest protocols.
+	// Gate is shared with the other ingest protocols.
 	Gate   *ingest.Gate
 	Logger *slog.Logger
 }

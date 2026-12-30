@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// gateWait is how long a request waits for a slot before the client is told to come back.
 const gateWait = time.Second
 
 // Gate bounds the ingest requests handled at once, whatever the protocol. Each may hold a body of

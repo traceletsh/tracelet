@@ -55,7 +55,7 @@ type Options struct {
 	Limits config.Ingest
 	// MaxSpans bounds the spans kept of one export.
 	MaxSpans int
-	// Gate bounds the requests handled at once; shared with the other ingest protocols.
+	// Gate is shared with the other ingest protocols.
 	Gate   *ingest.Gate
 	Logger *slog.Logger
 }
