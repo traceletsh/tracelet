@@ -195,15 +195,17 @@ func issueConditions(f IssueFilter) ([]string, []any) {
 			continue
 		}
 		// With a period, the issue must have been seen there within it, not just at some time.
-		cond := values.column + " IN (" + placeholders(len(values.in)) + ")"
+		cond := "x." + values.column + " IN (" + placeholders(len(values.in)) + ")"
 		for _, v := range values.in {
 			args = append(args, v)
 		}
 		if !f.Since.IsZero() {
-			cond += " AND last_seen_at >= ?"
+			cond += " AND x.last_seen_at >= ?"
 			args = append(args, db.Millis(f.Since))
 		}
-		where = append(where, "i.id IN (SELECT issue_id FROM "+values.table+" WHERE "+cond+")")
+		// Correlated, so each issue is checked by its own rows rather than collecting every
+		// issue in the instance seen there.
+		where = append(where, "EXISTS (SELECT 1 FROM "+values.table+" x WHERE x.issue_id = i.id AND "+cond+")")
 	}
 	if !f.Since.IsZero() {
 		where = append(where, "i.last_seen_at >= ?")
