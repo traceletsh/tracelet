@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { LogsIcon, Radio, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -96,6 +96,7 @@ function Logs() {
   const org = useOrganization()
   const filters = parseLogFilters(Route.useSearch())
   const navigate = useNavigate({ from: Route.fullPath })
+  const queryClient = useQueryClient()
   const [follow, setFollow] = useState(false)
   // A fixed range does not move, so there is nothing new to follow.
   const following = follow && !filters.since && filters.view === 'logs'
@@ -119,6 +120,15 @@ function Logs() {
     enabled: filters.view === 'patterns',
   })
   const projects = useQuery(projectsQuery(org.slug))
+  // Following polls the newest page alone, so it starts from that page, and paging back to
+  // older records stops it.
+  const startFollowing = () => {
+    queryClient.setQueryData(
+      logsQuery(org.slug, filters).queryKey,
+      (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
+    )
+    setFollow(true)
+  }
 
   const rows = logs.data?.pages.flatMap((p) => p.logs) ?? []
   const filtered =
@@ -232,7 +242,7 @@ function Logs() {
               size="sm"
               variant={following ? 'secondary' : 'outline'}
               aria-pressed={following}
-              onClick={() => setFollow(!follow)}
+              onClick={() => (follow ? setFollow(false) : startFollowing())}
               title="Load new records every few seconds"
             >
               <Radio className={cn(following && 'animate-pulse text-emerald-600')} />
@@ -309,7 +319,10 @@ function Logs() {
         <LoadMore
           hasMore={!!logs.hasNextPage}
           loading={logs.isFetchingNextPage}
-          onLoad={() => void logs.fetchNextPage()}
+          onLoad={() => {
+            setFollow(false)
+            void logs.fetchNextPage()
+          }}
         />
       )}
     </div>
