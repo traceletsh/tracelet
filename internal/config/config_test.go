@@ -119,6 +119,9 @@ func TestLoadDefaults(t *testing.T) {
 	if want := (Traces{RetentionDays: 30, MaxSpans: 1000}); cfg.Traces != want {
 		t.Errorf("Traces = %+v, want %+v", cfg.Traces, want)
 	}
+	if want := (Logs{RetentionDays: 14, MaxBodySize: 8 << 10, MaxAttributes: 128}); cfg.Logs != want {
+		t.Errorf("Logs = %+v, want %+v", cfg.Logs, want)
+	}
 	if want := (Health{SessionTTL: 24 * time.Hour}); cfg.Health != want {
 		t.Errorf("Health = %+v, want %+v", cfg.Health, want)
 	}
@@ -202,6 +205,9 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_RETENTION_INTERVAL":             "15m",
 		"TRACELET_TRACES_RETENTION_DAYS":          "7",
 		"TRACELET_TRACES_MAX_SPANS":               "200",
+		"TRACELET_LOGS_RETENTION_DAYS":            "3",
+		"TRACELET_LOGS_MAX_BODY_SIZE":             "2KiB",
+		"TRACELET_LOGS_MAX_ATTRIBUTES":            "16",
 		"TRACELET_HEALTH_SESSION_TTL":             "6h",
 		"TRACELET_MONITORS_CHECK_INTERVAL":        "10s",
 		"TRACELET_MONITORS_MAX_PER_PROJECT":       "20",
@@ -340,6 +346,9 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if want := (Traces{RetentionDays: 7, MaxSpans: 200}); cfg.Traces != want {
 		t.Errorf("Traces = %+v, want %+v", cfg.Traces, want)
+	}
+	if want := (Logs{RetentionDays: 3, MaxBodySize: 2 << 10, MaxAttributes: 16}); cfg.Logs != want {
+		t.Errorf("Logs = %+v, want %+v", cfg.Logs, want)
 	}
 	if want := (Health{SessionTTL: 6 * time.Hour}); cfg.Health != want {
 		t.Errorf("Health = %+v, want %+v", cfg.Health, want)

@@ -142,6 +142,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Store:              st,
 		Retention:          cfg.Retention,
 		TraceRetentionDays: cfg.Traces.RetentionDays,
+		LogRetentionDays:   cfg.Logs.RetentionDays,
 		FailedRetention:    cfg.Digest.FailedRetention,
 		AlertRetention:     cfg.Alerts.Retention,
 		SessionTTL:         cfg.Health.SessionTTL,
@@ -200,6 +201,14 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Logger:        logger,
 	})
 	defer spans.Close()
+	records := queue.NewWriter(st.InsertLogs, queue.Options{
+		Window:        cfg.Ingest.BatchWindow,
+		BatchSize:     cfg.Ingest.BatchSize,
+		Buffer:        cfg.Ingest.Buffer,
+		CommitTimeout: cfg.Ingest.CommitTimeout,
+		Logger:        logger,
+	})
+	defer records.Close()
 
 	apiHandler, err := api.New(api.Options{
 		Store:       st,
@@ -234,7 +243,11 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		MaxSpans: cfg.Traces.MaxSpans,
 		Monitors: monitors,
 		Health:   st,
-		Logger:   logger,
+		Logs:     records,
+		LogLimits: sentry.LogLimits{
+			MaxBodySize: int(cfg.Logs.MaxBodySize), MaxAttributes: cfg.Logs.MaxAttributes,
+		},
+		Logger: logger,
 	})
 
 	var ui http.Handler

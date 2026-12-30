@@ -38,6 +38,7 @@ type Config struct {
 	WeeklySummary WeeklySummary
 	Retention     Retention
 	Traces        Traces
+	Logs          Logs
 	Monitors      Monitors
 	Health        Health
 	Storage       Storage
@@ -223,6 +224,16 @@ type Traces struct {
 	MaxSpans int
 }
 
+// Logs tunes how log records are kept.
+type Logs struct {
+	// RetentionDays is the default for organizations that do not set their own.
+	RetentionDays int
+	// MaxBodySize bounds a record's message; longer ones are cut.
+	MaxBodySize int64
+	// MaxAttributes bounds the attributes kept of one record.
+	MaxAttributes int
+}
+
 // Health tunes release health.
 type Health struct {
 	// SessionTTL is how long a session is remembered after its last report, so its updates
@@ -372,6 +383,12 @@ func Load(getenv func(string) string) (*Config, error) {
 	cfg.Traces = Traces{
 		RetentionDays: l.positiveInt("TRACELET_TRACES_RETENTION_DAYS", 30),
 		MaxSpans:      l.positiveInt("TRACELET_TRACES_MAX_SPANS", 1000),
+	}
+
+	cfg.Logs = Logs{
+		RetentionDays: l.positiveInt("TRACELET_LOGS_RETENTION_DAYS", 14),
+		MaxBodySize:   l.size("TRACELET_LOGS_MAX_BODY_SIZE", 8*kib),
+		MaxAttributes: l.positiveInt("TRACELET_LOGS_MAX_ATTRIBUTES", 128),
 	}
 
 	cfg.Health = Health{SessionTTL: l.duration("TRACELET_HEALTH_SESSION_TTL", 24*time.Hour)}

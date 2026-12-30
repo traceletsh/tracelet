@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Rocket } from 'lucide-react'
+import { Tag } from 'lucide-react'
 import { FormError } from '@/components/form'
 import { MultiSelect } from '@/components/multi-select'
 import { useOrganization } from '@/components/organization-context'
@@ -238,7 +238,7 @@ function EmptyState({ filtered, hasProjects }: { filtered: boolean; hasProjects:
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
       <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Rocket className="size-5" />
+        <Tag className="size-5" />
       </span>
       <div className="grid gap-1">
         <h2 className="font-semibold">{filtered ? 'No releases' : 'No releases yet'}</h2>

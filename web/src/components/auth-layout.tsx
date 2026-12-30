@@ -1,4 +1,4 @@
-import { Bug, Server, Waypoints } from 'lucide-react'
+import { Bug, ChartGantt, Server } from 'lucide-react'
 import type * as React from 'react'
 import { cn } from '@/lib/utils'
 
@@ -36,7 +36,7 @@ const highlights = [
     text: 'Point the SDK you already use at Tracelet. No new client to learn.',
   },
   {
-    icon: Waypoints,
+    icon: ChartGantt,
     title: 'OpenTelemetry native',
     text: 'Send traces, logs and metrics over OTLP, next to your errors.',
   },

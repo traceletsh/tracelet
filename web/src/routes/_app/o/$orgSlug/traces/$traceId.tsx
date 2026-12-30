@@ -3,6 +3,7 @@ import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-ro
 import { ArrowLeft, Check, CircleAlert, Copy, TriangleAlert } from 'lucide-react'
 import { useMemo } from 'react'
 import { useCopy } from '@/components/copy-field'
+import { TraceLogs } from '@/components/logs/trace-logs'
 import { ErrorList, SpanDetails, Waterfall } from '@/components/traces/waterfall'
 import { Button } from '@/components/ui/button'
 import { isApiError } from '@/lib/api'
@@ -35,6 +36,8 @@ function TracePage() {
   const layout = useMemo(() => waterfall(trace.spans), [trace.spans])
   const root = layout.rows[0]?.span
   const selected = trace.spans.find((s) => s.span_id === spanParam) ?? root
+  // The root shows the whole trace, along with logs from spans that were never sent.
+  const logSpan = selected?.span_id === root?.span_id ? undefined : selected?.span_id
   const select = (span: string) =>
     void navigate({ search: (prev) => ({ ...prev, span }), replace: true })
 
@@ -100,7 +103,10 @@ function TracePage() {
 
       {trace.spans.length ? (
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <Waterfall trace={trace} selected={selected?.span_id} onSelect={select} />
+          <div className="grid min-w-0 gap-6">
+            <Waterfall trace={trace} selected={selected?.span_id} onSelect={select} />
+            <TraceLogs orgSlug={orgSlug} traceId={trace.trace_id} spanId={logSpan} />
+          </div>
           {selected && (
             <aside className="xl:sticky xl:top-4">
               <SpanDetails
@@ -118,6 +124,7 @@ function TracePage() {
           to see where the time went.
         </p>
       )}
+      {!trace.spans.length && <TraceLogs orgSlug={orgSlug} traceId={trace.trace_id} />}
     </div>
   )
 }

@@ -629,7 +629,8 @@ func fingerprint(raw json.RawMessage) []string {
 // truncate cuts s to at most limit bytes without splitting a UTF-8 sequence, and drops
 // invalid UTF-8 so stored text is always valid.
 func truncate(s string, limit int) string {
-	s = strings.ToValidUTF8(s, "")
+	// Postgres text cannot hold NUL, and one such value would fail the whole write batch.
+	s = strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", "")
 	if len(s) <= limit {
 		return s
 	}

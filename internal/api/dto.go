@@ -30,18 +30,23 @@ type organizationJSON struct {
 	Name           string     `json:"name"`
 	Role           store.Role `json:"role"`
 	OnboardingDone bool       `json:"onboarding_done"`
-	// RetentionDays is how many days events are kept; null uses the server's default.
-	RetentionDays *int `json:"retention_days"`
+	// RetentionDays, TraceRetentionDays and LogRetentionDays are how many days events, spans and
+	// logs are kept; null uses the server's default.
+	RetentionDays      *int `json:"retention_days"`
+	TraceRetentionDays *int `json:"trace_retention_days"`
+	LogRetentionDays   *int `json:"log_retention_days"`
 }
 
 func toOrganization(m store.Membership) organizationJSON {
 	return organizationJSON{
-		ID:             m.ID,
-		Slug:           m.Slug,
-		Name:           m.Name,
-		Role:           m.Role,
-		OnboardingDone: m.OnboardingCompletedAt != nil,
-		RetentionDays:  m.RetentionDays,
+		ID:                 m.ID,
+		Slug:               m.Slug,
+		Name:               m.Name,
+		Role:               m.Role,
+		OnboardingDone:     m.OnboardingCompletedAt != nil,
+		RetentionDays:      m.RetentionDays,
+		TraceRetentionDays: m.TraceRetentionDays,
+		LogRetentionDays:   m.LogRetentionDays,
 	}
 }
 

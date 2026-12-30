@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { AlarmClock, Plus } from 'lucide-react'
+import { CalendarClock, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { MonitorForm } from '@/components/crons/monitor-form'
 import { MonitorStateBadge, RunTimeline } from '@/components/crons/run-status'
@@ -221,7 +221,7 @@ function EmptyState({ filtered, hasProjects }: { filtered: boolean; hasProjects:
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
       <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <AlarmClock className="size-5" />
+        <CalendarClock className="size-5" />
       </span>
       <div className="grid gap-1">
         <h2 className="font-semibold">{filtered ? 'No monitors' : 'No cron monitors yet'}</h2>

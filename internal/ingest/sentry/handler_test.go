@@ -89,6 +89,22 @@ func (f *fakeMonitors) CheckIn(_ context.Context, _ int64, c monitor.CheckIn, la
 	return c.ID, nil
 }
 
+type fakeLogs struct {
+	mu      sync.Mutex
+	records []store.Log
+	err     error
+}
+
+func (f *fakeLogs) Write(_ context.Context, records []store.Log) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	f.records = append(f.records, records...)
+	return nil
+}
+
 type fakeHealth struct {
 	mu      sync.Mutex
 	reports []health.Report
@@ -107,6 +123,7 @@ type harness struct {
 	spans    *fakeSpans
 	monitors *fakeMonitors
 	health   *fakeHealth
+	records  *fakeLogs
 	limiter  *ingest.RateLimiter
 	logs     *bytes.Buffer
 	mux      *http.ServeMux
@@ -127,19 +144,22 @@ func newHarness(t *testing.T) *harness {
 		spans:    &fakeSpans{},
 		monitors: &fakeMonitors{},
 		health:   &fakeHealth{},
+		records:  &fakeLogs{},
 		limiter:  ingest.NewRateLimiter(),
 		logs:     &bytes.Buffer{},
 		mux:      http.NewServeMux(),
 	}
 	New(Options{
-		Keys:     h.keys,
-		Limiter:  h.limiter,
-		Queue:    h.queue,
-		Spans:    h.spans,
-		Monitors: h.monitors,
-		Health:   h.health,
-		Limits:   testLimits,
-		Logger:   slog.New(slog.NewTextHandler(h.logs, nil)),
+		Keys:      h.keys,
+		Limiter:   h.limiter,
+		Queue:     h.queue,
+		Spans:     h.spans,
+		Monitors:  h.monitors,
+		Health:    h.health,
+		Logs:      h.records,
+		LogLimits: LogLimits{MaxBodySize: 64, MaxAttributes: 8},
+		Limits:    testLimits,
+		Logger:    slog.New(slog.NewTextHandler(h.logs, nil)),
 	}).Register(h.mux)
 	return h
 }

@@ -27,7 +27,7 @@ type RetentionResult struct {
 // such as times_seen are kept.
 func (s *Store) ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int) (RetentionResult, error) {
 	var res RetentionResult
-	orgs, err := s.retentionDays(ctx, defaultDays)
+	orgs, err := s.retentionDays(ctx, retainEvents, defaultDays)
 	if err != nil {
 		return res, err
 	}
@@ -91,9 +91,19 @@ func (s *Store) ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int
 	return res, err
 }
 
-// retentionDays returns each organization's retention in days.
-func (s *Store) retentionDays(ctx context.Context, defaultDays int) (map[int64]int, error) {
-	rows, err := s.query(ctx, `SELECT id, retention_days FROM organizations`)
+// retainColumn names the organizations column that overrides one kind of data's retention.
+type retainColumn string
+
+const (
+	retainEvents retainColumn = "retention_days"
+	retainTraces retainColumn = "trace_retention_days"
+	retainLogs   retainColumn = "log_retention_days"
+)
+
+// retentionDays returns how many days each organization keeps one kind of data: its own
+// setting when it has one, else defaultDays, the server's from its environment.
+func (s *Store) retentionDays(ctx context.Context, column retainColumn, defaultDays int) (map[int64]int, error) {
+	rows, err := s.query(ctx, `SELECT id, `+string(column)+` FROM organizations`)
 	if err != nil {
 		return nil, err
 	}

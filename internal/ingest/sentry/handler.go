@@ -39,6 +39,11 @@ type Spans interface {
 	Write(ctx context.Context, spans []store.Span) error
 }
 
+// Logs stores log records; it is answered once they are committed.
+type Logs interface {
+	Write(ctx context.Context, records []store.Log) error
+}
+
 // Monitors records cron check-ins and returns the run's ID.
 type Monitors interface {
 	CheckIn(ctx context.Context, projectID int64, c monitor.CheckIn, latest bool) (string, error)
@@ -64,7 +69,10 @@ type Options struct {
 	Monitors Monitors
 	// Health takes session and sessions items; without it they are dropped.
 	Health Health
-	Logger *slog.Logger
+	// Logs takes log items; without it they are dropped.
+	Logs      Logs
+	LogLimits LogLimits
+	Logger    *slog.Logger
 }
 
 type Handler struct {
@@ -248,8 +256,9 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 		spans    []store.Span
 		checkIns []monitor.CheckIn
 		reports  []health.Report
+		records  []store.Log
 	)
-	// Errors, messages, spans, check-ins and sessions are kept; the SDK is told every other item was accepted so
+	// Errors, messages, spans, logs, check-ins and sessions are kept; the SDK is told every other item was accepted so
 	// that it does not retry or warn.
 	for _, item := range env.Items {
 		switch item.Type {
@@ -279,6 +288,14 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 			} else if r, ok := session(req.projectID, item.Payload); ok {
 				reports = append(reports, r)
 			}
+		case "log":
+			// An oversized batch of logs is dropped, so it never costs the errors sent with it.
+			if h.Logs == nil || int64(len(item.Payload)) > h.Limits.MaxEventSize {
+				continue
+			}
+			for _, l := range logItems(item.Payload, received, h.LogLimits) {
+				records = append(records, store.Log{ProjectID: req.projectID, ReceivedAt: received, Record: l})
+			}
 		case "transaction", "span":
 			if h.Spans == nil {
 				continue
@@ -299,6 +316,9 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 		return err
 	}
 	if err := h.writeSpans(r.Context(), spans); err != nil {
+		return err
+	}
+	if err := h.writeLogs(r.Context(), records); err != nil {
 		return err
 	}
 	if len(reports) > 0 {
@@ -411,6 +431,25 @@ func (h *Handler) writeSpans(ctx context.Context, spans []store.Span) error {
 		return &httpError{
 			status: http.StatusTooManyRequests, detail: "Server is busy, try again later.", retryAfter: time.Second,
 			rateLimits: "1:transaction;span:organization",
+		}
+	case errors.Is(err, queue.ErrClosed):
+		return &httpError{status: http.StatusServiceUnavailable, detail: "Server is shutting down, try again later.", retryAfter: time.Second}
+	}
+	return err
+}
+
+// writeLogs stores log records; when the server is busy, SDKs are told to hold back logs and
+// keep sending errors.
+func (h *Handler) writeLogs(ctx context.Context, records []store.Log) error {
+	if len(records) == 0 {
+		return nil
+	}
+	err := h.Logs.Write(ctx, records)
+	switch {
+	case errors.Is(err, queue.ErrFull):
+		return &httpError{
+			status: http.StatusTooManyRequests, detail: "Server is busy, try again later.", retryAfter: time.Second,
+			rateLimits: "1:log_item:organization",
 		}
 	case errors.Is(err, queue.ErrClosed):
 		return &httpError{status: http.StatusServiceUnavailable, detail: "Server is shutting down, try again later.", retryAfter: time.Second}

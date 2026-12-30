@@ -31,8 +31,11 @@ type Organization struct {
 	// OnboardingCompletedAt is when the getting-started checklist was finished or hidden. It
 	// is not reset, so the checklist shows only once per organization.
 	OnboardingCompletedAt *time.Time
-	// RetentionDays is how long events are kept; nil uses the server's default.
-	RetentionDays *int
+	// RetentionDays, TraceRetentionDays and LogRetentionDays are how long events, spans and
+	// logs are kept. They take priority over the server's defaults, which apply where they are nil.
+	RetentionDays      *int
+	TraceRetentionDays *int
+	LogRetentionDays   *int
 }
 
 // Membership is an organization seen from one of its members.
@@ -140,13 +143,20 @@ func (s *Store) CreateOrganization(ctx context.Context, name string, ownerID int
 // UpdateOrganization saves the name, slug and retention. A slug another organization uses is
 // ErrConflict.
 func (q *queries) UpdateOrganization(ctx context.Context, o Organization) error {
-	var days sql.NullInt64
-	if o.RetentionDays != nil {
-		days = sql.NullInt64{Int64: int64(*o.RetentionDays), Valid: true}
-	}
-	res, err := q.exec(ctx, `UPDATE organizations SET name = ?, slug = ?, retention_days = ?, updated_at = ? WHERE id = ?`,
-		o.Name, o.Slug, days, q.nowMillis(), o.ID)
+	res, err := q.exec(ctx, `
+		UPDATE organizations SET name = ?, slug = ?, retention_days = ?, trace_retention_days = ?,
+			log_retention_days = ?, updated_at = ?
+		WHERE id = ?`,
+		o.Name, o.Slug, nullInt(o.RetentionDays), nullInt(o.TraceRetentionDays), nullInt(o.LogRetentionDays),
+		q.nowMillis(), o.ID)
 	return affectedOne(res, conflict(err))
+}
+
+func nullInt(v *int) sql.NullInt64 {
+	if v == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(*v), Valid: true}
 }
 
 func intPtr(v sql.NullInt64) *int {
@@ -167,7 +177,8 @@ func (q *queries) CompleteOnboarding(ctx context.Context, orgID int64) error {
 
 func (q *queries) Memberships(ctx context.Context, userID int64) ([]Membership, error) {
 	rows, err := q.query(ctx, `
-		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, o.retention_days, m.role
+		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, o.retention_days, o.trace_retention_days,
+			o.log_retention_days, m.role
 		FROM organization_members m JOIN organizations o ON o.id = m.organization_id
 		WHERE m.user_id = ?
 		ORDER BY lower(o.name), o.id`, userID)
@@ -178,14 +189,15 @@ func (q *queries) Memberships(ctx context.Context, userID int64) ([]Membership, 
 	out := []Membership{}
 	for rows.Next() {
 		var (
-			m                Membership
-			created          int64
-			onboarding, days sql.NullInt64
+			m                                    Membership
+			created                              int64
+			onboarding, days, traceDays, logDays sql.NullInt64
 		)
-		if err := rows.Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &days, &m.Role); err != nil {
+		if err := rows.Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &days, &traceDays, &logDays, &m.Role); err != nil {
 			return nil, err
 		}
 		m.CreatedAt, m.OnboardingCompletedAt, m.RetentionDays = db.FromMillis(created), nullMillis(onboarding), intPtr(days)
+		m.TraceRetentionDays, m.LogRetentionDays = intPtr(traceDays), intPtr(logDays)
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -195,19 +207,21 @@ func (q *queries) Memberships(ctx context.Context, userID int64) ([]Membership, 
 // is not a member, so callers cannot tell the two apart.
 func (q *queries) Membership(ctx context.Context, orgSlug string, userID int64) (Membership, error) {
 	var (
-		m                Membership
-		created          int64
-		onboarding, days sql.NullInt64
+		m                                    Membership
+		created                              int64
+		onboarding, days, traceDays, logDays sql.NullInt64
 	)
 	err := q.queryRow(ctx, `
-		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, o.retention_days, m.role
+		SELECT o.id, o.slug, o.name, o.created_at, o.onboarding_completed_at, o.retention_days, o.trace_retention_days,
+			o.log_retention_days, m.role
 		FROM organizations o JOIN organization_members m ON m.organization_id = o.id
 		WHERE o.slug = ? AND m.user_id = ?`, orgSlug, userID).
-		Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &days, &m.Role)
+		Scan(&m.ID, &m.Slug, &m.Name, &created, &onboarding, &days, &traceDays, &logDays, &m.Role)
 	if err != nil {
 		return Membership{}, notFound(err)
 	}
 	m.CreatedAt, m.OnboardingCompletedAt, m.RetentionDays = db.FromMillis(created), nullMillis(onboarding), intPtr(days)
+	m.TraceRetentionDays, m.LogRetentionDays = intPtr(traceDays), intPtr(logDays)
 	return m, nil
 }
 

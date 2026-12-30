@@ -3,13 +3,13 @@ import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Braces,
+  ChartGantt,
   Check,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Link2,
-  Waypoints,
 } from 'lucide-react'
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -34,6 +34,7 @@ import { LevelBadge, LevelMark, Section, StatusBadge } from '@/components/issues
 import { IssueSummary } from '@/components/issues/issue-summary'
 import { Exceptions, StackTrace } from '@/components/issues/stack-trace'
 import { TagFacets } from '@/components/issues/tag-facets'
+import { TraceLogs } from '@/components/logs/trace-logs'
 import { PlatformIcon } from '@/components/platform-icon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -190,7 +191,7 @@ function IssuePage() {
                   event={event.data}
                   loading={event.isPlaceholderData}
                 />
-                <EventBody event={event.data.event} />
+                <EventBody orgSlug={orgSlug} event={event.data.event} />
               </>
             )
           )}
@@ -262,7 +263,7 @@ function EventNav({
               params={{ orgSlug, traceId: e.trace_id }}
               search={e.span_id ? { span: e.span_id } : {}}
             >
-              <Waypoints /> Trace
+              <ChartGantt /> Trace
             </Link>
           </Button>
         )}
@@ -276,7 +277,7 @@ function EventNav({
   )
 }
 
-function EventBody({ event }: { event: EventData }) {
+function EventBody({ orgSlug, event }: { orgSlug: string; event: EventData }) {
   const platform = event.platform
   const exceptions = event.exceptions ?? []
   const mainValue = exceptions[exceptions.length - 1]?.value
@@ -303,6 +304,14 @@ function EventBody({ event }: { event: EventData }) {
       {event.breadcrumbs?.length ? (
         <Timeline breadcrumbs={event.breadcrumbs} event={event} />
       ) : null}
+      {event.trace_id && (
+        <TraceLogs
+          orgSlug={orgSlug}
+          traceId={event.trace_id}
+          showTrace
+          marker={{ time: event.timestamp, label: 'This error' }}
+        />
+      )}
       {event.request && <RequestPanel request={event.request} />}
       {event.user && <UserPanel user={event.user} />}
       {event.contexts && <Contexts contexts={event.contexts} />}

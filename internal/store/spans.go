@@ -373,26 +373,8 @@ func (q *queries) TraceErrors(ctx context.Context, projectIDs []int64, traceID s
 // ApplyTraceRetention deletes spans each organization no longer keeps: those received more
 // than its trace retention, or defaultDays, ago. It returns how many it deleted.
 func (s *Store) ApplyTraceRetention(ctx context.Context, defaultDays int) (int64, error) {
-	rows, err := s.query(ctx, `SELECT id, trace_retention_days FROM organizations`)
+	orgs, err := s.retentionDays(ctx, retainTraces, defaultDays)
 	if err != nil {
-		return 0, err
-	}
-	orgs := map[int64]int{}
-	for rows.Next() {
-		var (
-			id   int64
-			days sql.NullInt64
-		)
-		if err := rows.Scan(&id, &days); err != nil {
-			_ = rows.Close()
-			return 0, err
-		}
-		orgs[id] = defaultDays
-		if days.Valid {
-			orgs[id] = int(days.Int64)
-		}
-	}
-	if err := rows.Close(); err != nil {
 		return 0, err
 	}
 	var total int64

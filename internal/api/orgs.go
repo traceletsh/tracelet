@@ -36,9 +36,11 @@ type organizationRequest struct {
 // Changing the slug changes the organization's URLs, so old links stop working. Nothing outside
 // the UI uses it: invite links carry a token and DSNs a project id.
 type updateOrganizationRequest struct {
-	Name          *string       `json:"name"`
-	Slug          *string       `json:"slug"`
-	RetentionDays nullable[int] `json:"retention_days"`
+	Name               *string       `json:"name"`
+	Slug               *string       `json:"slug"`
+	RetentionDays      nullable[int] `json:"retention_days"`
+	TraceRetentionDays nullable[int] `json:"trace_retention_days"`
+	LogRetentionDays   nullable[int] `json:"log_retention_days"`
 }
 
 func (a *API) createOrganization(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -78,6 +80,12 @@ func (a *API) updateOrganization(w http.ResponseWriter, r *http.Request, _ store
 	}
 	if req.RetentionDays.Set {
 		m.RetentionDays = f.retentionDays("retention_days", req.RetentionDays.Value)
+	}
+	if req.TraceRetentionDays.Set {
+		m.TraceRetentionDays = f.retentionDays("trace_retention_days", req.TraceRetentionDays.Value)
+	}
+	if req.LogRetentionDays.Set {
+		m.LogRetentionDays = f.retentionDays("log_retention_days", req.LogRetentionDays.Value)
 	}
 	if err := f.err(); err != nil {
 		return err

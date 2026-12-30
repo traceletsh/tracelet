@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useRouterState } from '@tanstack/react-router'
 import {
-  AlarmClock,
   Bug,
+  CalendarClock,
+  ChartGantt,
   Check,
   ChevronsUpDown,
-  FolderKanban,
+  FolderCode,
   LayoutDashboard,
   LogOut,
+  Logs,
   Plus,
-  Rocket,
   Settings,
-  Waypoints,
+  Tag,
 } from 'lucide-react'
 import { Fragment, type ReactNode, useState } from 'react'
 import { LogoMark } from '@/components/auth-layout'
@@ -136,6 +137,8 @@ function Breadcrumb() {
       ),
     )
     if (slug) crumbs.push(<span className="font-mono">{slug.slice(0, 8)}</span>)
+  } else if (section === 'logs') {
+    crumbs.push('Logs')
   } else if (section === 'crons') {
     crumbs.push(
       slug ? (
@@ -245,6 +248,7 @@ function AppSidebar() {
   const inTraces = pathname.startsWith(`${base}/traces`)
   const inCrons = pathname.startsWith(`${base}/crons`)
   const inReleases = pathname.startsWith(`${base}/releases`)
+  const inLogs = pathname.startsWith(`${base}/logs`)
 
   return (
     <Sidebar collapsible="icon">
@@ -279,15 +283,23 @@ function AppSidebar() {
               <SidebarMenuItem>
                 <SidebarMenuButton asChild tooltip="Traces" className={navItem} isActive={inTraces}>
                   <Link to="/o/$orgSlug/traces" params={{ orgSlug: org.slug }}>
-                    <Waypoints />
+                    <ChartGantt />
                     <span>Traces</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Logs" className={navItem} isActive={inLogs}>
+                  <Link to="/o/$orgSlug/logs" params={{ orgSlug: org.slug }}>
+                    <Logs />
+                    <span>Logs</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild tooltip="Crons" className={navItem} isActive={inCrons}>
                   <Link to="/o/$orgSlug/crons" params={{ orgSlug: org.slug }}>
-                    <AlarmClock />
+                    <CalendarClock />
                     <span>Crons</span>
                   </Link>
                 </SidebarMenuButton>
@@ -300,7 +312,7 @@ function AppSidebar() {
                   isActive={inReleases}
                 >
                   <Link to="/o/$orgSlug/releases" params={{ orgSlug: org.slug }}>
-                    <Rocket />
+                    <Tag />
                     <span>Releases</span>
                   </Link>
                 </SidebarMenuButton>
@@ -313,7 +325,7 @@ function AppSidebar() {
                   isActive={inProjects}
                 >
                   <Link to="/o/$orgSlug/projects" params={{ orgSlug: org.slug }}>
-                    <FolderKanban />
+                    <FolderCode />
                     <span>Projects</span>
                   </Link>
                 </SidebarMenuButton>
