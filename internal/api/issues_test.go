@@ -118,6 +118,15 @@ func TestIssues(t *testing.T) {
 	if latest.ID != "a3" || latest.Position != 3 || latest.Total != 3 || latest.NewerID != nil || *latest.OlderID != "a2" || latest.Event.Exceptions[0].Stacktrace.Frames[0].Function != "checkout" {
 		t.Errorf("latest = %+v", latest)
 	}
+	var raw struct {
+		Event map[string]any `json:"event"`
+	}
+	owner.expect(http.StatusOK, "GET", issuePath+"/events/latest", nil).decode(t, &raw)
+	for _, stored := range []string{"project_id", "source"} {
+		if _, ok := raw.Event[stored]; ok {
+			t.Errorf("the API shows the stored field %q", stored)
+		}
+	}
 	var middle issueEventJSON
 	owner.expect(http.StatusOK, "GET", issuePath+"/events/a2", nil).decode(t, &middle)
 	if middle.Position != 2 || *middle.OlderID != "a1" || *middle.NewerID != "a3" || middle.Event.Release != "1.1" {

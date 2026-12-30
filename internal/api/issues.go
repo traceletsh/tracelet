@@ -716,9 +716,9 @@ type issueEventJSON struct {
 	NewerID *string `json:"newer_id"`
 	// Position counts this event among the issue's stored events, oldest first, out of Total.
 	// Total can be below the issue's event count once retention has deleted old events.
-	Position int64        `json:"position"`
-	Total    int64        `json:"total"`
-	Event    *event.Event `json:"event"`
+	Position int64     `json:"position"`
+	Total    int64     `json:"total"`
+	Event    eventJSON `json:"event"`
 }
 
 // getIssueEvent serves one of the issue's events in full: {event} is an event ID, latest or
@@ -734,7 +734,7 @@ func (a *API) getIssueEvent(w http.ResponseWriter, r *http.Request, _ store.Memb
 	}
 	writeJSON(w, http.StatusOK, issueEventJSON{
 		ID: e.EventID, IssueID: i.ID, ReceivedAt: e.ReceivedAt,
-		OlderID: optional(e.Older), NewerID: optional(e.Newer), Position: e.Position, Total: e.Total, Event: decoded,
+		OlderID: optional(e.Older), NewerID: optional(e.Newer), Position: e.Position, Total: e.Total, Event: toEvent(decoded),
 	})
 	return nil
 }

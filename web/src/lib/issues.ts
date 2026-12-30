@@ -310,7 +310,6 @@ export interface EventData {
     env?: Record<string, string>
   }
   breadcrumbs?: Breadcrumb[]
-  fingerprint?: string[]
   trace_id?: string
   span_id?: string
   sdk?: { name?: string; version?: string }
