@@ -896,9 +896,12 @@ func TestUnchangedFieldsAreNotRechecked(t *testing.T) {
 func TestProjectScrubbing(t *testing.T) {
 	e := newEnv(t)
 	owner := e.setUp()
-	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", createProjectRequest{Name: "Web", Platform: "javascript"})
-	path := "/api/v1/organizations/default/projects/web"
 	var p projectJSON
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", createProjectRequest{Name: "Web", Platform: "javascript"}).decode(t, &p)
+	if !p.ScrubData {
+		t.Fatal("a new project is answered as not scrubbing")
+	}
+	path := "/api/v1/organizations/default/projects/web"
 	owner.expect(http.StatusOK, "GET", path, nil).decode(t, &p)
 	if !p.ScrubData {
 		t.Fatal("a new project does not scrub")

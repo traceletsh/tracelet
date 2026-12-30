@@ -95,7 +95,7 @@ func (s *Store) CreateProject(ctx context.Context, orgID int64, name, platform s
 		err = q.writeRow(ctx, `
 			INSERT INTO projects (organization_id, slug, name, platform, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?)
-			RETURNING id`, orgID, slug, name, platform, now, now).Scan(&p.ID)
+			RETURNING id, scrub_data`, orgID, slug, name, platform, now, now).Scan(&p.ID, &p.ScrubData)
 		if err != nil {
 			return conflict(err)
 		}
