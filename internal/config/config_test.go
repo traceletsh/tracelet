@@ -19,6 +19,7 @@ func TestLoadDefaults(t *testing.T) {
 	want := HTTP{
 		Port:               8080,
 		ReadHeaderTimeout:  10 * time.Second,
+		ReadTimeout:        2 * time.Minute,
 		IdleTimeout:        120 * time.Second,
 		ShutdownTimeout:    15 * time.Second,
 		HealthcheckTimeout: 5 * time.Second,
@@ -58,14 +59,15 @@ func TestLoadDefaults(t *testing.T) {
 		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)
 	}
 	wantIngest := Ingest{
-		MaxCompressedSize:   20 << 20,
-		MaxDecompressedSize: 100 << 20,
-		MaxEventSize:        1 << 20,
-		BatchWindow:         10 * time.Millisecond,
-		BatchSize:           500,
-		Buffer:              10000,
-		CommitTimeout:       10 * time.Second,
-		KeyCacheTTL:         30 * time.Second,
+		MaxCompressedSize:     20 << 20,
+		MaxDecompressedSize:   100 << 20,
+		MaxConcurrentRequests: 32,
+		MaxEventSize:          1 << 20,
+		BatchWindow:           10 * time.Millisecond,
+		BatchSize:             500,
+		Buffer:                10000,
+		CommitTimeout:         10 * time.Second,
+		KeyCacheTTL:           30 * time.Second,
 	}
 	if cfg.Ingest != wantIngest {
 		t.Errorf("Ingest = %+v, want %+v", cfg.Ingest, wantIngest)
@@ -148,6 +150,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_HTTP_HOST":                      "127.0.0.1",
 		"TRACELET_HTTP_PORT":                      "9000",
 		"TRACELET_HTTP_READ_HEADER_TIMEOUT":       "5s",
+		"TRACELET_HTTP_READ_TIMEOUT":              "30s",
 		"TRACELET_HTTP_IDLE_TIMEOUT":              "1m",
 		"TRACELET_SHUTDOWN_TIMEOUT":               "30s",
 		"TRACELET_HEALTHCHECK_TIMEOUT":            "2s",
@@ -188,6 +191,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_INVITE_TTL":                     "48h",
 		"TRACELET_INGEST_MAX_COMPRESSED_SIZE":     "10MB",
 		"TRACELET_INGEST_MAX_DECOMPRESSED_SIZE":   "1GiB",
+		"TRACELET_INGEST_MAX_CONCURRENT_REQUESTS": "8",
 		"TRACELET_INGEST_MAX_EVENT_SIZE":          "524288",
 		"TRACELET_INGEST_BATCH_WINDOW":            "5ms",
 		"TRACELET_INGEST_BATCH_SIZE":              "100",
@@ -247,6 +251,7 @@ func TestLoadOverrides(t *testing.T) {
 		Host:               "127.0.0.1",
 		Port:               9000,
 		ReadHeaderTimeout:  5 * time.Second,
+		ReadTimeout:        30 * time.Second,
 		IdleTimeout:        time.Minute,
 		ShutdownTimeout:    30 * time.Second,
 		HealthcheckTimeout: 2 * time.Second,
@@ -287,14 +292,15 @@ func TestLoadOverrides(t *testing.T) {
 		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)
 	}
 	wantIngest := Ingest{
-		MaxCompressedSize:   10_000_000,
-		MaxDecompressedSize: 1 << 30,
-		MaxEventSize:        524288,
-		BatchWindow:         5 * time.Millisecond,
-		BatchSize:           100,
-		Buffer:              50,
-		CommitTimeout:       3 * time.Second,
-		KeyCacheTTL:         time.Minute,
+		MaxCompressedSize:     10_000_000,
+		MaxDecompressedSize:   1 << 30,
+		MaxConcurrentRequests: 8,
+		MaxEventSize:          524288,
+		BatchWindow:           5 * time.Millisecond,
+		BatchSize:             100,
+		Buffer:                50,
+		CommitTimeout:         3 * time.Second,
+		KeyCacheTTL:           time.Minute,
 	}
 	if cfg.Ingest != wantIngest {
 		t.Errorf("Ingest = %+v, want %+v", cfg.Ingest, wantIngest)

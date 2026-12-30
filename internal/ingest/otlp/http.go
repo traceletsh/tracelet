@@ -55,7 +55,12 @@ func (h *Handler) serve(handle func(http.ResponseWriter, *http.Request, call) er
 		setCORS(w.Header())
 		enc, err := encodingOf(r.Header.Get("Content-Type"))
 		if err == nil {
-			err = h.dispatch(w, r, enc, handle)
+			if release, ok := h.Gate.Enter(r.Context()); ok {
+				err = h.dispatch(w, r, enc, handle)
+				release()
+			} else {
+				err = errBusy
+			}
 		}
 		if err == nil {
 			return

@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/store"
 )
@@ -54,7 +55,9 @@ type Options struct {
 	Limits config.Ingest
 	// MaxSpans bounds the spans kept of one export.
 	MaxSpans int
-	Logger   *slog.Logger
+	// Gate bounds the requests handled at once; shared with the other ingest protocols.
+	Gate   *ingest.Gate
+	Logger *slog.Logger
 }
 
 type Handler struct {
@@ -95,6 +98,10 @@ func (e *exportError) grpcStatus() *status.Status {
 		}
 	}
 	return st
+}
+
+var errBusy = &exportError{
+	status: http.StatusTooManyRequests, code: codes.ResourceExhausted, message: "Server is busy, try again later.", retryAfter: time.Second,
 }
 
 var errUnavailable = &exportError{
@@ -187,7 +194,7 @@ func write[T any](ctx context.Context, w func(context.Context, []T) error, items
 	err := w(ctx, items)
 	switch {
 	case errors.Is(err, queue.ErrFull):
-		return &exportError{status: http.StatusTooManyRequests, code: codes.ResourceExhausted, message: "Server is busy, try again later.", retryAfter: time.Second}
+		return errBusy
 	case errors.Is(err, queue.ErrClosed):
 		return &exportError{status: http.StatusServiceUnavailable, code: codes.Unavailable, message: "Server is shutting down, try again later.", retryAfter: time.Second}
 	}

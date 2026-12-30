@@ -125,6 +125,7 @@ type harness struct {
 	health   *fakeHealth
 	records  *fakeLogs
 	limiter  *ingest.RateLimiter
+	gate     *ingest.Gate
 	logs     *bytes.Buffer
 	mux      *http.ServeMux
 }
@@ -146,6 +147,7 @@ func newHarness(t *testing.T) *harness {
 		health:   &fakeHealth{},
 		records:  &fakeLogs{},
 		limiter:  ingest.NewRateLimiter(),
+		gate:     ingest.NewGate(1),
 		logs:     &bytes.Buffer{},
 		mux:      http.NewServeMux(),
 	}
@@ -159,6 +161,7 @@ func newHarness(t *testing.T) *harness {
 		Logs:      h.records,
 		LogLimits: LogLimits{MaxBodySize: 64, MaxAttributes: 8},
 		Limits:    testLimits,
+		Gate:      h.gate,
 		Logger:    slog.New(slog.NewTextHandler(h.logs, nil)),
 	}).Register(h.mux)
 	return h
@@ -695,5 +698,29 @@ func TestOversizedTransaction(t *testing.T) {
 	big := `{"span_id":"8b6cfcaf7292782a","op":"db","description":"` + strings.Repeat("x", int(testLimits.MaxEventSize)) + `","start_timestamp":1798576405.1}`
 	if w := h.do(post("/api/42/envelope/", fixtureKey, envelope(transactionItem(big)))); w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("status = %d", w.Code)
+	}
+}
+
+func TestBusy(t *testing.T) {
+	h := newHarness(t)
+	release, _ := h.gate.Enter(t.Context())
+	w := h.do(post("/api/42/envelope/", fixtureKey, envelope(eventItem(`{}`))))
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "1" || len(h.queue.events) != 0 {
+		t.Fatalf("status = %d, Retry-After %q", w.Code, w.Header().Get("Retry-After"))
+	}
+	release()
+	if w := h.do(post("/api/42/envelope/", fixtureKey, envelope(eventItem(`{}`)))); w.Code != http.StatusOK {
+		t.Fatalf("after: %d", w.Code)
+	}
+}
+
+func TestEnvelopeEventLimit(t *testing.T) {
+	h := newHarness(t)
+	items := make([]string, maxEnvelopeEvents+1)
+	for i := range items {
+		items[i] = eventItem(`{}`)
+	}
+	if w := h.do(post("/api/42/envelope/", fixtureKey, envelope(items...))); w.Code != http.StatusRequestEntityTooLarge || len(h.queue.events) != 0 {
+		t.Fatalf("status = %d, queued %d", w.Code, len(h.queue.events))
 	}
 }

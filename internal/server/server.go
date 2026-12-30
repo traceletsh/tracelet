@@ -48,6 +48,7 @@ func New(cfg config.HTTP, logger *slog.Logger, api, ui http.Handler, register ..
 			Addr:              cfg.Addr(),
 			Handler:           handler,
 			ReadHeaderTimeout: cfg.ReadHeaderTimeout,
+			ReadTimeout:       cfg.ReadTimeout,
 			IdleTimeout:       cfg.IdleTimeout,
 			ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 		},

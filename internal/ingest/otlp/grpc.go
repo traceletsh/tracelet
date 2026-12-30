@@ -44,6 +44,11 @@ func (h *Handler) authenticate(ctx context.Context, req any, _ *grpc.UnaryServer
 	if err != nil {
 		return nil, h.grpcError(ctx, err)
 	}
+	release, ok := h.Gate.Enter(ctx)
+	if !ok {
+		return nil, h.grpcError(ctx, errBusy)
+	}
+	defer release()
 	return handle(context.WithValue(ctx, keyContext{}, k), req)
 }
 

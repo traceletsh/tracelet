@@ -242,6 +242,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	}
 	// One limiter, so a key's limit counts its errors from every protocol together.
 	limiter := ingest.NewRateLimiter()
+	gate := ingest.NewGate(cfg.Ingest.MaxConcurrentRequests)
 	sentryIngest := sentry.New(sentry.Options{
 		Keys:     keys,
 		Limiter:  limiter,
@@ -255,6 +256,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		LogLimits: sentry.LogLimits{
 			MaxBodySize: int(cfg.Logs.MaxBodySize), MaxAttributes: cfg.Logs.MaxAttributes,
 		},
+		Gate:   gate,
 		Logger: logger,
 	})
 
@@ -265,6 +267,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Spans:    spans,
 		Limits:   cfg.Ingest,
 		MaxSpans: cfg.Traces.MaxExportSpans,
+		Gate:     gate,
 		Logger:   logger,
 	})
 

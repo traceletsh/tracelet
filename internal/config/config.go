@@ -50,9 +50,12 @@ type Config struct {
 }
 
 type HTTP struct {
-	Host               string
-	Port               int
-	ReadHeaderTimeout  time.Duration
+	Host              string
+	Port              int
+	ReadHeaderTimeout time.Duration
+	// ReadTimeout bounds reading a whole request, so a body sent slowly cannot hold its
+	// connection and memory indefinitely.
+	ReadTimeout        time.Duration
 	IdleTimeout        time.Duration
 	ShutdownTimeout    time.Duration
 	HealthcheckTimeout time.Duration
@@ -84,9 +87,12 @@ type Auth struct {
 type Ingest struct {
 	MaxCompressedSize   int64
 	MaxDecompressedSize int64
-	MaxEventSize        int64
-	BatchWindow         time.Duration
-	BatchSize           int
+	// MaxConcurrentRequests bounds the SDK requests handled at once, each holding up to
+	// MaxDecompressedSize of body; the others are told to retry.
+	MaxConcurrentRequests int
+	MaxEventSize          int64
+	BatchWindow           time.Duration
+	BatchSize             int
 	// Buffer is how many requests may wait for the writer; beyond it SDKs are told to retry later.
 	Buffer        int
 	CommitTimeout time.Duration
@@ -294,6 +300,7 @@ func Load(getenv func(string) string) (*Config, error) {
 			Host:               l.string("TRACELET_HTTP_HOST", ""),
 			Port:               l.port("TRACELET_HTTP_PORT", 8080),
 			ReadHeaderTimeout:  l.duration("TRACELET_HTTP_READ_HEADER_TIMEOUT", 10*time.Second),
+			ReadTimeout:        l.duration("TRACELET_HTTP_READ_TIMEOUT", 2*time.Minute),
 			IdleTimeout:        l.duration("TRACELET_HTTP_IDLE_TIMEOUT", 120*time.Second),
 			ShutdownTimeout:    l.duration("TRACELET_SHUTDOWN_TIMEOUT", 15*time.Second),
 			HealthcheckTimeout: l.duration("TRACELET_HEALTHCHECK_TIMEOUT", 5*time.Second),
@@ -326,14 +333,15 @@ func Load(getenv func(string) string) (*Config, error) {
 		MaxConcurrentHashes: l.positiveInt("TRACELET_AUTH_MAX_CONCURRENT_HASHES", 4),
 	}
 	cfg.Ingest = Ingest{
-		MaxCompressedSize:   l.size("TRACELET_INGEST_MAX_COMPRESSED_SIZE", 20*mib),
-		MaxDecompressedSize: l.size("TRACELET_INGEST_MAX_DECOMPRESSED_SIZE", 100*mib),
-		MaxEventSize:        l.size("TRACELET_INGEST_MAX_EVENT_SIZE", 1*mib),
-		BatchWindow:         l.duration("TRACELET_INGEST_BATCH_WINDOW", 10*time.Millisecond),
-		BatchSize:           l.positiveInt("TRACELET_INGEST_BATCH_SIZE", 500),
-		Buffer:              l.positiveInt("TRACELET_INGEST_BUFFER", 10000),
-		CommitTimeout:       l.duration("TRACELET_INGEST_COMMIT_TIMEOUT", 10*time.Second),
-		KeyCacheTTL:         l.duration("TRACELET_INGEST_KEY_CACHE_TTL", 30*time.Second),
+		MaxCompressedSize:     l.size("TRACELET_INGEST_MAX_COMPRESSED_SIZE", 20*mib),
+		MaxDecompressedSize:   l.size("TRACELET_INGEST_MAX_DECOMPRESSED_SIZE", 100*mib),
+		MaxConcurrentRequests: l.positiveInt("TRACELET_INGEST_MAX_CONCURRENT_REQUESTS", 32),
+		MaxEventSize:          l.size("TRACELET_INGEST_MAX_EVENT_SIZE", 1*mib),
+		BatchWindow:           l.duration("TRACELET_INGEST_BATCH_WINDOW", 10*time.Millisecond),
+		BatchSize:             l.positiveInt("TRACELET_INGEST_BATCH_SIZE", 500),
+		Buffer:                l.positiveInt("TRACELET_INGEST_BUFFER", 10000),
+		CommitTimeout:         l.duration("TRACELET_INGEST_COMMIT_TIMEOUT", 10*time.Second),
+		KeyCacheTTL:           l.duration("TRACELET_INGEST_KEY_CACHE_TTL", 30*time.Second),
 	}
 	cfg.Digest = Digest{
 		Workers:         l.positiveInt("TRACELET_DIGEST_WORKERS", 1),

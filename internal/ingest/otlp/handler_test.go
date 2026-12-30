@@ -18,10 +18,12 @@ import (
 	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	spb "google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/store"
 )
@@ -80,6 +82,7 @@ func (s *fakeSpans) Write(_ context.Context, spans []store.Span) error {
 }
 
 type harness struct {
+	gate    *ingest.Gate
 	handler *Handler
 	mux     *http.ServeMux
 	queue   *fakeQueue
@@ -89,7 +92,7 @@ type harness struct {
 
 func newHarness(t *testing.T, maxSpans int) *harness {
 	t.Helper()
-	h := &harness{mux: http.NewServeMux(), queue: &fakeQueue{}, spans: &fakeSpans{}, limiter: &fakeLimiter{}}
+	h := &harness{gate: ingest.NewGate(1), mux: http.NewServeMux(), queue: &fakeQueue{}, spans: &fakeSpans{}, limiter: &fakeLimiter{}}
 	h.handler = New(Options{
 		Keys: fakeKeys{
 			"good": {ID: 1, ProjectID: 7, Active: true},
@@ -100,6 +103,7 @@ func newHarness(t *testing.T, maxSpans int) *harness {
 		Spans:    h.spans,
 		Limits:   config.Ingest{MaxCompressedSize: 1 << 20, MaxDecompressedSize: 4 << 20},
 		MaxSpans: maxSpans,
+		Gate:     h.gate,
 		Logger:   slog.New(slog.DiscardHandler),
 	})
 	h.handler.Register(h.mux)
@@ -265,5 +269,18 @@ func TestCORS(t *testing.T) {
 	}
 	if w := h.post("/v1/traces", "good", "application/json", readFixture(t, "node")); w.Header().Get("Access-Control-Allow-Origin") != "*" {
 		t.Errorf("export: %v", w.Header())
+	}
+}
+
+func TestBusy(t *testing.T) {
+	h := newHarness(t, 0)
+	release, _ := h.gate.Enter(t.Context())
+	defer release()
+	if w := h.post("/v1/traces", "good", "application/json", readFixture(t, "node")); w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "1" {
+		t.Errorf("http: %d %v", w.Code, w.Header())
+	}
+	_, err := coltracepb.NewTraceServiceClient(dial(t, h)).Export(withKey(t, "good"), request(t, "node"))
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Errorf("grpc: %v", err)
 	}
 }

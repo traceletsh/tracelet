@@ -73,7 +73,9 @@ type Options struct {
 	// Logs takes log items; without it they are dropped.
 	Logs      Logs
 	LogLimits LogLimits
-	Logger    *slog.Logger
+	// Gate bounds the requests handled at once; shared with the other ingest protocols.
+	Gate   *ingest.Gate
+	Logger *slog.Logger
 }
 
 type Handler struct {
@@ -144,6 +146,12 @@ func (e *httpError) Error() string { return e.detail }
 
 func fail(status int, detail string) *httpError { return &httpError{status: status, detail: detail} }
 
+var errBusy = &httpError{status: http.StatusTooManyRequests, detail: "Server is busy, try again later.", retryAfter: time.Second}
+
+// maxEnvelopeEvents bounds the events of one envelope. SDKs send one; a flood of tiny ones in a
+// single request would otherwise cost no more than a single request to send.
+const maxEnvelopeEvents = 100
+
 type request struct {
 	projectID int64
 	// key is the authenticated client key, or nil while the key can only come from the body.
@@ -153,7 +161,11 @@ type request struct {
 func (h *Handler) serve(handle func(http.ResponseWriter, *http.Request, *request) error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setCORS(w.Header())
-		err := h.dispatch(w, r, handle)
+		var err error = errBusy
+		if release, ok := h.Gate.Enter(r.Context()); ok {
+			err = h.dispatch(w, r, handle)
+			release()
+		}
 		if err == nil {
 			return
 		}
@@ -264,6 +276,9 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 	for _, item := range env.Items {
 		switch item.Type {
 		case "event":
+			if len(events) == maxEnvelopeEvents {
+				return fail(http.StatusRequestEntityTooLarge, "Envelope has too many events.")
+			}
 			e, err := h.event(req, item.Payload, headerID, received)
 			if err != nil {
 				return err
@@ -413,7 +428,7 @@ func (h *Handler) enqueue(ctx context.Context, req *request, events []store.Queu
 	err := h.Queue.Write(ctx, events)
 	switch {
 	case errors.Is(err, queue.ErrFull):
-		return &httpError{status: http.StatusTooManyRequests, detail: "Server is busy, try again later.", retryAfter: time.Second}
+		return errBusy
 	case errors.Is(err, queue.ErrClosed):
 		return &httpError{status: http.StatusServiceUnavailable, detail: "Server is shutting down, try again later.", retryAfter: time.Second}
 	}
