@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/traceletsh/tracelet/internal/health"
+	"github.com/traceletsh/tracelet/internal/store"
 )
 
 func TestReleaseHealth(t *testing.T) {
@@ -79,4 +80,61 @@ func TestReleaseHealth(t *testing.T) {
 		t.Errorf("detail = %+v", detail)
 	}
 	owner.expect(http.StatusNotFound, "GET", "/api/v1/organizations/default/projects/"+web.Slug+"/releases/nope", nil)
+}
+
+func TestReleaseNewIssuesAndDeploys(t *testing.T) {
+	e := newEnv(t)
+	owner := e.setUp()
+	var web, api projectJSON
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", createProjectRequest{Name: "Web", Platform: "javascript"}).decode(t, &web)
+	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", createProjectRequest{Name: "API", Platform: "node"}).decode(t, &api)
+	ctx := t.Context()
+	now := e.clock()
+	for i, release := range []string{"web@1", "web@2"} {
+		err := e.store.RecordHealth(ctx, web.ID, []health.Report{{
+			Kind: health.Session, Release: release, Environment: "production", Started: now, SessionID: release,
+			User: health.HashUser(web.ID, "u"), Outcome: health.Healthy, Count: 1,
+		}})
+		if err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	e.saveIssueEvent(web.ID, "e1", "old", "old", "web@1", now.Add(-time.Hour))
+	e.saveIssueEvent(web.ID, "e2", "old", "old", "web@2", now)
+	e.saveIssueEvent(web.ID, "e3", "b", "b", "web@2", now)
+	e.saveIssueEvent(web.ID, "e4", "c", "c", "web@2", now)
+	e.saveIssueEvent(api.ID, "e5", "d", "d", "web@2", now)
+
+	var list []releaseHealthJSON
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/releases/health?project="+web.Slug, nil).decode(t, &list)
+	got := map[string]int64{}
+	for _, r := range list {
+		got[r.Version] = r.NewIssues
+	}
+	if len(got) != 2 || got["web@1"] != 1 || got["web@2"] != 2 {
+		t.Errorf("new issues = %v", got)
+	}
+
+	p, err := e.store.ProjectByID(ctx, web.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []struct {
+		project int64
+		env     string
+		at      time.Time
+	}{
+		{web.ID, "staging", now.Add(-2 * time.Hour)},
+		{web.ID, "production", now.Add(-time.Hour)},
+		{api.ID, "elsewhere", now},
+	} {
+		if _, err := e.store.CreateDeploy(ctx, p.OrganizationID, []int64{d.project}, "web@2", store.Deploy{Environment: d.env, FinishedAt: d.at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var detail releaseDetailJSON
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/projects/"+web.Slug+"/releases/web@2", nil).decode(t, &detail)
+	if len(detail.Deploys) != 2 || detail.Deploys[0].Environment != "production" || detail.Deploys[1].Environment != "staging" || detail.NewIssues != 2 {
+		t.Errorf("detail = %+v", detail)
+	}
 }
