@@ -106,11 +106,6 @@ function MembersCard({ org }: { org: Organization }) {
     <Card className="pb-0">
       <CardHeader>
         <CardTitle>Members</CardTitle>
-        <CardDescription>
-          {members.data
-            ? `${members.data.length} ${members.data.length === 1 ? 'person has' : 'people have'} access to ${org.name}.`
-            : `People with access to ${org.name}.`}
-        </CardDescription>
         {canManage(org.role) && (
           <CardAction>
             <InviteDialog org={org} />

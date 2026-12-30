@@ -34,12 +34,7 @@ function Overview() {
   const org = useOrganization()
   return (
     <div className="page-wide grid gap-8">
-      <div className="grid gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{org.name}</h1>
-        {!org.onboarding_done && (
-          <p className="text-muted-foreground">Get your first errors into Tracelet.</p>
-        )}
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight">{org.name}</h1>
       {org.onboarding_done ? <ProjectsSummary org={org} /> : <GettingStarted org={org} />}
     </div>
   )
