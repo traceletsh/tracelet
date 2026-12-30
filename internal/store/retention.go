@@ -45,11 +45,13 @@ func (s *Store) ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int
 		}
 		// The outer last_seen_at check is evaluated again on Postgres when a worker saving an
 		// event for the issue commits first; the subquery's check is not, and would delete the
-		// issue along with the event that just arrived.
+		// issue along with the event that just arrived. An issue that still has events stays:
+		// one sent late, dated before the cutoff, must not take the issue and itself with it.
 		n, err = s.deleteChunks(ctx, `
 			DELETE FROM issues WHERE last_seen_at < ? AND id IN (
 				SELECT i.id FROM issues i JOIN projects p ON p.id = i.project_id
-				WHERE p.organization_id = ? AND i.last_seen_at < ? LIMIT ?)`, cutoff, orgID, cutoff)
+				WHERE p.organization_id = ? AND i.last_seen_at < ?
+				AND NOT EXISTS (SELECT 1 FROM events e WHERE e.issue_id = i.id) LIMIT ?)`, cutoff, orgID, cutoff)
 		res.Issues += n
 		if err != nil {
 			return res, err

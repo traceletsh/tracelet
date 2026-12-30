@@ -1,7 +1,9 @@
 package store_test
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -506,17 +508,25 @@ func TestApplyRetention(t *testing.T) {
 	seed(shortProject.ID, "old", "stale", "busy")
 	e.clock.advance(30 * 24 * time.Hour)
 	seed(shortProject.ID, "new", "busy")
+	// Sent late: dated before the cutoff, received now.
+	late := e.enqueue(shortProject.ID, "late")
+	e.save(e.event(late[0], "late", e.clock.now().Add(-10*24*time.Hour)))
 
 	res, err := e.s.ApplyRetention(ctx, 90, 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The stale issue goes with its event; the busy issue keeps its new event and count.
+	// The stale issue goes with its event; the busy issue keeps its new event and count, and
+	// the late one its only event.
 	if res.Issues != 1 || res.Events != 2 {
 		t.Errorf("result = %+v", res)
 	}
 	short, _ := e.s.Issues(ctx, shortProject.ID)
-	if len(short) != 1 || short[0].TimesSeen != 2 {
+	if len(short) != 2 {
+		t.Fatalf("short org issues = %+v", short)
+	}
+	slices.SortFunc(short, func(a, b store.Issue) int { return cmp.Compare(b.TimesSeen, a.TimesSeen) })
+	if short[0].TimesSeen != 2 {
 		t.Fatalf("short org issues = %+v", short)
 	}
 	if events, _ := e.s.IssueEvents(ctx, short[0].ID); len(events) != 1 {
