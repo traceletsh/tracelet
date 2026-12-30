@@ -69,8 +69,13 @@ export function canAssign(actor: Role, target: Role, next: Role) {
   return false
 }
 
+// safeRedirect keeps a redirect on this site. It resolves the target as the browser would, which
+// reads a backslash as a slash and drops tabs, so "/\host" points at another site too.
 export function safeRedirect(target: string | undefined) {
-  return target?.startsWith('/') && !target.startsWith('//') ? target : '/'
+  if (!target?.startsWith('/')) return '/'
+  const base = 'http://tracelet.invalid'
+  const url = new URL(target, base)
+  return url.origin === base ? url.pathname + url.search + url.hash : '/'
 }
 
 // useMe is for components under the /_app layout, which renders nothing until someone is

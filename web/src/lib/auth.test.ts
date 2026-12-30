@@ -23,5 +23,8 @@ describe('safeRedirect', () => {
     expect(safeRedirect('//evil.example')).toBe('/')
     expect(safeRedirect('https://evil.example')).toBe('/')
     expect(safeRedirect(undefined)).toBe('/')
+    expect(safeRedirect('/\\evil.example')).toBe('/')
+    expect(safeRedirect('/\t/evil.example')).toBe('/')
+    expect(safeRedirect('/o/acme/issues?project=web#top')).toBe('/o/acme/issues?project=web#top')
   })
 })
