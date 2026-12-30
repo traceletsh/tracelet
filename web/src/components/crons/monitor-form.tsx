@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Field, FormError, formValues } from '@/components/form'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
-import { TabNav } from '@/components/tab-nav'
+import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -30,7 +30,6 @@ import {
   updateMonitor,
 } from '@/lib/monitors'
 import { projectsQuery } from '@/lib/projects'
-import { cn } from '@/lib/utils'
 
 const units: IntervalUnit[] = ['minute', 'hour', 'day', 'week', 'month', 'year']
 type Kind = 'crontab' | 'interval' | 'none'
@@ -149,28 +148,17 @@ export function MonitorForm({
 
           <div className="grid gap-2">
             <Label>Schedule</Label>
-            <TabNav>
-              {(
-                [
-                  ['crontab', 'Crontab'],
-                  ['interval', 'Interval'],
-                  ['none', 'None'],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={kind === value}
-                  onClick={() => setKind(value)}
-                  className={cn(
-                    'inline-flex h-8 flex-1 items-center justify-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                    kind === value && 'bg-background text-foreground shadow-sm',
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </TabNav>
+            <Segmented
+              label="Schedule"
+              value={kind}
+              onValueChange={setKind}
+              options={[
+                { value: 'crontab', label: 'Crontab' },
+                { value: 'interval', label: 'Interval' },
+                { value: 'none', label: 'None' },
+              ]}
+              className="w-full [&>*]:flex-1"
+            />
             {kind === 'none' && (
               <p className="text-sm text-muted-foreground">
                 Runs are recorded and failures reported, but a run that never starts goes unnoticed.

@@ -66,9 +66,9 @@ describe('StackTrace', () => {
     ]
     render(<StackTrace frames={mapped} rawFrames={raw} platform="javascript" />)
     expect(screen.getByText('src/util.js')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Original' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('radio', { name: 'Original' })).toHaveAttribute('aria-checked', 'true')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Minified' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Minified' }))
     expect(screen.getByText('https://shop.example.com/assets/app.js')).toBeInTheDocument()
     expect(screen.queryByText('src/util.js')).not.toBeInTheDocument()
   })

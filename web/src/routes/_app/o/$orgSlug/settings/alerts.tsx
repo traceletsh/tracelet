@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CopyField } from '@/components/copy-field'
 import { Field, FormError, formValues } from '@/components/form'
 import { useOrganization } from '@/components/organization-context'
+import { Segmented } from '@/components/segmented'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -47,6 +48,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import {
   type Channel,
   type ChannelKind,
@@ -361,24 +363,27 @@ function ChannelDialog({
               <DialogDescription>{current.hint}</DialogDescription>
             </DialogHeader>
             {!editing && (
-              <fieldset className="grid grid-cols-2 gap-2">
-                <legend className="sr-only">Kind</legend>
+              <ToggleGroup
+                type="single"
+                spacing={2}
+                aria-label="Kind"
+                value={kind}
+                onValueChange={(v) => {
+                  if (!v) return
+                  setKind(v as ChannelKind)
+                  save.reset()
+                }}
+                className="grid w-full grid-cols-2"
+              >
                 {channelKinds.map((k) => {
                   const unavailable = k.value === 'email' && !emailEnabled
                   return (
-                    <button
+                    <ToggleGroupItem
                       key={k.value}
-                      type="button"
-                      aria-pressed={kind === k.value}
+                      value={k.value}
                       disabled={unavailable}
-                      onClick={() => {
-                        setKind(k.value)
-                        save.reset()
-                      }}
-                      className={cn(
-                        'flex items-center gap-3 rounded-md border p-3 text-left text-sm font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60',
-                        kind === k.value && 'border-primary bg-accent',
-                      )}
+                      variant="outline"
+                      className="h-auto justify-start gap-3 p-3 text-left disabled:opacity-60 data-[state=on]:border-primary"
                     >
                       <ChannelIcon kind={k.value} className="size-8" />
                       <span className="grid min-w-0 gap-0.5">
@@ -389,13 +394,13 @@ function ChannelDialog({
                           </span>
                         )}
                       </span>
-                    </button>
+                    </ToggleGroupItem>
                   )
                 })}
-                {save.error instanceof ApiError && save.error.fields.kind && (
-                  <p className="col-span-2 text-sm text-destructive">{save.error.fields.kind}</p>
-                )}
-              </fieldset>
+              </ToggleGroup>
+            )}
+            {!editing && save.error instanceof ApiError && save.error.fields.kind && (
+              <p className="text-sm text-destructive">{save.error.fields.kind}</p>
             )}
             <FormError error={save.error} />
             <Field
@@ -879,21 +884,13 @@ function WebhookVerification({ defaultOpen = false }: { defaultOpen?: boolean })
               time. Reject requests older than {v.tolerance_seconds / 60} minutes, so a captured one
               cannot be replayed.
             </p>
-            <div className="flex gap-1" role="tablist" aria-label="Language">
-              {v.snippets.map((s, i) => (
-                <Button
-                  key={s.language}
-                  type="button"
-                  role="tab"
-                  aria-selected={language === i}
-                  size="sm"
-                  variant={language === i ? 'secondary' : 'ghost'}
-                  onClick={() => setLanguage(i)}
-                >
-                  {s.label}
-                </Button>
-              ))}
-            </div>
+            <Segmented
+              label="Language"
+              size="sm"
+              value={String(language)}
+              onValueChange={(i) => setLanguage(Number(i))}
+              options={v.snippets.map((s, i) => ({ value: String(i), label: s.label }))}
+            />
             <CodeBlock code={v.snippets[language].code} language={v.snippets[language].language} />
           </>
         )}

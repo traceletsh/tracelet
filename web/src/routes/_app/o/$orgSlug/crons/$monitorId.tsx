@@ -10,8 +10,8 @@ import { FormError } from '@/components/form'
 import { LoadMore } from '@/components/load-more'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
+import { Segmented } from '@/components/segmented'
 import { SetupGuides } from '@/components/setup-guides'
-import { TabNav } from '@/components/tab-nav'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -30,7 +30,6 @@ import {
 import { preload } from '@/lib/preload'
 import { formatDateTime, timeAgo, timeUntil } from '@/lib/time'
 import { formatDuration } from '@/lib/traces'
-import { cn } from '@/lib/utils'
 
 type MonitorSearch = { environment?: string }
 
@@ -132,22 +131,12 @@ function MonitorPage() {
       <FormError error={mute.error} />
 
       {envNames.length > 1 && (
-        <TabNav>
-          {envNames.map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={name === environment}
-              onClick={() => void navigate({ search: { environment: name }, replace: true })}
-              className={cn(
-                'inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                name === environment && 'bg-background text-foreground shadow-sm',
-              )}
-            >
-              {name}
-            </button>
-          ))}
-        </TabNav>
+        <Segmented
+          label="Environment"
+          value={environment}
+          onValueChange={(name) => void navigate({ search: { environment: name }, replace: true })}
+          options={envNames.map((name) => ({ value: name, label: name }))}
+        />
       )}
 
       <Summary monitor={m} environment={environment} />

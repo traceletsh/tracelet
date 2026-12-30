@@ -117,7 +117,7 @@ test('test an alert channel', async () => {
     await page.goto('/o/default/settings/alerts')
     await page.getByRole('button', { name: 'Add channel' }).click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: 'Webhook' }).click()
+    await dialog.getByRole('radio', { name: 'Webhook' }).click()
     await dialog.getByLabel('Name').fill('Pager')
     await dialog.getByLabel('Endpoint URL').fill(`http://127.0.0.1:${port}/hook`)
     await dialog.getByRole('button', { name: 'Add channel' }).click()

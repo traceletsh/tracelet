@@ -8,7 +8,7 @@ import { MultiSelect } from '@/components/multi-select'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
 import { SearchBox } from '@/components/search-box'
-import { TabNav } from '@/components/tab-nav'
+import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -129,46 +129,23 @@ function Traces() {
 
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabNav>
-            {statuses.map((s) => {
-              const active = (filters.status ?? 'all') === s.value
-              return (
-                <button
-                  key={s.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setFilters({ status: s.value === 'all' ? undefined : s.value })}
-                  className={cn(
-                    'inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                    active && 'bg-background text-foreground shadow-sm',
-                  )}
-                >
-                  {s.label}
-                </button>
-              )
-            })}
-          </TabNav>
-          <TabNav>
-            {(
-              [
-                ['start', 'Newest'],
-                ['duration', 'Slowest'],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={filters.sort === value}
-                onClick={() => setFilters({ sort: value === 'start' ? undefined : value })}
-                className={cn(
-                  'inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                  filters.sort === value && 'bg-background text-foreground shadow-sm',
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </TabNav>
+          <Segmented
+            label="Status"
+            value={filters.status ?? 'all'}
+            onValueChange={(status) =>
+              setFilters({ status: status === 'all' ? undefined : status })
+            }
+            options={statuses}
+          />
+          <Segmented
+            label="Sort"
+            value={filters.sort}
+            onValueChange={(sort) => setFilters({ sort: sort === 'start' ? undefined : sort })}
+            options={[
+              { value: 'start', label: 'Newest' },
+              { value: 'duration', label: 'Slowest' },
+            ]}
+          />
         </div>
 
         <FormError error={traces.error} />

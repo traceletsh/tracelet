@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Segmented } from '@/components/segmented'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -101,21 +102,16 @@ export function StackTrace({
       {(foldable || rawFrames) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {rawFrames ? (
-            <fieldset className="flex rounded-md border p-0.5">
-              <legend className="sr-only">Frames</legend>
-              {[false, true].map((m) => (
-                <Button
-                  key={String(m)}
-                  variant="ghost"
-                  size="xs"
-                  aria-pressed={minified === m}
-                  className={cn(minified === m ? 'bg-muted' : 'text-muted-foreground')}
-                  onClick={() => setMinified(m)}
-                >
-                  {m ? 'Minified' : 'Original'}
-                </Button>
-              ))}
-            </fieldset>
+            <Segmented
+              label="Frames"
+              size="sm"
+              value={minified ? 'minified' : 'original'}
+              onValueChange={(v) => setMinified(v === 'minified')}
+              options={[
+                { value: 'original', label: 'Original' },
+                { value: 'minified', label: 'Minified' },
+              ]}
+            />
           ) : (
             <span />
           )}

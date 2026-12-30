@@ -23,7 +23,7 @@ import { NameAvatar } from '@/components/name-avatar'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
 import { SearchBox } from '@/components/search-box'
-import { TabNav } from '@/components/tab-nav'
+import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -191,29 +191,26 @@ function Issues() {
 
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabNav>
-            {statusFilters.map((s) => (
-              <button
-                key={s.value}
-                type="button"
-                aria-pressed={filters.status === s.value}
-                onClick={() =>
-                  setFilters({ status: s.value === 'unresolved' ? undefined : s.value })
-                }
-                className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                  filters.status === s.value && 'bg-background text-foreground shadow-sm',
-                )}
-              >
-                {s.label}
-                {tabCount(s.value) !== undefined && (
-                  <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                    {formatCount(tabCount(s.value) ?? 0)}
-                  </span>
-                )}
-              </button>
-            ))}
-          </TabNav>
+          <Segmented
+            label="Status"
+            value={filters.status}
+            onValueChange={(status) =>
+              setFilters({ status: status === 'unresolved' ? undefined : status })
+            }
+            options={statusFilters.map((s) => ({
+              value: s.value,
+              label: (
+                <>
+                  {s.label}
+                  {tabCount(s.value) !== undefined && (
+                    <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                      {formatCount(tabCount(s.value) ?? 0)}
+                    </span>
+                  )}
+                </>
+              ),
+            }))}
+          />
           <AssigneeFilter
             orgSlug={org.slug}
             value={filters.assignee}

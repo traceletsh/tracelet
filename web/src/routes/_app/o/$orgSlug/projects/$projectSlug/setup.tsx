@@ -6,8 +6,8 @@ import { CodeBlock } from '@/components/code-block'
 import { CopyField } from '@/components/copy-field'
 import { FormError } from '@/components/form'
 import { PlatformIcon } from '@/components/platform-icon'
+import { Segmented } from '@/components/segmented'
 import { SetupGuides } from '@/components/setup-guides'
-import { TabNav } from '@/components/tab-nav'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -27,9 +27,9 @@ export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug/set
 
 type Method = 'sentry' | 'otel'
 
-const methods: [Method, string][] = [
-  ['sentry', 'Sentry SDK'],
-  ['otel', 'OpenTelemetry'],
+const methods: { value: Method; label: string }[] = [
+  { value: 'sentry', label: 'Sentry SDK' },
+  { value: 'otel', label: 'OpenTelemetry' },
 ]
 
 function Setup() {
@@ -40,22 +40,7 @@ function Setup() {
     navigate({ search: m === 'otel' ? { via: 'otel' } : {}, replace: true })
   return (
     <div className="grid w-full max-w-4xl gap-6">
-      <TabNav>
-        {methods.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={method === value}
-            onClick={() => setMethod(value)}
-            className={cn(
-              'inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-              method === value && 'bg-background text-foreground shadow-sm',
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </TabNav>
+      <Segmented label="Send with" value={method} onValueChange={setMethod} options={methods} />
       {method === 'sentry' ? (
         <SentrySetup orgSlug={orgSlug} projectSlug={projectSlug} />
       ) : (
@@ -236,22 +221,12 @@ function OtelSetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: str
         </CardHeader>
         {transport && (
           <CardContent className="grid gap-3">
-            <TabNav>
-              {transports.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={t.id === transport.id}
-                  onClick={() => setPicked(t.id)}
-                  className={cn(
-                    'inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                    t.id === transport.id && 'bg-background text-foreground shadow-sm',
-                  )}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </TabNav>
+            <Segmented
+              label="Transport"
+              value={transport.id}
+              onValueChange={setPicked}
+              options={transports.map((t) => ({ value: t.id, label: t.label }))}
+            />
             <CodeBlock code={transport.code} language="shell" />
           </CardContent>
         )}

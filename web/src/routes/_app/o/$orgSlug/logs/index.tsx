@@ -11,8 +11,8 @@ import { MultiSelect } from '@/components/multi-select'
 import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
 import { SearchBox } from '@/components/search-box'
+import { Segmented } from '@/components/segmented'
 import { SetupGuides } from '@/components/setup-guides'
-import { TabNav } from '@/components/tab-nav'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -210,27 +210,15 @@ function Logs() {
 
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabNav>
-            {(
-              [
-                ['logs', 'Logs'],
-                ['patterns', 'Patterns'],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={filters.view === value}
-                onClick={() => setFilters({ view: value === 'logs' ? undefined : value })}
-                className={cn(
-                  'inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-                  filters.view === value && 'bg-background text-foreground shadow-sm',
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </TabNav>
+          <Segmented
+            label="View"
+            value={filters.view}
+            onValueChange={(view) => setFilters({ view: view === 'logs' ? undefined : view })}
+            options={[
+              { value: 'logs', label: 'Logs' },
+              { value: 'patterns', label: 'Patterns' },
+            ]}
+          />
           {filters.view === 'logs' && !filters.since && (
             <Button
               size="sm"
