@@ -101,7 +101,11 @@ func (d *Digester) work(ctx context.Context) {
 	poll := time.NewTicker(d.Config.PollInterval)
 	defer poll.Stop()
 	for {
-		n, err := d.ProcessOnce(ctx)
+		var n int
+		err := recovered(func() (err error) {
+			n, err = d.ProcessOnce(ctx)
+			return err
+		})
 		if err != nil && ctx.Err() == nil {
 			d.Logger.Error("process queued events", slog.Any("error", err))
 		}
@@ -159,9 +163,32 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 		outage    error
 	)
 	for _, c := range claimed {
-		e, err := decode(c.Payload, c.ProjectID, c.ReceivedAt)
+		// An event claimed this often keeps ending its worker's batch before it is saved, as a
+		// crash would; it is set aside unread.
+		if c.Attempts > d.Config.MaxAttempts {
+			d.Logger.Warn("event kept failing and was set aside",
+				slog.Int64("project_id", c.ProjectID), slog.String("event_id", c.EventID), slog.Int("attempts", c.Attempts))
+			errs = append(errs, d.Store.FailEvent(ctx, c.ID, fmt.Sprintf("gave up after %d attempts", c.Attempts-1)))
+			continue
+		}
+		var (
+			ne   store.NewEvent
+			next resolveOutcome
+			rerr error
+		)
+		err := recovered(func() error {
+			e, err := decode(c.Payload, c.ProjectID, c.ReceivedAt)
+			if err != nil {
+				return err
+			}
+			if next, rerr = d.resolve(ctx, e, c); next != resolveDone {
+				return nil
+			}
+			ne, err = d.prepare(e, c)
+			return err
+		})
 		if err == nil {
-			switch next, rerr := d.resolve(ctx, e, c); next {
+			switch next {
 			case resolvePostpone:
 				postponed, outage = append(postponed, c.ID), rerr
 				continue
@@ -169,10 +196,6 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 				errs = append(errs, rerr)
 				continue
 			}
-		}
-		var ne store.NewEvent
-		if err == nil {
-			ne, err = d.prepare(e, c)
 		}
 		if err != nil {
 			// The payload itself is bad, so trying again cannot help.
@@ -218,6 +241,17 @@ func (d *Digester) process(ctx context.Context, kind string, claimed []store.Cla
 		d.logSaved(kind, res)
 	}
 	return errors.Join(errs...)
+}
+
+// recovered runs f, turning a panic into an error, so one event that trips a bug is set aside
+// rather than taking the server down.
+func recovered(f func() error) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("panic: %v", v)
+		}
+	}()
+	return f()
 }
 
 func (d *Digester) logSaved(kind string, res store.SaveResult) {

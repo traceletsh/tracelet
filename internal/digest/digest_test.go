@@ -238,6 +238,38 @@ func TestUnreadableEventsAreSetAside(t *testing.T) {
 	}
 }
 
+func TestPanickingEventIsSetAside(t *testing.T) {
+	e := newEnv(t)
+	d := e.digester(e.store)
+	d.Decoders[store.KindSentryEvent] = func(payload []byte, projectID int64, received time.Time) (*event.Event, error) {
+		if string(payload) == `{"message":"boom"}` {
+			panic("parser bug")
+		}
+		return sentry.Normalize(payload, projectID, received)
+	}
+	e.enqueue(`{"message":"fine"}`, `{"message":"boom"}`)
+	e.drain(d)
+	issues, _ := e.store.Issues(t.Context(), e.project.ID)
+	failed, _ := e.store.FailedEvents(t.Context(), e.project.ID)
+	if len(issues) != 1 || len(failed) != 1 || !strings.Contains(failed[0].LastError, "panic: parser bug") {
+		t.Fatalf("issues %d, failed %+v", len(issues), failed)
+	}
+}
+
+func TestEventClaimedTooOftenIsSetAside(t *testing.T) {
+	e := newEnv(t)
+	e.enqueue(`{"message":"crashes its worker"}`)
+	if _, err := e.db.Write.ExecContext(t.Context(), e.db.Rebind(`UPDATE ingest_queue SET attempts = ?`), testConfig.MaxAttempts); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(e.digester(e.store))
+	issues, _ := e.store.Issues(t.Context(), e.project.ID)
+	failed, _ := e.store.FailedEvents(t.Context(), e.project.ID)
+	if len(issues) != 0 || len(failed) != 1 || !strings.Contains(failed[0].LastError, "gave up") {
+		t.Fatalf("issues %d, failed %+v", len(issues), failed)
+	}
+}
+
 // flakyStore fails SaveEvents with err, or a plain error, while fail returns true for the batch.
 type flakyStore struct {
 	*store.Store
