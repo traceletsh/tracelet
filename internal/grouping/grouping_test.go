@@ -212,7 +212,7 @@ func TestGroupRootCause(t *testing.T) {
 func TestGroupMessages(t *testing.T) {
 	a := Group(&event.Event{Message: "Payment for order 41 failed"})
 	b := Group(&event.Event{Message: "Payment for order 97 failed"})
-	if a.Hash != b.Hash || a.Type != TypeDefault || a.Title != "Payment for order 41 failed" {
+	if a.Hash != b.Hash || a.Type != TypeMessage || a.Title != "Payment for order 41 failed" {
 		t.Errorf("messages: %+v / %+v", a, b)
 	}
 	// A template groups exactly, whatever was filled in.
@@ -242,7 +242,7 @@ func TestGroupStacktraceWithoutException(t *testing.T) {
 	if Group(withStack("Payment slow", "refund")).Hash == a.Hash {
 		t.Error("messages logged elsewhere should not group together")
 	}
-	if a.Title != "Payment slow: 3s" || a.Culprit != "shop.pay in charge" || a.Type != TypeDefault {
+	if a.Title != "Payment slow: 3s" || a.Culprit != "shop.pay in charge" || a.Type != TypeMessage {
 		t.Errorf("result = %+v", a)
 	}
 	// Only library frames: the message decides.
@@ -261,7 +261,7 @@ func TestGroupSyntheticExceptions(t *testing.T) {
 		}}}
 	}
 	a, b := Group(synthetic("Slow 3", "charge")), Group(synthetic("Slow 4", "charge"))
-	if a.Hash != b.Hash || a.Type != TypeDefault || a.Title != "Slow 3" {
+	if a.Hash != b.Hash || a.Type != TypeMessage || a.Title != "Slow 3" {
 		t.Errorf("synthetic: %+v / %+v", a, b)
 	}
 	if strings.Contains(strings.Join(a.Components, "|"), "type:") {

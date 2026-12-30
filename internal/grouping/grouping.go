@@ -26,8 +26,8 @@ type Type string
 const (
 	// TypeError is an event with an exception.
 	TypeError Type = "error"
-	// TypeDefault is anything else, such as a captured message.
-	TypeDefault Type = "default"
+	// TypeMessage is anything without an exception, such as a captured message.
+	TypeMessage Type = "message"
 )
 
 type Result struct {
@@ -103,7 +103,7 @@ func eventType(e *event.Event) Type {
 			return TypeError
 		}
 	}
-	return TypeDefault
+	return TypeMessage
 }
 
 func synthetic(x event.Exception) bool { return x.Mechanism != nil && x.Mechanism.Synthetic }

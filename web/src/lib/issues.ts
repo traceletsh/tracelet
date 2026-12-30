@@ -11,7 +11,7 @@ export interface Issue {
   short_id: string
   number: number
   project: { id: number; slug: string; name: string; platform: string }
-  type: 'error' | 'default'
+  type: 'error' | 'message'
   title: string
   culprit: string
   level: Level

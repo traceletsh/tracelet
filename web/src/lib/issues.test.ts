@@ -61,7 +61,7 @@ describe('splitTitle', () => {
 
   it('keeps messages and unusual titles whole', () => {
     expect(
-      splitTitle(issue({ type: 'default', title: 'User 41 not found', metadata: {} })),
+      splitTitle(issue({ type: 'message', title: 'User 41 not found', metadata: {} })),
     ).toEqual({
       type: '',
       message: 'User 41 not found',
