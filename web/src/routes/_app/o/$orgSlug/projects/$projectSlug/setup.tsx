@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CheckCircle2, ExternalLink, KeyRound } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { CodeBlock } from '@/components/code-block'
 import { CopyField } from '@/components/copy-field'
 import { FormError } from '@/components/form'
@@ -80,23 +80,9 @@ function SentrySetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: s
   if (keys.error) return <FormError error={keys.error} />
   if (!key) {
     return (
-      <Alert>
-        <KeyRound />
-        <AlertTitle>No active client key</AlertTitle>
-        <AlertDescription>
-          <p>
-            SDKs need a DSN, and every DSN comes from a client key.{' '}
-            <Link
-              to="/o/$orgSlug/projects/$projectSlug/settings"
-              params={{ orgSlug, projectSlug }}
-              className="text-foreground underline underline-offset-4"
-            >
-              Create or turn on a key
-            </Link>{' '}
-            in the project settings.
-          </p>
-        </AlertDescription>
-      </Alert>
+      <NoActiveKey orgSlug={orgSlug} projectSlug={projectSlug}>
+        SDKs need a DSN, and every DSN comes from a client key.
+      </NoActiveKey>
     )
   }
 
@@ -192,12 +178,50 @@ function ManageKeys({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: st
   )
 }
 
+function NoActiveKey({
+  orgSlug,
+  projectSlug,
+  children,
+}: {
+  orgSlug: string
+  projectSlug: string
+  children: ReactNode
+}) {
+  return (
+    <Alert>
+      <KeyRound />
+      <AlertTitle>No active client key</AlertTitle>
+      <AlertDescription>
+        <p>
+          {children}{' '}
+          <Link
+            to="/o/$orgSlug/projects/$projectSlug/settings"
+            params={{ orgSlug, projectSlug }}
+            className="text-foreground underline underline-offset-4"
+          >
+            Create or turn on a key
+          </Link>{' '}
+          in the project settings.
+        </p>
+      </AlertDescription>
+    </Alert>
+  )
+}
+
 // OtelSetup shows where OpenTelemetry exporters send traces, over either OTLP transport.
 function OtelSetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
   const setup = useQuery(otelSetupQuery(orgSlug, projectSlug))
+  const keys = useQuery(projectKeysQuery(orgSlug, projectSlug))
   const [picked, setPicked] = useState<string | null>(null)
-  if (setup.isPending) return <Skeleton className="h-64" />
-  if (setup.error) return <FormError error={setup.error} />
+  if (setup.isPending || keys.isPending) return <Skeleton className="h-64" />
+  if (setup.error || keys.error) return <FormError error={setup.error ?? keys.error} />
+  if (!keys.data.some((k) => k.is_active)) {
+    return (
+      <NoActiveKey orgSlug={orgSlug} projectSlug={projectSlug}>
+        Exporters send a client key with every request.
+      </NoActiveKey>
+    )
+  }
   const { transports, guides } = setup.data
   const transport = transports.find((t) => t.id === picked) ?? transports[0]
   return (

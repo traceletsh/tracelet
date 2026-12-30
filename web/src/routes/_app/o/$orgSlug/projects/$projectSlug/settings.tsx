@@ -215,7 +215,15 @@ function KeysCard({
   const [limiting, setLimiting] = useState<ProjectKey | null>(null)
   const [deleting, setDeleting] = useState<ProjectKey | null>(null)
   const base = `/organizations/${orgSlug}/projects/${project.slug}/keys`
-  const refresh = () => queryClient.invalidateQueries({ queryKey: keysQuery.queryKey })
+  // Setup snippets have the active key filled in.
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: keysQuery.queryKey }),
+      queryClient.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          queryKey[0] === 'organizations' && queryKey[1] === orgSlug && queryKey.includes('setup'),
+      }),
+    ])
 
   const toggle = useMutation({
     mutationFn: (k: ProjectKey) =>
