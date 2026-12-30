@@ -93,11 +93,8 @@ func TestGRPCFailures(t *testing.T) {
 	}
 }
 
-func TestGRPCOtherSignals(t *testing.T) {
+func TestGRPCMetrics(t *testing.T) {
 	conn := dial(t, newHarness(t, 0))
-	if _, err := collogspb.NewLogsServiceClient(conn).Export(withKey(t, "good"), &collogspb.ExportLogsServiceRequest{}); err != nil {
-		t.Errorf("logs: %v", err)
-	}
 	if _, err := colmetricspb.NewMetricsServiceClient(conn).Export(withKey(t, "good"), &colmetricspb.ExportMetricsServiceRequest{}); err != nil {
 		t.Errorf("metrics: %v", err)
 	}

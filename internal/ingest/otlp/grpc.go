@@ -21,7 +21,7 @@ import (
 )
 
 // GRPC returns a server for OTLP/gRPC's trace, logs and metrics services. Like OTLP/HTTP, it
-// keeps traces and accepts the other signals without keeping them.
+// accepts metrics without keeping them.
 func (h *Handler) GRPC() *grpc.Server {
 	s := grpc.NewServer(
 		// The limit applies to the decompressed message.
@@ -29,7 +29,7 @@ func (h *Handler) GRPC() *grpc.Server {
 		grpc.UnaryInterceptor(h.authenticate),
 	)
 	coltracepb.RegisterTraceServiceServer(s, traceService{h: h})
-	collogspb.RegisterLogsServiceServer(s, logsService{})
+	collogspb.RegisterLogsServiceServer(s, logsService{h: h})
 	colmetricspb.RegisterMetricsServiceServer(s, metricsService{})
 	return s
 }
@@ -77,10 +77,16 @@ func (s traceService) Export(ctx context.Context, req *coltracepb.ExportTraceSer
 
 type logsService struct {
 	collogspb.UnimplementedLogsServiceServer
+	h *Handler
 }
 
-func (logsService) Export(context.Context, *collogspb.ExportLogsServiceRequest) (*collogspb.ExportLogsServiceResponse, error) {
-	return &collogspb.ExportLogsServiceResponse{}, nil
+func (s logsService) Export(ctx context.Context, req *collogspb.ExportLogsServiceRequest) (*collogspb.ExportLogsServiceResponse, error) {
+	key, _ := ctx.Value(keyContext{}).(store.IngestKey)
+	partial, err := s.h.exportLogs(ctx, key, req.GetResourceLogs())
+	if err != nil {
+		return nil, s.h.grpcError(ctx, err)
+	}
+	return &collogspb.ExportLogsServiceResponse{PartialSuccess: partial}, nil
 }
 
 type metricsService struct {

@@ -267,6 +267,8 @@ type Logs struct {
 	MaxBodySize int64
 	// MaxAttributes bounds the attributes kept of one record.
 	MaxAttributes int
+	// MaxExportRecords bounds the records kept of one OTLP export.
+	MaxExportRecords int
 	// RateLimit is the records a client key may send, for keys that do not set their own; nil
 	// means unlimited.
 	RateLimit *RateLimit
@@ -447,10 +449,11 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 
 	cfg.Logs = Logs{
-		RetentionDays: l.positiveInt("TRACELET_LOGS_RETENTION_DAYS", 14),
-		MaxBodySize:   l.size("TRACELET_LOGS_MAX_BODY_SIZE", 8*kib),
-		MaxAttributes: l.positiveInt("TRACELET_LOGS_MAX_ATTRIBUTES", 128),
-		RateLimit:     l.rateLimit("TRACELET_LOGS_RATE_LIMIT"),
+		RetentionDays:    l.positiveInt("TRACELET_LOGS_RETENTION_DAYS", 14),
+		MaxBodySize:      l.size("TRACELET_LOGS_MAX_BODY_SIZE", 8*kib),
+		MaxAttributes:    l.positiveInt("TRACELET_LOGS_MAX_ATTRIBUTES", 128),
+		MaxExportRecords: l.positiveInt("TRACELET_LOGS_MAX_EXPORT_RECORDS", 10000),
+		RateLimit:        l.rateLimit("TRACELET_LOGS_RATE_LIMIT"),
 	}
 
 	cfg.Health = Health{SessionTTL: l.duration("TRACELET_HEALTH_SESSION_TTL", 24*time.Hour)}

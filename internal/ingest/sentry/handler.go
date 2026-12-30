@@ -18,6 +18,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/health"
 	"github.com/traceletsh/tracelet/internal/ingest"
+	"github.com/traceletsh/tracelet/internal/logs"
 	"github.com/traceletsh/tracelet/internal/monitor"
 	"github.com/traceletsh/tracelet/internal/scrub"
 	"github.com/traceletsh/tracelet/internal/store"
@@ -50,7 +51,7 @@ type Options struct {
 	Health Health
 	// Logs takes log items; without it they are dropped.
 	Logs      ingest.Logs
-	LogLimits LogLimits
+	LogLimits logs.Limits
 	// RateLimits apply to keys that do not limit their spans and logs themselves.
 	RateLimits ingest.DefaultLimits
 	// Gate is shared with the other ingest protocols.

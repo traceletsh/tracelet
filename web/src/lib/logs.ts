@@ -37,6 +37,8 @@ export interface LogRecord {
   environment: string | null
   logger: string | null
   attributes: Record<string, unknown>
+  // resource describes what sent the record, such as its SDK, host and runtime.
+  resource: Record<string, unknown> | null
   source: 'sentry' | 'otlp'
   project: TraceProject
 }

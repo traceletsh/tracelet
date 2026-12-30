@@ -1,0 +1,248 @@
+{
+ "resourceLogs": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "telemetry.sdk.language",
+      "value": {
+       "stringValue": "python"
+      }
+     },
+     {
+      "key": "telemetry.sdk.name",
+      "value": {
+       "stringValue": "opentelemetry"
+      }
+     },
+     {
+      "key": "telemetry.sdk.version",
+      "value": {
+       "stringValue": "1.46.2"
+      }
+     },
+     {
+      "key": "service.instance.id",
+      "value": {
+       "stringValue": "0b6d4c2e-5f3a-4e1b-9c8d-7a6f5e4d3c2b"
+      }
+     },
+     {
+      "key": "service.version",
+      "value": {
+       "stringValue": "2.0.0"
+      }
+     },
+     {
+      "key": "deployment.environment.name",
+      "value": {
+       "stringValue": "production"
+      }
+     },
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "shop"
+      }
+     }
+    ]
+   },
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "shop.orders"
+     },
+     "logRecords": [
+      {
+       "timeUnixNano": "1798634099247636992",
+       "severityNumber": "SEVERITY_NUMBER_INFO",
+       "severityText": "INFO",
+       "body": {
+        "stringValue": "Checkout started for order 1007"
+       },
+       "flags": 3,
+       "traceId": "1b8e24f9f04da79c38610bb73249f10b",
+       "spanId": "a294a69eff8de4e4",
+       "observedTimeUnixNano": "1798634099247743000"
+      },
+      {
+       "timeUnixNano": "1798634099249317888",
+       "severityNumber": "SEVERITY_NUMBER_ERROR",
+       "severityText": "ERROR",
+       "body": {
+        "stringValue": "lookup failed"
+       },
+       "attributes": [
+        {
+         "key": "exception.type",
+         "value": {
+          "stringValue": "KeyError"
+         }
+        },
+        {
+         "key": "exception.message",
+         "value": {
+          "stringValue": "sku"
+         }
+        },
+        {
+         "key": "exception.stacktrace",
+         "value": {
+          "stringValue": "Traceback (most recent call last):\n  File \"/srv/shop/app.py\", line 51, in handled\n    {}[\"sku\"]\n    ~~^^^^^^^\nKeyError: 'sku'\n"
+         }
+        }
+       ],
+       "flags": 3,
+       "traceId": "ce3af12a216df00b072ca9cf8de97aa4",
+       "spanId": "028ae688b1c69da0",
+       "observedTimeUnixNano": "1798634099249328000"
+      }
+     ]
+    },
+    {
+     "scope": {
+      "name": "app"
+     },
+     "logRecords": [
+      {
+       "timeUnixNano": "1798634099248331008",
+       "severityNumber": "SEVERITY_NUMBER_ERROR",
+       "severityText": "ERROR",
+       "body": {
+        "stringValue": "Exception on /checkout/1007 [GET]"
+       },
+       "attributes": [
+        {
+         "key": "exception.type",
+         "value": {
+          "stringValue": "RuntimeError"
+         }
+        },
+        {
+         "key": "exception.message",
+         "value": {
+          "stringValue": "checkout failed"
+         }
+        },
+        {
+         "key": "exception.stacktrace",
+         "value": {
+          "stringValue": "Traceback (most recent call last):\n  File \"/srv/shop/app.py\", line 42, in checkout\n    charge(order_id)\n  File \"/srv/shop/app.py\", line 34, in charge\n    raise ValueError(f\"card declined for order {order_id}\")\nValueError: card declined for order 1007\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/srv/venv/lib/python3.12/site-packages/flask/app.py\", line 1511, in wsgi_app\n    response = self.full_dispatch_request()\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/srv/venv/lib/python3.12/site-packages/flask/app.py\", line 919, in full_dispatch_request\n    rv = self.handle_user_exception(e)\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/srv/venv/lib/python3.12/site-packages/flask/app.py\", line 917, in full_dispatch_request\n    rv = self.dispatch_request()\n         ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/srv/venv/lib/python3.12/site-packages/flask/app.py\", line 902, in dispatch_request\n    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/srv/shop/app.py\", line 44, in checkout\n    raise RuntimeError(\"checkout failed\") from e\nRuntimeError: checkout failed\n"
+         }
+        }
+       ],
+       "flags": 3,
+       "traceId": "1b8e24f9f04da79c38610bb73249f10b",
+       "spanId": "a294a69eff8de4e4",
+       "observedTimeUnixNano": "1798634099248351000"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "telemetry.sdk.language",
+      "value": {
+       "stringValue": "python"
+      }
+     },
+     {
+      "key": "telemetry.sdk.name",
+      "value": {
+       "stringValue": "opentelemetry"
+      }
+     },
+     {
+      "key": "telemetry.sdk.version",
+      "value": {
+       "stringValue": "1.46.2"
+      }
+     },
+     {
+      "key": "service.instance.id",
+      "value": {
+       "stringValue": "0b6d4c2e-5f3a-4e1b-9c8d-7a6f5e4d3c2b"
+      }
+     },
+     {
+      "key": "service.version",
+      "value": {
+       "stringValue": "2.0.0"
+      }
+     },
+     {
+      "key": "deployment.environment.name",
+      "value": {
+       "stringValue": "production"
+      }
+     },
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "shop"
+      }
+     }
+    ]
+   },
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "shop.jobs"
+     },
+     "logRecords": [
+      {
+       "timeUnixNano": "1798662530531120896",
+       "severityNumber": "SEVERITY_NUMBER_WARN",
+       "severityText": "WARN",
+       "body": {
+        "stringValue": "queue depth 812 over 500"
+       },
+       "observedTimeUnixNano": "1798662530531175000"
+      },
+      {
+       "timeUnixNano": "1798662530531255040",
+       "severityNumber": "SEVERITY_NUMBER_ERROR",
+       "severityText": "ERROR",
+       "body": {
+        "stringValue": "import failed for batch b-19"
+       },
+       "attributes": [
+        {
+         "key": "exception.type",
+         "value": {
+          "stringValue": "ValueError"
+         }
+        },
+        {
+         "key": "exception.message",
+         "value": {
+          "stringValue": "invalid literal for int() with base 10: 'x7'"
+         }
+        },
+        {
+         "key": "exception.stacktrace",
+         "value": {
+          "stringValue": "Traceback (most recent call last):\n  File \"/srv/shop/outside.py\", line 17, in <module>\n    int(\"x7\")\nValueError: invalid literal for int() with base 10: 'x7'\n"
+         }
+        }
+       ],
+       "observedTimeUnixNano": "1798662530531298000"
+      },
+      {
+       "timeUnixNano": "1798662530531737088",
+       "severityNumber": "SEVERITY_NUMBER_INFO",
+       "severityText": "INFO",
+       "body": {
+        "stringValue": "{'event': 'dict body', 'n': 3}"
+       },
+       "observedTimeUnixNano": "1798662530531748000"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

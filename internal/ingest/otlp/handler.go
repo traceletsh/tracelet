@@ -11,7 +11,9 @@ import (
 	"strings"
 	"time"
 
+	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -20,6 +22,7 @@ import (
 
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/ingest"
+	"github.com/traceletsh/tracelet/internal/logs"
 	"github.com/traceletsh/tracelet/internal/scrub"
 	"github.com/traceletsh/tracelet/internal/store"
 )
@@ -33,10 +36,14 @@ type Options struct {
 	// Queue takes the error events made of exceptions that spans recorded.
 	Queue  ingest.Queue
 	Spans  ingest.Spans
+	Logs   ingest.Logs
 	Limits config.Ingest
 	// MaxSpans bounds the spans kept of one export.
 	MaxSpans int
-	// RateLimits apply to keys that do not limit their spans themselves.
+	// MaxLogs bounds the log records kept of one export.
+	MaxLogs   int
+	LogLimits logs.Limits
+	// RateLimits apply to keys that do not limit their spans and logs themselves.
 	RateLimits ingest.DefaultLimits
 	// Gate is shared with the other ingest protocols.
 	Gate   *ingest.Gate
@@ -48,11 +55,17 @@ type Handler struct {
 	now func() time.Time
 }
 
-const defaultMaxSpans = 10000
+const (
+	defaultMaxSpans = 10000
+	defaultMaxLogs  = 10000
+)
 
 func New(o Options) *Handler {
 	if o.MaxSpans <= 0 {
 		o.MaxSpans = defaultMaxSpans
+	}
+	if o.MaxLogs <= 0 {
+		o.MaxLogs = defaultMaxLogs
 	}
 	return &Handler{Options: o, now: time.Now}
 }
@@ -145,4 +158,34 @@ func (h *Handler) exportTraces(ctx context.Context, key store.IngestKey, resourc
 		return nil, nil
 	}
 	return &coltracepb.ExportTracePartialSuccess{RejectedSpans: x.rejected, ErrorMessage: warning}, nil
+}
+
+// exportLogs keeps an export's log records. It returns the export's partial success, or nil when
+// all of it was kept.
+func (h *Handler) exportLogs(ctx context.Context, key store.IngestKey, resourceLogs []*logspb.ResourceLogs) (*collogspb.ExportLogsPartialSuccess, error) {
+	received := h.now()
+	read, rejected := readLogs(resourceLogs, received, h.LogLimits, h.MaxLogs)
+	records := make([]store.Log, len(read))
+	for i, r := range read {
+		if key.Scrub {
+			scrub.Log(&r)
+		}
+		records[i] = store.Log{ProjectID: key.ProjectID, ReceivedAt: received, Record: r}
+	}
+	var warning string
+	if ok, _ := h.Limiter.Allow(key.ID, ingest.CategoryLogs, h.RateLimits.For(key, ingest.CategoryLogs), len(records)); !ok {
+		warning = strconv.Itoa(len(records)) + " log records were not kept: the client key's rate limit was reached."
+		rejected += int64(len(records))
+		records = nil
+	}
+	if err := ingest.Write(ctx, h.Logs.Write, records); err != nil {
+		return nil, err
+	}
+	if rejected == 0 {
+		return nil, nil
+	}
+	if warning == "" {
+		warning = strconv.FormatInt(rejected, 10) + " log records were over the limit of one export."
+	}
+	return &collogspb.ExportLogsPartialSuccess{RejectedLogRecords: rejected, ErrorMessage: warning}, nil
 }

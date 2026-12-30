@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -14,13 +15,13 @@ import (
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
-// Register adds the OTLP/HTTP routes to mux. Logs and metrics are accepted and not kept yet, so
-// exporters set up for every signal do not report failures or retry. Browsers may send too, the
+// Register adds the OTLP/HTTP routes to mux. Metrics are accepted and not kept yet, so exporters
+// set up for every signal do not report failures or retry. Browsers may send too, the
 // client key being public.
 func (h *Handler) Register(mux *http.ServeMux) {
 	for path, handle := range map[string]func(http.ResponseWriter, *http.Request, call) error{
 		"/v1/traces":  h.traces,
-		"/v1/logs":    h.discard,
+		"/v1/logs":    h.logs,
 		"/v1/metrics": h.discard,
 	} {
 		mux.Handle("POST "+path, h.serve(handle))
@@ -99,6 +100,19 @@ func (h *Handler) traces(w http.ResponseWriter, r *http.Request, c call) error {
 		return err
 	}
 	writeMessage(w, c.enc, http.StatusOK, &coltracepb.ExportTraceServiceResponse{PartialSuccess: partial})
+	return nil
+}
+
+func (h *Handler) logs(w http.ResponseWriter, r *http.Request, c call) error {
+	req := &collogspb.ExportLogsServiceRequest{}
+	if err := decode(c.body, c.enc, req); err != nil {
+		return ingest.Fail(ingest.BadRequest, "Log records could not be read: "+err.Error())
+	}
+	partial, err := h.exportLogs(r.Context(), c.key, req.GetResourceLogs())
+	if err != nil {
+		return err
+	}
+	writeMessage(w, c.enc, http.StatusOK, &collogspb.ExportLogsServiceResponse{PartialSuccess: partial})
 	return nil
 }
 

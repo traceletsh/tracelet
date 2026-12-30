@@ -27,6 +27,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/ingest/otlp"
 	"github.com/traceletsh/tracelet/internal/ingest/sentry"
 	"github.com/traceletsh/tracelet/internal/logging"
+	"github.com/traceletsh/tracelet/internal/logs"
 	"github.com/traceletsh/tracelet/internal/notify"
 	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/sentryapi"
@@ -259,20 +260,19 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	// One limiter, so a key's limit counts its errors from every protocol together.
 	limiter := ingest.NewRateLimiter()
 	gate := ingest.NewGate(cfg.Ingest.MaxConcurrentRequests, cfg.Ingest.ReservedErrorRequests)
+	logLimits := logs.Limits{MaxBodySize: int(cfg.Logs.MaxBodySize), MaxAttributes: cfg.Logs.MaxAttributes}
 	rateLimits := ingest.DefaultLimits{Spans: rateLimit(cfg.Traces.RateLimit), Logs: rateLimit(cfg.Logs.RateLimit)}
 	sentryIngest := sentry.New(sentry.Options{
-		Keys:     keys,
-		Limiter:  limiter,
-		Queue:    events,
-		Spans:    spans,
-		Limits:   cfg.Ingest,
-		MaxSpans: cfg.Traces.MaxSpans,
-		Monitors: monitors,
-		Health:   st,
-		Logs:     records,
-		LogLimits: sentry.LogLimits{
-			MaxBodySize: int(cfg.Logs.MaxBodySize), MaxAttributes: cfg.Logs.MaxAttributes,
-		},
+		Keys:       keys,
+		Limiter:    limiter,
+		Queue:      events,
+		Spans:      spans,
+		Limits:     cfg.Ingest,
+		MaxSpans:   cfg.Traces.MaxSpans,
+		Monitors:   monitors,
+		Health:     st,
+		Logs:       records,
+		LogLimits:  logLimits,
 		RateLimits: rateLimits,
 		Gate:       gate,
 		Logger:     logger,
@@ -283,8 +283,11 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Limiter:    limiter,
 		Queue:      events,
 		Spans:      spans,
+		Logs:       records,
 		Limits:     cfg.Ingest,
 		MaxSpans:   cfg.Traces.MaxExportSpans,
+		MaxLogs:    cfg.Logs.MaxExportRecords,
+		LogLimits:  logLimits,
 		RateLimits: rateLimits,
 		Gate:       gate,
 		Logger:     logger,

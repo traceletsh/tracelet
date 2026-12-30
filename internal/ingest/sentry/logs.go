@@ -2,7 +2,6 @@ package sentry
 
 import (
 	"encoding/json"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,19 +10,8 @@ import (
 	"github.com/traceletsh/tracelet/internal/span"
 )
 
-const (
-	// maxLogRecords bounds the records read of one log item; SDKs send at most 100.
-	maxLogRecords = 1000
-	// maxLogSkew is how far ahead of the server a record's time may be before the time it
-	// arrived is used instead.
-	maxLogSkew = time.Hour
-)
-
-// LogLimits bounds what is kept of each log record.
-type LogLimits struct {
-	MaxBodySize   int
-	MaxAttributes int
-}
+// maxLogRecords bounds the records read of one log item; SDKs send at most 100.
+const maxLogRecords = 1000
 
 type rawLog struct {
 	Timestamp      json.RawMessage            `json:"timestamp"`
@@ -36,7 +24,7 @@ type rawLog struct {
 }
 
 // logItems reads a log item: a batch of records. Records it cannot read are dropped.
-func logItems(payload []byte, received time.Time, limits LogLimits) []logs.Record {
+func logItems(payload []byte, received time.Time, limits logs.Limits) []logs.Record {
 	var batch struct {
 		Items []json.RawMessage `json:"items"`
 	}
@@ -54,7 +42,7 @@ func logItems(payload []byte, received time.Time, limits LogLimits) []logs.Recor
 	return out
 }
 
-func (l rawLog) convert(received time.Time, limits LogLimits) logs.Record {
+func (l rawLog) convert(received time.Time, limits logs.Limits) logs.Record {
 	attrs := typedAttributes(l.Attributes)
 	r := logs.Record{
 		Body:         truncate(string(l.Body), limits.MaxBodySize),
@@ -66,10 +54,8 @@ func (l rawLog) convert(received time.Time, limits LogLimits) logs.Record {
 		Service:      truncate(stringAttribute(attrs, "service.name"), maxShortLength),
 		Source:       logs.SourceSentry,
 	}
-	r.Time = received
-	if t, ok := parseTimestamp(l.Timestamp); ok && t.Before(received.Add(maxLogSkew)) {
-		r.Time = t
-	}
+	t, _ := parseTimestamp(l.Timestamp)
+	r.Time = logs.TimeOf(t, received)
 	r.TraceID, _ = span.TraceID(l.TraceID)
 	r.SpanID = validSpanID(l.SpanID)
 	if r.SpanID == "" {
@@ -82,7 +68,7 @@ func (l rawLog) convert(received time.Time, limits LogLimits) logs.Record {
 	} else if len(r.Pattern) > logs.MaxPatternLength {
 		r.Pattern = truncate(r.Pattern, logs.MaxPatternLength)
 	}
-	r.Attributes = logAttributes(attrs, limits.MaxAttributes)
+	r.Attributes = logAttributes(attrs, limits)
 	return r
 }
 
@@ -104,7 +90,7 @@ func severity(number json.Number, attr any, level string) int {
 // logAttributes keeps what the user's code added, without what the columns hold or Sentry's
 // own bookkeeping. Message parameters and the host lose their Sentry prefix, as they are not
 // Sentry's; the Go SDK names them sentry.message.parameters.* and sentry.server.address.
-func logAttributes(attrs map[string]any, limit int) map[string]any {
+func logAttributes(attrs map[string]any, limits logs.Limits) map[string]any {
 	out := map[string]any{}
 	for k, v := range attrs {
 		switch {
@@ -121,15 +107,6 @@ func logAttributes(attrs map[string]any, limit int) map[string]any {
 			out[k] = v
 		}
 	}
-	if limit > 0 && len(out) > limit {
-		keys := make([]string, 0, len(out))
-		for k := range out {
-			keys = append(keys, k)
-		}
-		slices.Sort(keys)
-		for _, k := range keys[limit:] {
-			delete(out, k)
-		}
-	}
+	limits.KeepAttributes(out)
 	return nonEmpty(out)
 }

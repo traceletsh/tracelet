@@ -25,7 +25,7 @@ const (
 
 var logsReceived = time.Date(2026, 12, 30, 9, 22, 10, 0, time.UTC)
 
-var testLogLimits = LogLimits{MaxBodySize: 8192, MaxAttributes: 128}
+var testLogLimits = logs.Limits{MaxBodySize: 8192, MaxAttributes: 128}
 
 func TestLogItemsPython(t *testing.T) {
 	got := logItems([]byte(pythonLogs), logsReceived, testLogLimits)
@@ -97,7 +97,7 @@ func TestLogItemsLimits(t *testing.T) {
 		{"severity_number": 30, "level": "error", "body": "x"},
 		"not an object"
 	]}`
-	got := logItems([]byte(payload), logsReceived, LogLimits{MaxBodySize: 10, MaxAttributes: 2})
+	got := logItems([]byte(payload), logsReceived, logs.Limits{MaxBodySize: 10, MaxAttributes: 2})
 	if len(got) != 3 {
 		t.Fatalf("records = %+v", got)
 	}

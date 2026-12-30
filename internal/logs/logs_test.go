@@ -1,6 +1,9 @@
 package logs
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestLevels(t *testing.T) {
 	for _, c := range []struct {
@@ -51,5 +54,31 @@ func TestPatternOf(t *testing.T) {
 	}
 	if p := PatternOf(long); len(p) > MaxPatternLength || p != long[:MaxPatternLength] {
 		t.Errorf("long pattern cut to %d bytes", len(p))
+	}
+}
+
+func TestTimeOf(t *testing.T) {
+	received := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct{ t, want time.Time }{
+		{received.Add(-time.Hour), received.Add(-time.Hour)},
+		{received.Add(59 * time.Minute), received.Add(59 * time.Minute)},
+		{received.Add(time.Hour), received},
+		{time.Time{}, received},
+	} {
+		if got := TimeOf(c.t, received); !got.Equal(c.want) {
+			t.Errorf("TimeOf(%v) = %v", c.t, got)
+		}
+	}
+}
+
+func TestKeepAttributes(t *testing.T) {
+	attrs := map[string]any{"c": 3, "a": 1, "b": 2}
+	Limits{MaxAttributes: 2}.KeepAttributes(attrs)
+	if len(attrs) != 2 || attrs["a"] != 1 || attrs["b"] != 2 {
+		t.Errorf("kept %v", attrs)
+	}
+	Limits{}.KeepAttributes(attrs)
+	if len(attrs) != 2 {
+		t.Errorf("no limit kept %v", attrs)
 	}
 }

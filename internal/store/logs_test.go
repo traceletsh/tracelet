@@ -49,6 +49,7 @@ func TestInsertAndListLogs(t *testing.T) {
 	full.TraceID, full.SpanID, full.Template, full.Pattern = testTrace, spanID(1), "Order {id} placed", "Order {id} placed"
 	full.Logger, full.Service = "shop.orders", "api"
 	full.Attributes = map[string]any{"order_id": json.Number("42"), "plan": "pro max", "retry": false}
+	full.Resource = map[string]any{"telemetry.sdk.language": "python"}
 
 	if err := e.s.InsertLogs(ctx, nil); err != nil {
 		t.Fatal(err)
@@ -69,7 +70,7 @@ func TestInsertAndListLogs(t *testing.T) {
 	if want := (store.StoredLog{Log: full}); got.Body != want.Body || !got.Time.Equal(start) || got.TraceID != testTrace ||
 		got.SpanID != spanID(1) || got.Template != full.Template || got.Logger != "shop.orders" || got.Service != "api" ||
 		got.Attributes["plan"] != "pro max" || got.Attributes["retry"] != false || got.Source != logs.SourceSentry ||
-		!got.HasSpans {
+		got.Resource["telemetry.sdk.language"] != "python" || !got.HasSpans {
 		t.Errorf("stored = %+v", got)
 	}
 

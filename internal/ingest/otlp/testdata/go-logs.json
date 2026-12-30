@@ -1,0 +1,140 @@
+{
+ "resourceLogs": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "deployment.environment.name",
+      "value": {
+       "stringValue": "staging"
+      }
+     },
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "worker"
+      }
+     },
+     {
+      "key": "service.version",
+      "value": {
+       "stringValue": "0.9.0"
+      }
+     },
+     {
+      "key": "telemetry.sdk.language",
+      "value": {
+       "stringValue": "go"
+      }
+     },
+     {
+      "key": "telemetry.sdk.name",
+      "value": {
+       "stringValue": "opentelemetry"
+      }
+     },
+     {
+      "key": "telemetry.sdk.version",
+      "value": {
+       "stringValue": "1.48.0"
+      }
+     }
+    ]
+   },
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "worker.jobs"
+     },
+     "logRecords": [
+      {
+       "timeUnixNano": "1798662566754976000",
+       "severityNumber": "SEVERITY_NUMBER_INFO",
+       "severityText": "INFO",
+       "body": {
+        "stringValue": "job started"
+       },
+       "attributes": [
+        {
+         "key": "job",
+         "value": {
+          "stringValue": "nightly-report"
+         }
+        },
+        {
+         "key": "attempt",
+         "value": {
+          "intValue": "2"
+         }
+        }
+       ],
+       "observedTimeUnixNano": "1798662566754980000"
+      },
+      {
+       "timeUnixNano": "1798662566755033000",
+       "severityNumber": "SEVERITY_NUMBER_ERROR",
+       "severityText": "ERROR",
+       "body": {
+        "stringValue": "charge failed"
+       },
+       "attributes": [
+        {
+         "key": "order",
+         "value": {
+          "intValue": "1007"
+         }
+        },
+        {
+         "key": "exception.message",
+         "value": {
+          "stringValue": "checkout failed: card declined for order 1007"
+         }
+        },
+        {
+         "key": "exception.type",
+         "value": {
+          "stringValue": "*errors.errorString"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "46b2bf7cc677a092b73c481d8b8551d9",
+       "spanId": "e99b51eea5f2a6e7",
+       "observedTimeUnixNano": "1798662566755034000"
+      },
+      {
+       "timeUnixNano": "1798662566755052000",
+       "severityNumber": "SEVERITY_NUMBER_WARN",
+       "severityText": "WARN",
+       "body": {
+        "stringValue": "slow"
+       },
+       "attributes": [
+        {
+         "key": "db",
+         "value": {
+          "kvlistValue": {
+           "values": [
+            {
+             "key": "ms",
+             "value": {
+              "intValue": "812"
+             }
+            }
+           ]
+          }
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "46b2bf7cc677a092b73c481d8b8551d9",
+       "spanId": "e99b51eea5f2a6e7",
+       "observedTimeUnixNano": "1798662566755070000"
+      }
+     ]
+    }
+   ],
+   "schemaUrl": "https://opentelemetry.io/schemas/1.45.0"
+  }
+ ]
+}

@@ -31,11 +31,11 @@ type StoredLog struct {
 }
 
 const logColumns = `project_id, time_ns, severity, severity_text, body, template, pattern, trace_id, span_id,
-	service, release, environment, logger, attributes, source, received_at`
+	service, release, environment, logger, attributes, resource, source, received_at`
 
 const (
-	logParams = 16
-	// 16 parameters a row keeps a chunk well under SQLite's limit.
+	logParams = 17
+	// 17 parameters a row keeps a chunk well under SQLite's limit.
 	logChunk = 250
 )
 
@@ -87,7 +87,7 @@ func (q *queries) insertLogs(ctx context.Context, records []Log) error {
 		args = append(args, r.ProjectID, r.Time.UnixNano(), r.Severity, nullString(r.SeverityText), r.Body,
 			nullString(r.Template), r.Pattern, nullString(r.TraceID), nullString(r.SpanID), nullString(r.Service),
 			nullString(r.Release), nullString(r.Environment), nullString(r.Logger), jsonText(attrs),
-			string(r.Source), db.Millis(r.ReceivedAt))
+			jsonOrNull(len(r.Resource), r.Resource), string(r.Source), db.Millis(r.ReceivedAt))
 	}
 	_, err := q.exec(ctx, b.String(), args...)
 	return err
@@ -285,12 +285,12 @@ func (q *queries) Logs(ctx context.Context, f LogFilter) (LogPage, error) {
 		var (
 			l                                                         StoredLog
 			severityText, template, traceID, spanID, service, release sql.NullString
-			environment, logger                                       sql.NullString
+			environment, logger, resource                             sql.NullString
 			attrs, source                                             string
 			t, received                                               int64
 		)
 		if err := rows.Scan(&l.ID, &l.ProjectID, &t, &l.Severity, &severityText, &l.Body, &template, &l.Pattern,
-			&traceID, &spanID, &service, &release, &environment, &logger, &attrs, &source, &received, &l.HasSpans); err != nil {
+			&traceID, &spanID, &service, &release, &environment, &logger, &attrs, &resource, &source, &received, &l.HasSpans); err != nil {
 			return page, err
 		}
 		l.Time, l.ReceivedAt = time.Unix(0, t).UTC(), db.FromMillis(received)
@@ -298,6 +298,9 @@ func (q *queries) Logs(ctx context.Context, f LogFilter) (LogPage, error) {
 		l.Service, l.Release, l.Environment, l.Logger = service.String, release.String, environment.String, logger.String
 		l.Source = logs.Source(source)
 		_ = json.Unmarshal([]byte(attrs), &l.Attributes)
+		if resource.Valid {
+			_ = json.Unmarshal([]byte(resource.String), &l.Resource)
+		}
 		page.Logs = append(page.Logs, l)
 	}
 	if err := rows.Err(); err != nil {

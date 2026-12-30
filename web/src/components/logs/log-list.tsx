@@ -199,7 +199,6 @@ function LogDetails({
   if (log.template && log.template !== log.body) add('Template', 'template', log.template, true)
   add('Trace ID', 'trace', log.trace_id, true)
   add('Span ID', 'span', log.span_id, true)
-  const attributes = Object.keys(log.attributes).sort()
   const traceLink = showTrace && log.trace_id && log.has_spans
   return (
     <div className="grid gap-4 px-4 pt-1 pb-5 sm:pl-11">
@@ -254,30 +253,45 @@ function LogDetails({
             </Row>
           ))}
         </dl>
-        {attributes.length > 0 && (
-          <section>
-            <h3 className="border-y bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground">
-              Attributes
-            </h3>
-            <dl className="divide-y font-mono text-xs">
-              {attributes.map((k) => (
-                <Row
-                  key={k}
-                  term={[k, log.attributes[k]]}
-                  onTerm={actions.onTerm}
-                  className="grid-cols-[minmax(0,1fr)_minmax(0,3fr)] divide-x"
-                >
-                  <dt className="px-4 py-2 text-muted-foreground wrap-anywhere">{k}</dt>
-                  <dd className="min-w-0 py-2 pr-10 pl-3 whitespace-pre-wrap wrap-anywhere">
-                    {attributeValue(log.attributes[k])}
-                  </dd>
-                </Row>
-              ))}
-            </dl>
-          </section>
-        )}
+        <Values title="Attributes" values={log.attributes} onTerm={actions.onTerm} />
+        {log.resource && <Values title="Sent by" values={log.resource} />}
       </div>
     </div>
+  )
+}
+
+function Values({
+  title,
+  values,
+  onTerm,
+}: {
+  title: string
+  values: Record<string, unknown>
+  onTerm?: (key: string, value: unknown) => void
+}) {
+  const keys = Object.keys(values).sort()
+  if (!keys.length) return null
+  return (
+    <section>
+      <h3 className="border-y bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground">
+        {title}
+      </h3>
+      <dl className="divide-y font-mono text-xs">
+        {keys.map((k) => (
+          <Row
+            key={k}
+            term={[k, values[k]]}
+            onTerm={onTerm}
+            className="grid-cols-[minmax(0,1fr)_minmax(0,3fr)] divide-x"
+          >
+            <dt className="px-4 py-2 text-muted-foreground wrap-anywhere">{k}</dt>
+            <dd className="min-w-0 py-2 pr-10 pl-3 whitespace-pre-wrap wrap-anywhere">
+              {attributeValue(values[k])}
+            </dd>
+          </Row>
+        ))}
+      </dl>
+    </section>
   )
 }
 

@@ -3,7 +3,9 @@
 package logs
 
 import (
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -88,7 +90,39 @@ type Record struct {
 	// Logger names what wrote the record, such as a Python logger or an OTel scope.
 	Logger     string
 	Attributes map[string]any
-	Source     Source
+	// Resource describes what sent the record, such as its SDK, host and runtime.
+	Resource map[string]any
+	Source   Source
+}
+
+// maxClockSkew is how far ahead of the server a record's time may be before the time it arrived
+// is used instead.
+const maxClockSkew = time.Hour
+
+// TimeOf is when a record was written: t, unless it is unset or too far ahead of received.
+func TimeOf(t, received time.Time) time.Time {
+	if t.IsZero() || !t.Before(received.Add(maxClockSkew)) {
+		return received
+	}
+	return t
+}
+
+// Limits bounds what is kept of each record.
+type Limits struct {
+	MaxBodySize   int
+	MaxAttributes int
+}
+
+// KeepAttributes drops the attributes past the limit, keeping the first by name so the same
+// record always keeps the same ones.
+func (l Limits) KeepAttributes(attrs map[string]any) {
+	if l.MaxAttributes <= 0 || len(attrs) <= l.MaxAttributes {
+		return
+	}
+	keys := slices.Sorted(maps.Keys(attrs))
+	for _, k := range keys[l.MaxAttributes:] {
+		delete(attrs, k)
+	}
 }
 
 // Level is the record's level, from its severity.

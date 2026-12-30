@@ -87,9 +87,9 @@ func TestSpanAndLog(t *testing.T) {
 		s.Events[0].Attributes["exception.message"] != "card [Filtered]" {
 		t.Errorf("span = %+v", s)
 	}
-	r := &logs.Record{Body: "login with password", Attributes: map[string]any{"password": "p"}}
+	r := &logs.Record{Body: "login with password", Attributes: map[string]any{"password": "p"}, Resource: map[string]any{"api_key": "k"}}
 	Log(r)
-	if r.Body != "login with password" || r.Attributes["password"] != Filtered {
+	if r.Body != "login with password" || r.Attributes["password"] != Filtered || r.Resource["api_key"] != Filtered {
 		t.Errorf("log = %+v", r)
 	}
 }

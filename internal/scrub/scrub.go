@@ -211,4 +211,5 @@ func Span(s *span.Span) {
 func Log(r *logs.Record) {
 	r.Body = Text(r.Body)
 	Map(r.Attributes)
+	Map(r.Resource)
 }

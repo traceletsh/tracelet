@@ -1,0 +1,221 @@
+{
+ "resourceLogs": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.version",
+      "value": {
+       "stringValue": "1.4.0"
+      }
+     },
+     {
+      "key": "deployment.environment.name",
+      "value": {
+       "stringValue": "production"
+      }
+     },
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "web"
+      }
+     },
+     {
+      "key": "process.runtime.version",
+      "value": {
+       "stringValue": "22.22.3"
+      }
+     },
+     {
+      "key": "process.runtime.name",
+      "value": {
+       "stringValue": "nodejs"
+      }
+     },
+     {
+      "key": "process.runtime.description",
+      "value": {
+       "stringValue": "Node.js"
+      }
+     },
+     {
+      "key": "service.instance.id",
+      "value": {
+       "stringValue": "0b6d4c2e-5f3a-4e1b-9c8d-7a6f5e4d3c2b"
+      }
+     },
+     {
+      "key": "telemetry.sdk.language",
+      "value": {
+       "stringValue": "nodejs"
+      }
+     },
+     {
+      "key": "telemetry.sdk.name",
+      "value": {
+       "stringValue": "opentelemetry"
+      }
+     },
+     {
+      "key": "telemetry.sdk.version",
+      "value": {
+       "stringValue": "3.2.0"
+      }
+     }
+    ]
+   },
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "web.orders"
+     },
+     "logRecords": [
+      {
+       "timeUnixNano": "1798662550270000000",
+       "severityNumber": "SEVERITY_NUMBER_INFO",
+       "severityText": "info",
+       "body": {
+        "stringValue": "request /checkout/1007"
+       },
+       "attributes": [
+        {
+         "key": "order.id",
+         "value": {
+          "intValue": "1007"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "c4da85e390c6b65db91f9762abcfe6ea",
+       "spanId": "0e1eef77ea8807f6",
+       "observedTimeUnixNano": "1798662550270000000"
+      },
+      {
+       "timeUnixNano": "1798662550271000000",
+       "severityNumber": "SEVERITY_NUMBER_ERROR",
+       "severityText": "error",
+       "body": {
+        "stringValue": "checkout failed"
+       },
+       "attributes": [
+        {
+         "key": "exception.type",
+         "value": {
+          "stringValue": "Error"
+         }
+        },
+        {
+         "key": "exception.message",
+         "value": {
+          "stringValue": "checkout failed"
+         }
+        },
+        {
+         "key": "exception.stacktrace",
+         "value": {
+          "stringValue": "Error: checkout failed\n    at Server.<anonymous> (/srv/web/app.cjs:38:17)\n    at Server.emit (node:events:519:28)\n    at spanEnded (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:86)\n    at safeExecuteInTheMiddle (/srv/web/node_modules/@opentelemetry/instrumentation/dist/utils.cjs:11:12)\n    at /srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:70\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_hooks:91:14)\n    at AsyncLocalStorageContextManager.with (/srv/web/node_modules/@opentelemetry/context-async-hooks/dist/AsyncLocalStorageContextManager.cjs:45:34)\n    at ContextAPI.with (/srv/web/node_modules/@opentelemetry/api/dist/api/context.cjs:46:40)\n    at Server.incomingRequest (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:323:42)\n    at parserOnIncoming (node:_http_server:1186:12)"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "c4da85e390c6b65db91f9762abcfe6ea",
+       "spanId": "0e1eef77ea8807f6",
+       "observedTimeUnixNano": "1798662550271000000"
+      },
+      {
+       "timeUnixNano": "1798662550285000000",
+       "severityNumber": "SEVERITY_NUMBER_INFO",
+       "severityText": "info",
+       "body": {
+        "stringValue": "request /checkout/1008"
+       },
+       "attributes": [
+        {
+         "key": "order.id",
+         "value": {
+          "intValue": "1007"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "f4c903883f0301d4b0477c84494bcef4",
+       "spanId": "c8dc2bf8cebe844f",
+       "observedTimeUnixNano": "1798662550285000000"
+      },
+      {
+       "timeUnixNano": "1798662550285000000",
+       "severityNumber": "SEVERITY_NUMBER_ERROR",
+       "severityText": "error",
+       "body": {
+        "stringValue": "checkout failed"
+       },
+       "attributes": [
+        {
+         "key": "exception.type",
+         "value": {
+          "stringValue": "Error"
+         }
+        },
+        {
+         "key": "exception.message",
+         "value": {
+          "stringValue": "checkout failed"
+         }
+        },
+        {
+         "key": "exception.stacktrace",
+         "value": {
+          "stringValue": "Error: checkout failed\n    at Server.<anonymous> (/srv/web/app.cjs:38:17)\n    at Server.emit (node:events:519:28)\n    at spanEnded (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:86)\n    at safeExecuteInTheMiddle (/srv/web/node_modules/@opentelemetry/instrumentation/dist/utils.cjs:11:12)\n    at /srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:70\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_hooks:91:14)\n    at AsyncLocalStorageContextManager.with (/srv/web/node_modules/@opentelemetry/context-async-hooks/dist/AsyncLocalStorageContextManager.cjs:45:34)\n    at ContextAPI.with (/srv/web/node_modules/@opentelemetry/api/dist/api/context.cjs:46:40)\n    at Server.incomingRequest (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:323:42)\n    at parserOnIncoming (node:_http_server:1186:12)"
+         }
+        }
+       ],
+       "flags": 1,
+       "traceId": "f4c903883f0301d4b0477c84494bcef4",
+       "spanId": "c8dc2bf8cebe844f",
+       "observedTimeUnixNano": "1798662550285000000"
+      },
+      {
+       "timeUnixNano": "1798662550287000000",
+       "severityNumber": "SEVERITY_NUMBER_WARN",
+       "body": {
+        "stringValue": "outside any span"
+       },
+       "attributes": [
+        {
+         "key": "n",
+         "value": {
+          "intValue": "2"
+         }
+        }
+       ],
+       "observedTimeUnixNano": "1798662550287000000"
+      },
+      {
+       "timeUnixNano": "1798662550287000000",
+       "body": {
+        "kvlistValue": {
+         "values": [
+          {
+           "key": "kind",
+           "value": {
+            "stringValue": "map body"
+           }
+          },
+          {
+           "key": "n",
+           "value": {
+            "intValue": "3"
+           }
+          }
+         ]
+        }
+       },
+       "observedTimeUnixNano": "1798662550287000000"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

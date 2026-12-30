@@ -17,6 +17,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/health"
 	"github.com/traceletsh/tracelet/internal/ingest"
+	"github.com/traceletsh/tracelet/internal/logs"
 	"github.com/traceletsh/tracelet/internal/monitor"
 	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/scrub"
@@ -163,7 +164,7 @@ func newHarness(t *testing.T) *harness {
 		Monitors:  h.monitors,
 		Health:    h.health,
 		Logs:      h.records,
-		LogLimits: LogLimits{MaxBodySize: 64, MaxAttributes: 8},
+		LogLimits: logs.Limits{MaxBodySize: 64, MaxAttributes: 8},
 		Limits:    testLimits,
 		Gate:      h.gate,
 		Logger:    slog.New(slog.NewTextHandler(h.logs, nil)),

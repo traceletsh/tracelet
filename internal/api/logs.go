@@ -180,6 +180,7 @@ type logJSON struct {
 	Environment  *string          `json:"environment"`
 	Logger       *string          `json:"logger"`
 	Attributes   map[string]any   `json:"attributes"`
+	Resource     map[string]any   `json:"resource"`
 	Source       logs.Source      `json:"source"`
 	Project      issueProjectJSON `json:"project"`
 }
@@ -215,8 +216,8 @@ func (a *API) listLogs(w http.ResponseWriter, r *http.Request, _ store.User, m s
 			ID: l.ID, Time: l.Time, Level: l.Level(), Severity: l.Severity, SeverityText: optional(l.SeverityText),
 			Body: l.Body, Template: optional(l.Template), Pattern: l.Pattern, TraceID: optional(l.TraceID),
 			SpanID: optional(l.SpanID), HasSpans: l.HasSpans, Service: optional(l.Service), Release: optional(l.Release),
-			Environment: optional(l.Environment), Logger: optional(l.Logger), Attributes: attrs, Source: l.Source,
-			Project: logProject(s.projects[l.ProjectID]),
+			Environment: optional(l.Environment), Logger: optional(l.Logger), Attributes: attrs, Resource: l.Resource,
+			Source: l.Source, Project: logProject(s.projects[l.ProjectID]),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

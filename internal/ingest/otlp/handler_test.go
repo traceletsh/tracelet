@@ -83,30 +83,43 @@ func (s *fakeSpans) Write(_ context.Context, spans []store.Span) error {
 	return nil
 }
 
+type fakeLogs struct {
+	records []store.Log
+}
+
+func (l *fakeLogs) Write(_ context.Context, records []store.Log) error {
+	l.records = append(l.records, records...)
+	return nil
+}
+
 type harness struct {
 	gate    *ingest.Gate
 	handler *Handler
 	mux     *http.ServeMux
 	queue   *fakeQueue
 	spans   *fakeSpans
+	logs    *fakeLogs
 	limiter *fakeLimiter
 }
 
 func newHarness(t *testing.T, maxSpans int) *harness {
 	t.Helper()
-	h := &harness{gate: ingest.NewGate(1, 0), mux: http.NewServeMux(), queue: &fakeQueue{}, spans: &fakeSpans{}, limiter: &fakeLimiter{}}
+	h := &harness{gate: ingest.NewGate(1, 0), mux: http.NewServeMux(), queue: &fakeQueue{}, spans: &fakeSpans{}, logs: &fakeLogs{}, limiter: &fakeLimiter{}}
 	h.handler = New(Options{
 		Keys: fakeKeys{
-			"good": {ID: 1, ProjectID: 7, Active: true},
-			"off":  {ID: 2, ProjectID: 7},
+			"good":  {ID: 1, ProjectID: 7, Active: true},
+			"off":   {ID: 2, ProjectID: 7},
+			"scrub": {ID: 3, ProjectID: 7, Active: true, Scrub: true},
 		},
-		Limiter:  h.limiter,
-		Queue:    h.queue,
-		Spans:    h.spans,
-		Limits:   config.Ingest{MaxCompressedSize: 1 << 20, MaxDecompressedSize: 4 << 20},
-		MaxSpans: maxSpans,
-		Gate:     h.gate,
-		Logger:   slog.New(slog.DiscardHandler),
+		Limiter:   h.limiter,
+		Queue:     h.queue,
+		Spans:     h.spans,
+		Logs:      h.logs,
+		Limits:    config.Ingest{MaxCompressedSize: 1 << 20, MaxDecompressedSize: 4 << 20},
+		MaxSpans:  maxSpans,
+		LogLimits: testLimits,
+		Gate:      h.gate,
+		Logger:    slog.New(slog.DiscardHandler),
 	})
 	h.handler.Register(h.mux)
 	return h
@@ -252,15 +265,13 @@ func TestFailures(t *testing.T) {
 	}
 }
 
-func TestOtherSignals(t *testing.T) {
+func TestMetrics(t *testing.T) {
 	h := newHarness(t, 0)
-	for _, path := range []string{"/v1/logs", "/v1/metrics"} {
-		if w := h.post(path, "good", "application/x-protobuf", []byte{}); w.Code != http.StatusOK {
-			t.Errorf("%s: %d", path, w.Code)
-		}
-		if w := h.post(path, "", "application/json", []byte("{}")); w.Code != http.StatusUnauthorized {
-			t.Errorf("%s without a key: %d", path, w.Code)
-		}
+	if w := h.post("/v1/metrics", "good", "application/x-protobuf", []byte{}); w.Code != http.StatusOK {
+		t.Errorf("metrics: %d", w.Code)
+	}
+	if w := h.post("/v1/metrics", "", "application/json", []byte("{}")); w.Code != http.StatusUnauthorized {
+		t.Errorf("metrics without a key: %d", w.Code)
 	}
 }
 

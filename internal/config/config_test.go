@@ -127,7 +127,7 @@ func TestLoadDefaults(t *testing.T) {
 	if o := cfg.OTLP; !o.GRPCEnabled || o.GRPCAddr() != ":4317" || o.GRPCURL.String() != "http://localhost:4317" {
 		t.Errorf("OTLP = %+v", o)
 	}
-	if want := (Logs{RetentionDays: 14, MaxBodySize: 8 << 10, MaxAttributes: 128}); cfg.Logs != want {
+	if want := (Logs{RetentionDays: 14, MaxBodySize: 8 << 10, MaxAttributes: 128, MaxExportRecords: 10000}); cfg.Logs != want {
 		t.Errorf("Logs = %+v, want %+v", cfg.Logs, want)
 	}
 	if want := (Health{SessionTTL: 24 * time.Hour}); cfg.Health != want {
@@ -225,6 +225,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_LOGS_RETENTION_DAYS":            "3",
 		"TRACELET_LOGS_MAX_BODY_SIZE":             "2KiB",
 		"TRACELET_LOGS_MAX_ATTRIBUTES":            "16",
+		"TRACELET_LOGS_MAX_EXPORT_RECORDS":        "400",
 		"TRACELET_LOGS_RATE_LIMIT":                "500/1h",
 		"TRACELET_HEALTH_SESSION_TTL":             "6h",
 		"TRACELET_MONITORS_CHECK_INTERVAL":        "10s",
@@ -372,7 +373,7 @@ func TestLoadOverrides(t *testing.T) {
 	if o := cfg.OTLP; o.GRPCEnabled || o.GRPCAddr() != "127.0.0.1:14317" || o.GRPCURL.String() != "http://ingest.example.com:14317" {
 		t.Errorf("OTLP = %+v", o)
 	}
-	if want := (Logs{RetentionDays: 3, MaxBodySize: 2 << 10, MaxAttributes: 16, RateLimit: &RateLimit{Count: 500, Window: time.Hour}}); !reflect.DeepEqual(cfg.Logs, want) {
+	if want := (Logs{RetentionDays: 3, MaxBodySize: 2 << 10, MaxAttributes: 16, MaxExportRecords: 400, RateLimit: &RateLimit{Count: 500, Window: time.Hour}}); !reflect.DeepEqual(cfg.Logs, want) {
 		t.Errorf("Logs = %+v, want %+v", cfg.Logs, want)
 	}
 	if want := (Health{SessionTTL: 6 * time.Hour}); cfg.Health != want {
