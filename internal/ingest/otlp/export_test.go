@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/golden"
 	"github.com/traceletsh/tracelet/internal/grouping"
 	"github.com/traceletsh/tracelet/internal/span"
 )
@@ -51,6 +52,21 @@ func titles(events []*event.Event) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// A changed hash splits existing issues on upgrade, even with the same titles.
+func TestFixtureGrouping(t *testing.T) {
+	var lines []string
+	for _, name := range []string{"go", "java", "node", "python"} {
+		x := readExport(fixture(t, name).GetResourceSpans(), 100)
+		x.mergeFailures()
+		for _, e := range x.errorEvents() {
+			g := grouping.Group(e)
+			lines = append(lines, name+" | "+g.Hash+" | "+g.Title+" | "+g.Culprit)
+		}
+	}
+	slices.Sort(lines)
+	golden.Check(t, "testdata/grouping.golden", strings.Join(lines, "\n")+"\n")
 }
 
 func TestProtobufAndJSONAgree(t *testing.T) {

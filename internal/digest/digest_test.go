@@ -20,6 +20,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/db"
 	"github.com/traceletsh/tracelet/internal/db/dbtest"
 	"github.com/traceletsh/tracelet/internal/event"
+	"github.com/traceletsh/tracelet/internal/golden"
 	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/ingest/sentry"
 	"github.com/traceletsh/tracelet/internal/ingest/sentry/sentrytest"
@@ -118,6 +119,30 @@ func (e *env) queued() int {
 	return n
 }
 
+func (e *env) hashes() string {
+	e.t.Helper()
+	rows, err := e.db.Read.QueryContext(e.t.Context(), e.db.Rebind(`
+		SELECT h.hash, i.title, i.culprit FROM issue_hashes h JOIN issues i ON i.id = h.issue_id
+		WHERE h.project_id = ?`), e.project.ID)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer rows.Close()
+	var lines []string
+	for rows.Next() {
+		var hash, title, culprit string
+		if err := rows.Scan(&hash, &title, &culprit); err != nil {
+			e.t.Fatal(err)
+		}
+		lines = append(lines, hash+" | "+title+" | "+culprit)
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatal(err)
+	}
+	slices.Sort(lines)
+	return strings.Join(lines, "\n") + "\n"
+}
+
 // TestFixturesBecomeIssues sends every recorded SDK request through the HTTP handler and the
 // queue, then lets the digester turn them into issues.
 func TestFixturesBecomeIssues(t *testing.T) {
@@ -195,6 +220,8 @@ func TestFixturesBecomeIssues(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("issues:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+	// A changed hash splits existing issues on upgrade, even with the same titles.
+	golden.Check(t, "testdata/grouping.golden", e.hashes())
 
 	for _, i := range issues {
 		events, err := e.store.IssueEvents(ctx, i.ID)

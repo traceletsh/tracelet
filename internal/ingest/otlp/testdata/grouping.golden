@@ -1,0 +1,13 @@
+go | 002b66dfed43d6b5c9bd3ef6d431093c | card declined for order 1007 | main in charge
+go | 4640ec39d4dd4751cca008638853eeca | panic: assignment to entry in nil map | main in main.func2.1
+go | c404fd68db7c5f2c05dae7e93dcbfb2d | a | nightly-report
+java | 11a93b4984417623af33f462961983d2 | java.lang.NullPointerException: Cannot invoke "Object.toString()" because "<local1>" is null | Shop in lambda$main$1
+java | 11a93b4984417623af33f462961983d2 | java.lang.NullPointerException: Cannot invoke "Object.toString()" because "<local1>" is null | Shop in lambda$main$1
+java | 66c706da1c697520f6b471a7a37b1ad6 | Shop.PaymentException: card declined for order 1007 | Shop in charge
+java | d549f9613f206f7fef746e920958afb0 | java.io.EOFException: EOF reached while reading | jdk.internal.net.http.Http1AsyncReceiver$Http1TubeSubscriber in onComplete
+node | 48df2ba2f7f19e7f190dd23d8676c949 | PaymentError: card declined for order 1007 | web/app.cjs
+node | 48df2ba2f7f19e7f190dd23d8676c949 | PaymentError: card declined for order 1007 | web/app.cjs
+node | 6d88827dded3caf131d893e5e11c8599 | Error: checkout failed | web/app.cjs in Server.<anonymous>
+node | 6d88827dded3caf131d893e5e11c8599 | Error: checkout failed | web/app.cjs in Server.<anonymous>
+python | bfac7f8098de582838a689fa3a4dd16c | ValueError: card declined for order 1007 | shop/app.py in charge
+python | e26c53ec0e3bb83a01b53fa8ead93e34 | KeyError: 'sku' | shop/app.py in handled
