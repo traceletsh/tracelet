@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CheckCircle2, ExternalLink, KeyRound } from 'lucide-react'
+import { CheckCircle2, KeyRound } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { CodeBlock } from '@/components/code-block'
 import { CopyField } from '@/components/copy-field'
@@ -12,12 +12,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { type Platform, platforms, projectKeysQuery, projectQuery } from '@/lib/projects'
-import { guide } from '@/lib/snippets'
+import { projectKeysQuery, projectQuery, sdkSetupQuery } from '@/lib/projects'
 import { timeAgo } from '@/lib/time'
 import { otelSetupQuery, parseTraceFilters, tracesQuery } from '@/lib/traces'
-import { cn } from '@/lib/utils'
-import { useProject } from '../$projectSlug'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug/setup')({
   validateSearch: (search: Record<string, unknown>): { via?: 'otel' } =>
@@ -56,13 +53,12 @@ function Setup() {
 }
 
 function SentrySetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
-  const project = useProject()
   const keys = useQuery(projectKeysQuery(orgSlug, projectSlug))
-  const [platform, setPlatform] = useState<Platform>(project.platform)
+  const guides = useQuery(sdkSetupQuery(orgSlug, projectSlug))
   const key = keys.data?.find((k) => k.is_active)
 
-  if (keys.isPending) return <Skeleton className="h-64" />
-  if (keys.error) return <FormError error={keys.error} />
+  if (keys.isPending || guides.isPending) return <Skeleton className="h-64" />
+  if (keys.error || guides.error) return <FormError error={keys.error ?? guides.error} />
   if (!key) {
     return (
       <NoActiveKey orgSlug={orgSlug} projectSlug={projectSlug}>
@@ -71,7 +67,6 @@ function SentrySetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: s
     )
   }
 
-  const g = guide(platform, key.dsn)
   return (
     <>
       <Card>
@@ -90,57 +85,18 @@ function SentrySetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: s
       <Card>
         <CardHeader>
           <CardTitle>Set up the SDK</CardTitle>
-          <CardDescription>
-            Tracelet works with the official Sentry SDKs. Nothing Tracelet-specific to install.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Platform">
-            {platforms.map((p) => (
-              <button
-                key={p.value}
-                type="button"
-                role="tab"
-                aria-selected={p.value === platform}
-                onClick={() => setPlatform(p.value)}
-                className={cn(
-                  'flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  p.value === platform && 'border-primary bg-accent font-medium',
-                )}
-              >
-                <PlatformIcon
-                  platform={p.value}
-                  className="size-5 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
-                />
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <ol className="grid gap-6">
-            {g.steps.map((step, i) => (
-              <li key={step.title} className="grid gap-3">
-                <div className="flex items-start gap-3">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
-                    {i + 1}
-                  </span>
-                  <div className="grid gap-0.5">
-                    <h3 className="text-sm font-medium">{step.title}</h3>
-                    {step.description && (
-                      <p className="text-sm text-muted-foreground">{step.description}</p>
-                    )}
-                  </div>
-                </div>
-                <CodeBlock code={step.code} language={step.language} />
-              </li>
-            ))}
-          </ol>
-          <div>
-            <Button asChild variant="outline" size="sm">
-              <a href={g.docsUrl} target="_blank" rel="noreferrer">
-                SDK documentation <ExternalLink />
-              </a>
-            </Button>
-          </div>
+          <SetupGuides
+            guides={guides.data}
+            label="Platform"
+            icon={(id) => (
+              <PlatformIcon
+                platform={id}
+                className="size-5 rounded-sm border-0 bg-transparent p-0 dark:bg-transparent"
+              />
+            )}
+          />
         </CardContent>
       </Card>
     </>

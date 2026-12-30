@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -33,16 +32,7 @@ func (a *API) monitorSetup(w http.ResponseWriter, r *http.Request, _ store.User,
 	endpoint := base + "/api/" + strconv.FormatInt(p.ID, 10) + "/cron/" + mon.Slug + "/" + key + "/"
 	guides := monitorGuides(mon, dsnValue, endpoint)
 	first := map[string]string{"python": "python", "node": "node", "javascript": "node", "go": "go"}[p.Platform]
-	slices.SortStableFunc(guides, func(x, y setupGuideJSON) int {
-		switch {
-		case x.ID == first && y.ID != first:
-			return -1
-		case y.ID == first && x.ID != first:
-			return 1
-		}
-		return 0
-	})
-	writeJSON(w, http.StatusOK, guides)
+	writeJSON(w, http.StatusOK, firstGuide(guides, first))
 	return nil
 }
 

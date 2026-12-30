@@ -1,10 +1,21 @@
+import { ExternalLink } from 'lucide-react'
+import type * as React from 'react'
 import { useState } from 'react'
 import { CodeBlock } from '@/components/code-block'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { SetupGuide } from '@/lib/sourcemaps'
 
 // SetupGuides shows one guide at a time, with tabs to switch to the others.
-export function SetupGuides({ guides, label }: { guides: SetupGuide[]; label: string }) {
+export function SetupGuides({
+  guides,
+  label,
+  icon,
+}: {
+  guides: SetupGuide[]
+  label: string
+  icon?: (id: string) => React.ReactNode
+}) {
   const [picked, setPicked] = useState<string | null>(null)
   const guide = guides.find((g) => g.id === picked) ?? guides[0]
   if (!guide) return null
@@ -16,6 +27,7 @@ export function SetupGuides({ guides, label }: { guides: SetupGuide[]; label: st
       >
         {guides.map((g) => (
           <TabsTrigger key={g.id} value={g.id} className="h-8 flex-none px-3">
+            {icon?.(g.id)}
             {g.label}
           </TabsTrigger>
         ))}
@@ -40,6 +52,15 @@ export function SetupGuides({ guides, label }: { guides: SetupGuide[]; label: st
               </li>
             ))}
           </ol>
+          {g.docs_url && (
+            <div>
+              <Button asChild variant="outline" size="sm">
+                <a href={g.docs_url} target="_blank" rel="noreferrer">
+                  SDK documentation <ExternalLink />
+                </a>
+              </Button>
+            </div>
+          )}
         </TabsContent>
       ))}
     </Tabs>

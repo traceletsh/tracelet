@@ -152,6 +152,7 @@ func (a *API) routes(mux router) {
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps", a.handle(a.requireProject(a.listBundles)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/setup", a.handle(a.requireProject(a.sourceMapSetup)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/otel/setup", a.handle(a.requireProject(a.otelSetup)))
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sdk/setup", a.handle(a.requireProject(a.sdkSetup)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/{bundle}/files", a.handle(a.requireProject(a.listBundleFiles)))
 	mux.Handle("DELETE /api/v1/organizations/{org}/projects/{project}/sourcemaps/{bundle}", a.handle(a.requireProject(a.deleteBundle)))
 

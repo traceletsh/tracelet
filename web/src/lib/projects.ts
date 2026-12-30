@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import { api } from './api'
+import type { SetupGuide } from './sourcemaps'
 
 export type Platform = 'javascript' | 'node' | 'python' | 'go' | 'other'
 
@@ -89,6 +90,14 @@ export function projectQuery(orgSlug: string, projectSlug: string) {
   return queryOptions({
     queryKey: ['organizations', orgSlug, 'projects', projectSlug],
     queryFn: () => api<Project>('GET', `/organizations/${orgSlug}/projects/${projectSlug}`),
+  })
+}
+
+export function sdkSetupQuery(orgSlug: string, projectSlug: string) {
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'projects', projectSlug, 'sdk', 'setup'],
+    queryFn: () =>
+      api<SetupGuide[]>('GET', `/organizations/${orgSlug}/projects/${projectSlug}/sdk/setup`),
   })
 }
 

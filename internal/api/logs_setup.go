@@ -39,16 +39,7 @@ func (a *API) logSetup(w http.ResponseWriter, r *http.Request, _ store.User, m s
 	}
 	guides := logGuides(dsnValue)
 	first := map[string]string{"python": "python", "node": "node", "javascript": "browser", "go": "go"}[p.Platform]
-	slices.SortStableFunc(guides, func(x, y setupGuideJSON) int {
-		switch {
-		case x.ID == first && y.ID != first:
-			return -1
-		case y.ID == first && x.ID != first:
-			return 1
-		}
-		return 0
-	})
-	writeJSON(w, http.StatusOK, guides)
+	writeJSON(w, http.StatusOK, firstGuide(guides, first))
 	return nil
 }
 

@@ -58,6 +58,7 @@ var routeAccess = map[string]access{
 	"GET /api/v1/organizations/{org}/projects/{project}/sourcemaps":                member,
 	"GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/setup":          member,
 	"GET /api/v1/organizations/{org}/projects/{project}/otel/setup":                member,
+	"GET /api/v1/organizations/{org}/projects/{project}/sdk/setup":                 member,
 	"GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/{bundle}/files": member,
 	"DELETE /api/v1/organizations/{org}/projects/{project}/sourcemaps/{bundle}":    admin,
 

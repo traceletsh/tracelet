@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/traceletsh/tracelet/internal/store"
@@ -50,16 +49,7 @@ func (a *API) otelSetup(w http.ResponseWriter, r *http.Request, _ store.Membersh
 	}
 	guides := otelGuides(endpoint, key, p.Slug)
 	first := map[string]string{"python": "python", "node": "node", "javascript": "node", "go": "go"}[p.Platform]
-	slices.SortStableFunc(guides, func(x, y setupGuideJSON) int {
-		switch {
-		case x.ID == first && y.ID != first:
-			return -1
-		case y.ID == first && x.ID != first:
-			return 1
-		}
-		return 0
-	})
-	writeJSON(w, http.StatusOK, otelSetupJSON{Transports: transports, Guides: guides})
+	writeJSON(w, http.StatusOK, otelSetupJSON{Transports: transports, Guides: firstGuide(guides, first)})
 	return nil
 }
 

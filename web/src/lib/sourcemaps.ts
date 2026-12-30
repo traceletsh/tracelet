@@ -47,6 +47,7 @@ export interface SetupGuide {
   id: string
   label: string
   steps: SetupStep[]
+  docs_url?: string
 }
 
 const base = (orgSlug: string, projectSlug: string) =>

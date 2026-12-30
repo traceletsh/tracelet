@@ -132,9 +132,10 @@ type setupStepJSON struct {
 }
 
 type setupGuideJSON struct {
-	ID    string          `json:"id"`
-	Label string          `json:"label"`
-	Steps []setupStepJSON `json:"steps"`
+	ID      string          `json:"id"`
+	Label   string          `json:"label"`
+	Steps   []setupStepJSON `json:"steps"`
+	DocsURL string          `json:"docs_url,omitempty"`
 }
 
 // sourceMapSetup returns how to upload a project's source maps, with this server's address
