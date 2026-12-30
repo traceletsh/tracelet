@@ -13,7 +13,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"strings"
 	"syscall"
 	"time"
 
@@ -154,11 +153,10 @@ func (s *Sender) send(ctx context.Context, ch store.AlertChannel, a Alert) error
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 		return nil
 	}
-	detail, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+	// The answer's body is not shown: it would let whoever sets the URL read what the server
+	// can reach.
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	msg := "the channel answered " + resp.Status
-	if d := strings.TrimSpace(string(detail)); d != "" && !strings.ContainsAny(d, "<\n") {
-		msg += ": " + d
-	}
 	err = errors.New(msg)
 	switch {
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:

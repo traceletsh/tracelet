@@ -95,7 +95,7 @@ func TestLoadDefaults(t *testing.T) {
 		RetryDelay:           30 * time.Second,
 		Retention:            30 * 24 * time.Hour,
 		SpikeCooldown:        time.Hour,
-		AllowPrivateNetworks: true,
+		AllowPrivateNetworks: false,
 	}
 	if cfg.Alerts != wantAlerts {
 		t.Errorf("Alerts = %+v, want %+v", cfg.Alerts, wantAlerts)
@@ -227,7 +227,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_ALERTS_MAX_ATTEMPTS":            "3",
 		"TRACELET_ALERTS_RETRY_DELAY":             "5s",
 		"TRACELET_ALERTS_RETENTION":               "7d",
-		"TRACELET_ALERTS_ALLOW_PRIVATE_NETWORKS":  "false",
+		"TRACELET_ALERTS_ALLOW_PRIVATE_NETWORKS":  "true",
 		"TRACELET_ALERTS_SPIKE_COOLDOWN":          "30m",
 		"TRACELET_SMTP_HOST":                      "smtp.example.com",
 		"TRACELET_SMTP_PORT":                      "465",
@@ -324,7 +324,7 @@ func TestLoadOverrides(t *testing.T) {
 		RetryDelay:           5 * time.Second,
 		Retention:            7 * 24 * time.Hour,
 		SpikeCooldown:        30 * time.Minute,
-		AllowPrivateNetworks: false,
+		AllowPrivateNetworks: true,
 	}
 	if cfg.Alerts != wantAlerts {
 		t.Errorf("Alerts = %+v, want %+v", cfg.Alerts, wantAlerts)

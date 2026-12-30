@@ -134,8 +134,9 @@ type Alerts struct {
 	Retention time.Duration
 	// SpikeCooldown is how long a spike rule stays quiet about an issue after alerting on it.
 	SpikeCooldown time.Duration
-	// AllowPrivateNetworks lets channels point at loopback and private addresses. Turn it off
-	// where people outside your network can add channels.
+	// AllowPrivateNetworks lets channels point at loopback and private addresses, such as a
+	// chat server on the same network. Off by default: anyone who can add a channel could
+	// otherwise reach services that are only meant to be reachable from inside.
 	AllowPrivateNetworks bool
 }
 
@@ -356,7 +357,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		RetryDelay:           l.duration("TRACELET_ALERTS_RETRY_DELAY", 30*time.Second),
 		Retention:            l.duration("TRACELET_ALERTS_RETENTION", 30*day),
 		SpikeCooldown:        l.duration("TRACELET_ALERTS_SPIKE_COOLDOWN", time.Hour),
-		AllowPrivateNetworks: l.bool("TRACELET_ALERTS_ALLOW_PRIVATE_NETWORKS", true),
+		AllowPrivateNetworks: l.bool("TRACELET_ALERTS_ALLOW_PRIVATE_NETWORKS", false),
 	}
 	cfg.SMTP = SMTP{
 		Host:     l.string("TRACELET_SMTP_HOST", ""),

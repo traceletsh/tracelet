@@ -210,7 +210,7 @@ func TestFailures(t *testing.T) {
 	if _, err := s.RunOnce(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if fs.finished[1] != store.DeliveryFailed || fs.reasons[1] != "the channel answered 404 Not Found: no_service" {
+	if fs.finished[1] != store.DeliveryFailed || fs.reasons[1] != "the channel answered 404 Not Found" {
 		t.Errorf("404: %q %q", fs.finished[1], fs.reasons[1])
 	}
 	if at := fs.retries[2]; !at.Equal(s.now().Add(20 * time.Second)) {
