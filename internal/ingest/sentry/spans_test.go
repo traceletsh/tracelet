@@ -239,8 +239,8 @@ func TestKindForOp(t *testing.T) {
 		"cache.get": span.KindClient, "queue.publish": span.KindProducer, "queue.process": span.KindConsumer,
 		"pageload": span.KindInternal, "": span.KindInternal,
 	} {
-		if got := span.KindForOp(op); got != want {
-			t.Errorf("KindForOp(%q) = %q, want %q", op, got, want)
+		if got := kindForOp(op); got != want {
+			t.Errorf("kindForOp(%q) = %q, want %q", op, got, want)
 		}
 	}
 }

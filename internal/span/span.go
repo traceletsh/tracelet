@@ -88,22 +88,6 @@ type Link struct {
 	Attributes map[string]any `json:"attributes,omitempty"`
 }
 
-// KindForOp guesses a span's kind from its Sentry op, for SDKs that do not send one.
-func KindForOp(op string) Kind {
-	switch {
-	case op == "http.server", strings.HasPrefix(op, "rpc.server"), strings.HasPrefix(op, "grpc.server"):
-		return KindServer
-	case op == "http.client", strings.HasPrefix(op, "db"), strings.HasPrefix(op, "cache"),
-		strings.HasPrefix(op, "rpc.client"), strings.HasPrefix(op, "grpc.client"):
-		return KindClient
-	case strings.HasPrefix(op, "queue.publish"), strings.HasPrefix(op, "queue.submit"):
-		return KindProducer
-	case strings.HasPrefix(op, "queue.process"), strings.HasPrefix(op, "queue.task"):
-		return KindConsumer
-	}
-	return KindInternal
-}
-
 // TraceID returns id in the form spans are stored in, if it is a valid trace ID: 32 hex digits,
 // with or without UUID dashes, not all zero.
 func TraceID(id string) (string, bool) {

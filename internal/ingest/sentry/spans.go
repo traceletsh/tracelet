@@ -326,7 +326,7 @@ func finish(s *span.Span, attrs map[string]any) {
 		s.Name = "span"
 	}
 	if !s.Kind.Valid() {
-		s.Kind = span.KindForOp(s.Op)
+		s.Kind = kindForOp(s.Op)
 	}
 	if s.IsSegment {
 		s.SegmentID = s.SpanID
@@ -476,4 +476,20 @@ func nonEmpty(m map[string]any) map[string]any {
 		return nil
 	}
 	return m
+}
+
+// kindForOp guesses a span's kind from its Sentry op, for SDKs that do not send one.
+func kindForOp(op string) span.Kind {
+	switch {
+	case op == "http.server", strings.HasPrefix(op, "rpc.server"), strings.HasPrefix(op, "grpc.server"):
+		return span.KindServer
+	case op == "http.client", strings.HasPrefix(op, "db"), strings.HasPrefix(op, "cache"),
+		strings.HasPrefix(op, "rpc.client"), strings.HasPrefix(op, "grpc.client"):
+		return span.KindClient
+	case strings.HasPrefix(op, "queue.publish"), strings.HasPrefix(op, "queue.submit"):
+		return span.KindProducer
+	case strings.HasPrefix(op, "queue.process"), strings.HasPrefix(op, "queue.task"):
+		return span.KindConsumer
+	}
+	return span.KindInternal
 }
