@@ -74,3 +74,17 @@ func TestFromQueue(t *testing.T) {
 		t.Error("read a payload that is not JSON")
 	}
 }
+
+func TestDecodeFormats(t *testing.T) {
+	stored, err := Encode(&Event{EventID: "a"})
+	if err != nil || stored[0] != formatVersion {
+		t.Fatalf("encoded %x, %v", stored[:1], err)
+	}
+	unversioned := encoder().EncodeAll([]byte(`{"event_id":"b"}`), nil)
+	if e, err := Decode(unversioned); err != nil || e.EventID != "b" {
+		t.Errorf("payload stored before format versions = %+v, %v", e, err)
+	}
+	if _, err := Decode(append([]byte{9}, stored[1:]...)); err == nil || !strings.Contains(err.Error(), "version 9") {
+		t.Errorf("unknown version: %v", err)
+	}
+}

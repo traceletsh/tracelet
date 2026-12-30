@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
+
 	"github.com/traceletsh/tracelet/internal/db"
 	"github.com/traceletsh/tracelet/internal/db/dbtest"
 	"github.com/traceletsh/tracelet/internal/event"
@@ -24,7 +26,13 @@ func TestUpgradeFromV020(t *testing.T) {
 	}
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	ms := at.UnixMilli()
-	payload, err := event.Encode(&event.Event{EventID: "0123456789abcdef0123456789abcdef", Timestamp: at, Level: event.LevelError, Message: "boom"})
+	enc, err := zstd.NewWriter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// v0.2.0 stored events without a format version.
+	legacy := enc.EncodeAll([]byte(`{"event_id":"0123456789abcdef0123456789abcdef","timestamp":"2026-12-01T10:00:00Z","level":"error","message":"boom"}`), nil)
+	payload, err := event.Encode(&event.Event{EventID: "1123456789abcdef0123456789abcdef", Timestamp: at, Level: event.LevelError, Message: "boom"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +58,7 @@ func TestUpgradeFromV020(t *testing.T) {
 			?, ?, 1, 0, 'shop@1.0', 'shop@1.0', 1, ?, ?)`, []any{ms, ms, ms, ms}},
 		{`INSERT INTO issue_hashes (project_id, hash, issue_id, created_at) VALUES (` + project + `, 'h1', ` + issue + `, ?)`, []any{ms}},
 		{`INSERT INTO events (project_id, issue_id, event_id, timestamp, received_at, level, title, release, payload)
-			VALUES (` + project + `, ` + issue + `, '0123456789abcdef0123456789abcdef', ?, ?, 'error', 'ValueError: boom', 'shop@1.0', ?)`, []any{ms, ms, payload}},
+			VALUES (` + project + `, ` + issue + `, '0123456789abcdef0123456789abcdef', ?, ?, 'error', 'ValueError: boom', 'shop@1.0', ?)`, []any{ms, ms, legacy}},
 		{`INSERT INTO issue_hourly (issue_id, hour, count) VALUES (` + issue + `, ?, 1)`, []any{at.Truncate(time.Hour).UnixMilli()}},
 		{`INSERT INTO issue_tags (issue_id, key, value, times_seen, first_seen_at, last_seen_at)
 			VALUES (` + issue + `, 'browser', 'Firefox', 1, ?, ?)`, []any{ms, ms}},
