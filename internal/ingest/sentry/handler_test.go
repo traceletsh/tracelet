@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/health"
 	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/monitor"
 	"github.com/traceletsh/tracelet/internal/queue"
@@ -88,11 +89,24 @@ func (f *fakeMonitors) CheckIn(_ context.Context, _ int64, c monitor.CheckIn, la
 	return c.ID, nil
 }
 
+type fakeHealth struct {
+	mu      sync.Mutex
+	reports []health.Report
+}
+
+func (f *fakeHealth) RecordHealth(_ context.Context, _ int64, reports []health.Report) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reports = append(f.reports, reports...)
+	return nil
+}
+
 type harness struct {
 	keys     *fakeKeys
 	queue    *fakeQueue
 	spans    *fakeSpans
 	monitors *fakeMonitors
+	health   *fakeHealth
 	limiter  *ingest.RateLimiter
 	logs     *bytes.Buffer
 	mux      *http.ServeMux
@@ -112,6 +126,7 @@ func newHarness(t *testing.T) *harness {
 		queue:    &fakeQueue{},
 		spans:    &fakeSpans{},
 		monitors: &fakeMonitors{},
+		health:   &fakeHealth{},
 		limiter:  ingest.NewRateLimiter(),
 		logs:     &bytes.Buffer{},
 		mux:      http.NewServeMux(),
@@ -122,6 +137,7 @@ func newHarness(t *testing.T) *harness {
 		Queue:    h.queue,
 		Spans:    h.spans,
 		Monitors: h.monitors,
+		Health:   h.health,
 		Limits:   testLimits,
 		Logger:   slog.New(slog.NewTextHandler(h.logs, nil)),
 	}).Register(h.mux)

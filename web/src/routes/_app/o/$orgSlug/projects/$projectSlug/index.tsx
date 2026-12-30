@@ -273,6 +273,13 @@ function LatestReleases({ orgSlug, projectSlug }: { orgSlug: string; projectSlug
     <Card className="gap-0 pb-0">
       <CardHeader className="pb-4">
         <CardTitle>Latest releases</CardTitle>
+        <CardAction>
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/o/$orgSlug/releases" params={{ orgSlug }} search={{ project: projectSlug }}>
+              View all <ArrowRight />
+            </Link>
+          </Button>
+        </CardAction>
       </CardHeader>
       <CardContent className="px-0">
         <FormError error={releases.error} />
@@ -281,10 +288,15 @@ function LatestReleases({ orgSlug, projectSlug }: { orgSlug: string; projectSlug
         ) : releases.data?.length ? (
           <ul className="divide-y border-t">
             {releases.data.slice(0, releasesShown).map((r) => (
-              <li key={r.version} className="grid gap-0.5 px-6 py-3">
-                <span className="truncate font-mono text-sm" title={r.version}>
+              <li key={r.version} className="relative grid gap-0.5 px-6 py-3 hover:bg-muted/40">
+                <Link
+                  to="/o/$orgSlug/releases/$projectSlug/$version"
+                  params={{ orgSlug, projectSlug, version: r.version }}
+                  className="truncate font-mono text-sm after:absolute after:inset-0"
+                  title={r.version}
+                >
                   {r.version}
-                </span>
+                </Link>
                 <span
                   className="text-xs text-muted-foreground"
                   title={new Date(r.first_seen_at).toLocaleString()}

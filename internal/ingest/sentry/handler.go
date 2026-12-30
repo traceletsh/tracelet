@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/health"
 	"github.com/traceletsh/tracelet/internal/monitor"
 	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/store"
@@ -43,6 +44,11 @@ type Monitors interface {
 	CheckIn(ctx context.Context, projectID int64, c monitor.CheckIn, latest bool) (string, error)
 }
 
+// Health counts how sessions and requests ended.
+type Health interface {
+	RecordHealth(ctx context.Context, projectID int64, reports []health.Report) error
+}
+
 const defaultMaxSpans = 1000
 
 type Options struct {
@@ -56,7 +62,9 @@ type Options struct {
 	MaxSpans int
 	// Monitors takes check_in items and HTTP check-ins; without it they are dropped.
 	Monitors Monitors
-	Logger   *slog.Logger
+	// Health takes session and sessions items; without it they are dropped.
+	Health Health
+	Logger *slog.Logger
 }
 
 type Handler struct {
@@ -239,8 +247,9 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 		events   []store.QueuedEvent
 		spans    []store.Span
 		checkIns []monitor.CheckIn
+		reports  []health.Report
 	)
-	// Errors, messages and spans are kept; the SDK is told every other item was accepted so
+	// Errors, messages, spans, check-ins and sessions are kept; the SDK is told every other item was accepted so
 	// that it does not retry or warn.
 	for _, item := range env.Items {
 		switch item.Type {
@@ -260,6 +269,15 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 			// A check-in that cannot be read is dropped, so it never costs the errors sent with it.
 			if c, err := checkIn(item.Payload, received, time.Second); err == nil {
 				checkIns = append(checkIns, c)
+			}
+		case "session", "sessions":
+			if h.Health == nil || int64(len(item.Payload)) > h.Limits.MaxEventSize {
+				continue
+			}
+			if item.Type == "sessions" {
+				reports = append(reports, sessionAggregates(req.projectID, item.Payload)...)
+			} else if r, ok := session(req.projectID, item.Payload); ok {
+				reports = append(reports, r)
 			}
 		case "transaction", "span":
 			if h.Spans == nil {
@@ -282,6 +300,11 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 	}
 	if err := h.writeSpans(r.Context(), spans); err != nil {
 		return err
+	}
+	if len(reports) > 0 {
+		if err := h.Health.RecordHealth(r.Context(), req.projectID, reports); err != nil {
+			return err
+		}
 	}
 	for _, c := range checkIns {
 		if _, err := h.recordCheckIn(r.Context(), req, c, false); err != nil {

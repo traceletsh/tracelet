@@ -25,6 +25,7 @@ import { Route as AppOOrgSlugIssuesIndexRouteImport } from './routes/_app/o/$org
 import { Route as AppOOrgSlugIssuesIssueIdRouteImport } from './routes/_app/o/$orgSlug/issues/$issueId'
 import { Route as AppOOrgSlugProjectsIndexRouteImport } from './routes/_app/o/$orgSlug/projects/index'
 import { Route as AppOOrgSlugProjectsProjectSlugRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug'
+import { Route as AppOOrgSlugReleasesIndexRouteImport } from './routes/_app/o/$orgSlug/releases/index'
 import { Route as AppOOrgSlugSettingsIndexRouteImport } from './routes/_app/o/$orgSlug/settings/index'
 import { Route as AppOOrgSlugSettingsAlertsRouteImport } from './routes/_app/o/$orgSlug/settings/alerts'
 import { Route as AppOOrgSlugSettingsAppearanceRouteImport } from './routes/_app/o/$orgSlug/settings/appearance'
@@ -37,6 +38,7 @@ import { Route as AppOOrgSlugProjectsProjectSlugIndexRouteImport } from './route
 import { Route as AppOOrgSlugProjectsProjectSlugSettingsRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/settings'
 import { Route as AppOOrgSlugProjectsProjectSlugSetupRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/setup'
 import { Route as AppOOrgSlugProjectsProjectSlugSourcemapsRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/sourcemaps'
+import { Route as AppOOrgSlugReleasesProjectSlugVersionRouteImport } from './routes/_app/o/$orgSlug/releases/$projectSlug/$version'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -121,6 +123,12 @@ const AppOOrgSlugProjectsProjectSlugRoute =
     path: '/projects/$projectSlug',
     getParentRoute: () => AppOOrgSlugRoute,
   } as any)
+const AppOOrgSlugReleasesIndexRoute =
+  AppOOrgSlugReleasesIndexRouteImport.update({
+    id: '/releases/',
+    path: '/releases/',
+    getParentRoute: () => AppOOrgSlugRoute,
+  } as any)
 const AppOOrgSlugSettingsIndexRoute =
   AppOOrgSlugSettingsIndexRouteImport.update({
     id: '/',
@@ -192,6 +200,12 @@ const AppOOrgSlugProjectsProjectSlugSourcemapsRoute =
     path: '/sourcemaps',
     getParentRoute: () => AppOOrgSlugProjectsProjectSlugRoute,
   } as any)
+const AppOOrgSlugReleasesProjectSlugVersionRoute =
+  AppOOrgSlugReleasesProjectSlugVersionRouteImport.update({
+    id: '/releases/$projectSlug/$version',
+    path: '/releases/$projectSlug/$version',
+    getParentRoute: () => AppOOrgSlugRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -215,11 +229,13 @@ export interface FileRoutesByFullPath {
   '/o/$orgSlug/crons/': typeof AppOOrgSlugCronsIndexRoute
   '/o/$orgSlug/issues/': typeof AppOOrgSlugIssuesIndexRoute
   '/o/$orgSlug/projects/': typeof AppOOrgSlugProjectsIndexRoute
+  '/o/$orgSlug/releases/': typeof AppOOrgSlugReleasesIndexRoute
   '/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
   '/o/$orgSlug/traces/': typeof AppOOrgSlugTracesIndexRoute
   '/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
   '/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/o/$orgSlug/projects/$projectSlug/sourcemaps': typeof AppOOrgSlugProjectsProjectSlugSourcemapsRoute
+  '/o/$orgSlug/releases/$projectSlug/$version': typeof AppOOrgSlugReleasesProjectSlugVersionRoute
   '/o/$orgSlug/projects/$projectSlug/': typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 export interface FileRoutesByTo {
@@ -241,11 +257,13 @@ export interface FileRoutesByTo {
   '/o/$orgSlug/crons': typeof AppOOrgSlugCronsIndexRoute
   '/o/$orgSlug/issues': typeof AppOOrgSlugIssuesIndexRoute
   '/o/$orgSlug/projects': typeof AppOOrgSlugProjectsIndexRoute
+  '/o/$orgSlug/releases': typeof AppOOrgSlugReleasesIndexRoute
   '/o/$orgSlug/settings': typeof AppOOrgSlugSettingsIndexRoute
   '/o/$orgSlug/traces': typeof AppOOrgSlugTracesIndexRoute
   '/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
   '/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/o/$orgSlug/projects/$projectSlug/sourcemaps': typeof AppOOrgSlugProjectsProjectSlugSourcemapsRoute
+  '/o/$orgSlug/releases/$projectSlug/$version': typeof AppOOrgSlugReleasesProjectSlugVersionRoute
   '/o/$orgSlug/projects/$projectSlug': typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 export interface FileRoutesById {
@@ -272,11 +290,13 @@ export interface FileRoutesById {
   '/_app/o/$orgSlug/crons/': typeof AppOOrgSlugCronsIndexRoute
   '/_app/o/$orgSlug/issues/': typeof AppOOrgSlugIssuesIndexRoute
   '/_app/o/$orgSlug/projects/': typeof AppOOrgSlugProjectsIndexRoute
+  '/_app/o/$orgSlug/releases/': typeof AppOOrgSlugReleasesIndexRoute
   '/_app/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
   '/_app/o/$orgSlug/traces/': typeof AppOOrgSlugTracesIndexRoute
   '/_app/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
   '/_app/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/_app/o/$orgSlug/projects/$projectSlug/sourcemaps': typeof AppOOrgSlugProjectsProjectSlugSourcemapsRoute
+  '/_app/o/$orgSlug/releases/$projectSlug/$version': typeof AppOOrgSlugReleasesProjectSlugVersionRoute
   '/_app/o/$orgSlug/projects/$projectSlug/': typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 export interface FileRouteTypes {
@@ -303,11 +323,13 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/crons/'
     | '/o/$orgSlug/issues/'
     | '/o/$orgSlug/projects/'
+    | '/o/$orgSlug/releases/'
     | '/o/$orgSlug/settings/'
     | '/o/$orgSlug/traces/'
     | '/o/$orgSlug/projects/$projectSlug/settings'
     | '/o/$orgSlug/projects/$projectSlug/setup'
     | '/o/$orgSlug/projects/$projectSlug/sourcemaps'
+    | '/o/$orgSlug/releases/$projectSlug/$version'
     | '/o/$orgSlug/projects/$projectSlug/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -329,11 +351,13 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/crons'
     | '/o/$orgSlug/issues'
     | '/o/$orgSlug/projects'
+    | '/o/$orgSlug/releases'
     | '/o/$orgSlug/settings'
     | '/o/$orgSlug/traces'
     | '/o/$orgSlug/projects/$projectSlug/settings'
     | '/o/$orgSlug/projects/$projectSlug/setup'
     | '/o/$orgSlug/projects/$projectSlug/sourcemaps'
+    | '/o/$orgSlug/releases/$projectSlug/$version'
     | '/o/$orgSlug/projects/$projectSlug'
   id:
     | '__root__'
@@ -359,11 +383,13 @@ export interface FileRouteTypes {
     | '/_app/o/$orgSlug/crons/'
     | '/_app/o/$orgSlug/issues/'
     | '/_app/o/$orgSlug/projects/'
+    | '/_app/o/$orgSlug/releases/'
     | '/_app/o/$orgSlug/settings/'
     | '/_app/o/$orgSlug/traces/'
     | '/_app/o/$orgSlug/projects/$projectSlug/settings'
     | '/_app/o/$orgSlug/projects/$projectSlug/setup'
     | '/_app/o/$orgSlug/projects/$projectSlug/sourcemaps'
+    | '/_app/o/$orgSlug/releases/$projectSlug/$version'
     | '/_app/o/$orgSlug/projects/$projectSlug/'
   fileRoutesById: FileRoutesById
 }
@@ -489,6 +515,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOOrgSlugProjectsProjectSlugRouteImport
       parentRoute: typeof AppOOrgSlugRoute
     }
+    '/_app/o/$orgSlug/releases/': {
+      id: '/_app/o/$orgSlug/releases/'
+      path: '/releases'
+      fullPath: '/o/$orgSlug/releases/'
+      preLoaderRoute: typeof AppOOrgSlugReleasesIndexRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
     '/_app/o/$orgSlug/settings/': {
       id: '/_app/o/$orgSlug/settings/'
       path: '/'
@@ -573,6 +606,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOOrgSlugProjectsProjectSlugSourcemapsRouteImport
       parentRoute: typeof AppOOrgSlugProjectsProjectSlugRoute
     }
+    '/_app/o/$orgSlug/releases/$projectSlug/$version': {
+      id: '/_app/o/$orgSlug/releases/$projectSlug/$version'
+      path: '/releases/$projectSlug/$version'
+      fullPath: '/o/$orgSlug/releases/$projectSlug/$version'
+      preLoaderRoute: typeof AppOOrgSlugReleasesProjectSlugVersionRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
   }
 }
 
@@ -631,7 +671,9 @@ interface AppOOrgSlugRouteChildren {
   AppOOrgSlugCronsIndexRoute: typeof AppOOrgSlugCronsIndexRoute
   AppOOrgSlugIssuesIndexRoute: typeof AppOOrgSlugIssuesIndexRoute
   AppOOrgSlugProjectsIndexRoute: typeof AppOOrgSlugProjectsIndexRoute
+  AppOOrgSlugReleasesIndexRoute: typeof AppOOrgSlugReleasesIndexRoute
   AppOOrgSlugTracesIndexRoute: typeof AppOOrgSlugTracesIndexRoute
+  AppOOrgSlugReleasesProjectSlugVersionRoute: typeof AppOOrgSlugReleasesProjectSlugVersionRoute
 }
 
 const AppOOrgSlugRouteChildren: AppOOrgSlugRouteChildren = {
@@ -645,7 +687,10 @@ const AppOOrgSlugRouteChildren: AppOOrgSlugRouteChildren = {
   AppOOrgSlugCronsIndexRoute: AppOOrgSlugCronsIndexRoute,
   AppOOrgSlugIssuesIndexRoute: AppOOrgSlugIssuesIndexRoute,
   AppOOrgSlugProjectsIndexRoute: AppOOrgSlugProjectsIndexRoute,
+  AppOOrgSlugReleasesIndexRoute: AppOOrgSlugReleasesIndexRoute,
   AppOOrgSlugTracesIndexRoute: AppOOrgSlugTracesIndexRoute,
+  AppOOrgSlugReleasesProjectSlugVersionRoute:
+    AppOOrgSlugReleasesProjectSlugVersionRoute,
 }
 
 const AppOOrgSlugRouteWithChildren = AppOOrgSlugRoute._addFileChildren(

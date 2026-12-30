@@ -287,6 +287,9 @@ func (a *API) listIssues(w http.ResponseWriter, r *http.Request, u store.User, m
 	}
 	filter.Environments = scopeValues(params["environment"], "environment", f)
 	filter.Releases = scopeValues(params["release"], "release", f)
+	if v := scopeValues(params["first_release"], "first_release", f); len(v) > 0 {
+		filter.FirstRelease = v[0]
+	}
 	hours := 0
 	if p := params.Get("period"); p != "" {
 		var ok bool

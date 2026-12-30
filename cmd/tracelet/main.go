@@ -144,6 +144,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		TraceRetentionDays: cfg.Traces.RetentionDays,
 		FailedRetention:    cfg.Digest.FailedRetention,
 		AlertRetention:     cfg.Alerts.Retention,
+		SessionTTL:         cfg.Health.SessionTTL,
 		SourceMaps: &artifact.Cleaner{
 			Store: st, Blobs: blobs, Logger: logger, Retention: cfg.SourceMaps.Retention, Expiry: cfg.SourceMaps.UploadExpiry,
 		},
@@ -232,6 +233,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Limits:   cfg.Ingest,
 		MaxSpans: cfg.Traces.MaxSpans,
 		Monitors: monitors,
+		Health:   st,
 		Logger:   logger,
 	})
 

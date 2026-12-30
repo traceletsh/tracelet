@@ -135,6 +135,7 @@ func (a *API) routes(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/overview", a.handle(a.requireProject(a.projectOverview)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/releases", a.handle(a.requireProject(a.listReleases)))
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/releases/{version}", a.handle(a.requireProject(a.getReleaseHealth)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps", a.handle(a.requireProject(a.listBundles)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/setup", a.handle(a.requireProject(a.sourceMapSetup)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/{bundle}/files", a.handle(a.requireProject(a.listBundleFiles)))
@@ -142,6 +143,7 @@ func (a *API) routes(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/v1/organizations/{org}/environments", a.handle(a.requireMember(a.listEnvironments)))
 	mux.Handle("GET /api/v1/organizations/{org}/releases", a.handle(a.requireMember(a.listOrganizationReleases)))
+	mux.Handle("GET /api/v1/organizations/{org}/releases/health", a.handle(a.requireMember(a.listReleaseHealth)))
 	mux.Handle("GET /api/v1/organizations/{org}/issues", a.handle(a.requireMember(a.listIssues)))
 	mux.Handle("GET /api/v1/organizations/{org}/traces", a.handle(a.requireMember(a.listTraces)))
 	mux.Handle("GET /api/v1/organizations/{org}/traces/{trace}", a.handle(a.requireMember(a.getTrace)))

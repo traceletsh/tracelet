@@ -51,6 +51,8 @@ type IssueFilter struct {
 	// Environments and Releases limit the list to issues seen in any of them; empty means any.
 	Environments []string
 	Releases     []string
+	// FirstRelease limits the list to issues first seen in this release; empty means any.
+	FirstRelease string
 	// Since, when set, limits the list to issues seen from then on, and counts their events
 	// and users from then on. It should fall on an hour, as events are counted by the hour.
 	Since time.Time
@@ -173,6 +175,10 @@ func issueConditions(f IssueFilter) ([]string, []any) {
 		for _, l := range f.Levels {
 			args = append(args, l)
 		}
+	}
+	if f.FirstRelease != "" {
+		where = append(where, "i.first_release = ?")
+		args = append(args, f.FirstRelease)
 	}
 	switch {
 	case f.Unassigned:

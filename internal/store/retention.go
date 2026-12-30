@@ -17,11 +17,13 @@ type RetentionResult struct {
 	Events   int64
 	Issues   int64
 	CheckIns int64
+	// Health counts rows of release health removed.
+	Health int64
 }
 
 // ApplyRetention deletes what each organization no longer keeps: events received more than its
 // retention (or defaultDays) ago, issues not seen in that time with all they hold, hourly
-// counts and cron runs older than that, and events beyond maxPerIssue per issue, oldest first. Issue counts
+// counts, cron runs and release health older than that, and events beyond maxPerIssue per issue, oldest first. Issue counts
 // such as times_seen are kept.
 func (s *Store) ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int) (RetentionResult, error) {
 	var res RetentionResult
@@ -60,6 +62,20 @@ func (s *Store) ApplyRetention(ctx context.Context, defaultDays, maxPerIssue int
 		res.CheckIns += n
 		if err != nil {
 			return res, err
+		}
+		for _, del := range []string{
+			`DELETE FROM health_buckets WHERE id IN (
+				SELECT h.id FROM health_buckets h JOIN projects p ON p.id = h.project_id
+				WHERE p.organization_id = ? AND h.hour < ? LIMIT ?)`,
+			`DELETE FROM health_users WHERE id IN (
+				SELECT h.id FROM health_users h JOIN projects p ON p.id = h.project_id
+				WHERE p.organization_id = ? AND h.day < ? LIMIT ?)`,
+		} {
+			n, err = s.deleteChunks(ctx, del, orgID, cutoff)
+			res.Health += n
+			if err != nil {
+				return res, err
+			}
 		}
 		_, err = s.deleteChunks(ctx, `
 			DELETE FROM issue_hourly WHERE (issue_id, hour) IN (

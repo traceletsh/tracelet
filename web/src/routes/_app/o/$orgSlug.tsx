@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Plus,
+  Rocket,
   Settings,
   Waypoints,
 } from 'lucide-react'
@@ -150,6 +151,21 @@ function Breadcrumb() {
       ),
     )
     if (slug) crumbs.push(<MonitorName orgSlug={org.slug} id={slug} />)
+  } else if (section === 'releases') {
+    crumbs.push(
+      slug ? (
+        <Link
+          to="/o/$orgSlug/releases"
+          params={{ orgSlug: org.slug }}
+          className="hover:text-foreground"
+        >
+          Releases
+        </Link>
+      ) : (
+        'Releases'
+      ),
+    )
+    if (slug && sub) crumbs.push(<span className="font-mono">{decodeURIComponent(sub)}</span>)
   } else if (section === 'projects') {
     crumbs.push(
       slug ? (
@@ -228,6 +244,7 @@ function AppSidebar() {
   const inIssues = pathname.startsWith(`${base}/issues`)
   const inTraces = pathname.startsWith(`${base}/traces`)
   const inCrons = pathname.startsWith(`${base}/crons`)
+  const inReleases = pathname.startsWith(`${base}/releases`)
 
   return (
     <Sidebar collapsible="icon">
@@ -272,6 +289,19 @@ function AppSidebar() {
                   <Link to="/o/$orgSlug/crons" params={{ orgSlug: org.slug }}>
                     <AlarmClock />
                     <span>Crons</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  tooltip="Releases"
+                  className={navItem}
+                  isActive={inReleases}
+                >
+                  <Link to="/o/$orgSlug/releases" params={{ orgSlug: org.slug }}>
+                    <Rocket />
+                    <span>Releases</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

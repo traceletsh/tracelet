@@ -39,6 +39,7 @@ type Config struct {
 	Retention     Retention
 	Traces        Traces
 	Monitors      Monitors
+	Health        Health
 	Storage       Storage
 	SourceMaps    SourceMaps
 	LogLevel      slog.Level
@@ -222,6 +223,13 @@ type Traces struct {
 	MaxSpans int
 }
 
+// Health tunes release health.
+type Health struct {
+	// SessionTTL is how long a session is remembered after its last report, so its updates
+	// count once. A report after that counts as a new session.
+	SessionTTL time.Duration
+}
+
 // Monitors tunes cron monitoring.
 type Monitors struct {
 	// CheckInterval is how often missed runs and runs past their maximum runtime are looked for.
@@ -366,6 +374,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		MaxSpans:      l.positiveInt("TRACELET_TRACES_MAX_SPANS", 1000),
 	}
 
+	cfg.Health = Health{SessionTTL: l.duration("TRACELET_HEALTH_SESSION_TTL", 24*time.Hour)}
 	cfg.Monitors = Monitors{
 		CheckInterval: l.duration("TRACELET_MONITORS_CHECK_INTERVAL", 30*time.Second),
 		MaxPerProject: l.positiveInt("TRACELET_MONITORS_MAX_PER_PROJECT", 100),
