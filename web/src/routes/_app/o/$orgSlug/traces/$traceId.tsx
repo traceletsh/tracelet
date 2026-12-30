@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Check, CircleAlert, Copy, TriangleAlert } from 'lucide-react'
 import { useMemo } from 'react'
 import { useCopy } from '@/components/copy-field'
@@ -7,7 +7,7 @@ import { EmptyNote } from '@/components/empty-state'
 import { TraceLogs } from '@/components/logs/trace-logs'
 import { ErrorList, SpanDetails, Waterfall } from '@/components/traces/waterfall'
 import { Button } from '@/components/ui/button'
-import { isApiError } from '@/lib/api'
+import { ensureFound } from '@/lib/preload'
 import { formatDateTime } from '@/lib/time'
 import { formatDuration, projectColor, traceQuery, waterfall } from '@/lib/traces'
 import { cn } from '@/lib/utils'
@@ -17,14 +17,7 @@ export const Route = createFileRoute('/_app/o/$orgSlug/traces/$traceId')({
     span: typeof search.span === 'string' && search.span ? search.span : undefined,
   }),
   loader: async ({ context, params }) => {
-    try {
-      await context.queryClient.ensureQueryData(traceQuery(params.orgSlug, params.traceId))
-    } catch (err) {
-      if (isApiError(err, 'not_found')) {
-        throw redirect({ to: '/o/$orgSlug/traces', params: { orgSlug: params.orgSlug } })
-      }
-      throw err
-    }
+    await ensureFound(context.queryClient, traceQuery(params.orgSlug, params.traceId))
   },
   component: TracePage,
 })

@@ -28,7 +28,7 @@ import {
   type Run,
   updateMonitor,
 } from '@/lib/monitors'
-import { preload } from '@/lib/preload'
+import { ensureFound, preload } from '@/lib/preload'
 import { formatDateTime, timeAgo, timeUntil } from '@/lib/time'
 import { formatDuration } from '@/lib/traces'
 
@@ -41,7 +41,7 @@ export const Route = createFileRoute('/_app/o/$orgSlug/crons/$monitorId')({
   }),
   loader: ({ context, params }) =>
     Promise.all([
-      context.queryClient.ensureQueryData(monitorQuery(params.orgSlug, params.monitorId)),
+      ensureFound(context.queryClient, monitorQuery(params.orgSlug, params.monitorId)),
       preload(context.queryClient, monitorSetupQuery(params.orgSlug, params.monitorId)),
     ]),
   component: MonitorPage,

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Braces,
@@ -47,7 +47,6 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { isApiError } from '@/lib/api'
 import {
   type EventData,
   type IssueEvent,
@@ -57,7 +56,7 @@ import {
   snoozeText,
   splitTitle,
 } from '@/lib/issues'
-import { preload } from '@/lib/preload'
+import { ensureFound, preload } from '@/lib/preload'
 import { issueTagsQuery, orderFacets } from '@/lib/tags'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -73,14 +72,7 @@ export const Route = createFileRoute('/_app/o/$orgSlug/issues/$issueId')({
       issueEventQuery(params.orgSlug, params.issueId, deps.event),
       issueTagsQuery(params.orgSlug, params.issueId),
     )
-    try {
-      await context.queryClient.ensureQueryData(issueQuery(params.orgSlug, params.issueId))
-    } catch (err) {
-      if (isApiError(err, 'not_found')) {
-        throw redirect({ to: '/o/$orgSlug/issues', params: { orgSlug: params.orgSlug } })
-      }
-      throw err
-    }
+    await ensureFound(context.queryClient, issueQuery(params.orgSlug, params.issueId))
     await event
   },
   component: IssuePage,

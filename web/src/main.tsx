@@ -2,6 +2,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { NotFound, RouteError } from './components/route-status'
 import { isApiError } from './lib/api'
 import { meQuery } from './lib/auth'
 import { watchTheme } from './lib/theme'
@@ -37,6 +38,8 @@ const router = createRouter({
   // React Query decides when data is stale, so loaders always run and use its cache.
   defaultPreloadStaleTime: 0,
   scrollRestoration: true,
+  defaultErrorComponent: RouteError,
+  defaultNotFoundComponent: NotFound,
 })
 
 declare module '@tanstack/react-router' {

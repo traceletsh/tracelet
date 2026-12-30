@@ -12,6 +12,7 @@ import { EnvironmentFilter, PeriodFilter } from '@/components/scope-filters'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatCount, listParam, splitTitle } from '@/lib/issues'
+import { ensureFound } from '@/lib/preload'
 import {
   defaultHealthPeriod,
   delta,
@@ -40,7 +41,8 @@ export const Route = createFileRoute('/_app/o/$orgSlug/releases/$projectSlug/$ve
   },
   loaderDeps: ({ search }) => parseReleaseFilters(search),
   loader: ({ context, params, deps }) =>
-    context.queryClient.ensureQueryData(
+    ensureFound(
+      context.queryClient,
       releaseDetailQuery(params.orgSlug, params.projectSlug, params.version, deps),
     ),
   component: ReleasePage,

@@ -1,25 +1,17 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { PageTransition } from '@/components/page-transition'
 import { PlatformIcon } from '@/components/platform-icon'
 import { TabNav, tabLinkClass } from '@/components/tab-nav'
-import { isApiError } from '@/lib/api'
-import { preload } from '@/lib/preload'
+import { ensureFound, preload } from '@/lib/preload'
 import { platformLabel, projectKeysQuery, projectQuery } from '@/lib/projects'
 import { usesSourceMaps } from '@/lib/sourcemaps'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug')({
   loader: async ({ context, params }) => {
     const keys = preload(context.queryClient, projectKeysQuery(params.orgSlug, params.projectSlug))
-    try {
-      await context.queryClient.ensureQueryData(projectQuery(params.orgSlug, params.projectSlug))
-      await keys
-    } catch (err) {
-      if (isApiError(err, 'not_found')) {
-        throw redirect({ to: '/o/$orgSlug/projects', params: { orgSlug: params.orgSlug } })
-      }
-      throw err
-    }
+    await ensureFound(context.queryClient, projectQuery(params.orgSlug, params.projectSlug))
+    await keys
   },
   component: ProjectLayout,
 })
