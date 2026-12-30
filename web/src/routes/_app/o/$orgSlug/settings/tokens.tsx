@@ -33,11 +33,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { api } from '@/lib/api'
 import { canManage, meQuery, type Organization } from '@/lib/auth'
 import { preload } from '@/lib/preload'
 import { timeAgo } from '@/lib/time'
-import { describeExpiry, expiryOptions, isExpired, type Token, tokensQuery } from '@/lib/tokens'
+import {
+  createToken,
+  describeExpiry,
+  expiryOptions,
+  isExpired,
+  revokeToken,
+  type Token,
+  tokensQuery,
+} from '@/lib/tokens'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/tokens')({
@@ -72,7 +79,7 @@ function TokensCard({ org }: { org: Organization }) {
   const [revoking, setRevoking] = useState<Token | null>(null)
   const refresh = () => queryClient.invalidateQueries({ queryKey: tokensQuery(org.slug).queryKey })
   const revoke = useMutation({
-    mutationFn: (t: Token) => api<void>('DELETE', `/organizations/${org.slug}/tokens/${t.id}`),
+    mutationFn: (t: Token) => revokeToken(org.slug, t.id),
     onSuccess: async () => {
       toast.success(`${revoking?.name} was revoked.`)
       setRevoking(null)
@@ -172,10 +179,7 @@ function CreateTokenDialog({
   const [expiry, setExpiry] = useState('365')
   const create = useMutation({
     mutationFn: (name: string) =>
-      api<Token>('POST', `/organizations/${org.slug}/tokens`, {
-        name,
-        expires_in_days: expiryOptions.find((o) => o.value === expiry)?.days ?? null,
-      }),
+      createToken(org.slug, name, expiryOptions.find((o) => o.value === expiry)?.days ?? null),
     onSuccess: onCreated,
   })
   const created = create.data

@@ -39,3 +39,14 @@ export function describeExpiry(expiresAt: string | null, now: Date = new Date())
 export function isExpired(t: Token, now: Date = new Date()): boolean {
   return t.expires_at !== null && new Date(t.expires_at) <= now
 }
+
+export function createToken(orgSlug: string, name: string, expiresInDays: number | null) {
+  return api<Token>('POST', `/organizations/${orgSlug}/tokens`, {
+    name,
+    expires_in_days: expiresInDays,
+  })
+}
+
+export function revokeToken(orgSlug: string, id: number) {
+  return api<void>('DELETE', `/organizations/${orgSlug}/tokens/${id}`)
+}

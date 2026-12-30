@@ -2,14 +2,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Field, FormError, formValues } from '@/components/form'
 import { Button } from '@/components/ui/button'
-import { api } from '@/lib/api'
-import { meQuery, type Organization } from '@/lib/auth'
+import { meQuery } from '@/lib/auth'
+import { createOrganization } from '@/lib/organizations'
 
 export function CreateOrganizationForm() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const create = useMutation({
-    mutationFn: (body: Record<string, string>) => api<Organization>('POST', '/organizations', body),
+    mutationFn: createOrganization,
     onSuccess: async (org) => {
       await queryClient.invalidateQueries({ queryKey: meQuery.queryKey })
       await navigate({ to: '/o/$orgSlug', params: { orgSlug: org.slug } })

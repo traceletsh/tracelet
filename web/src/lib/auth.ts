@@ -90,3 +90,20 @@ export function usePasswordHint() {
   const { data } = useQuery(instanceQuery)
   return data ? `At least ${data.password_min_length} characters.` : undefined
 }
+
+export function logIn(body: Record<string, string>) {
+  return api<Me>('POST', '/auth/login', body)
+}
+
+export function signUp(body: Record<string, string>) {
+  return api<Me>('POST', '/auth/signup', body)
+}
+
+export function logout() {
+  return api<void>('POST', '/auth/logout')
+}
+
+// setUpInstance creates the first account and organization of a new instance.
+export function setUpInstance(body: Record<string, string>) {
+  return api<Me>('POST', '/setup', body)
+}

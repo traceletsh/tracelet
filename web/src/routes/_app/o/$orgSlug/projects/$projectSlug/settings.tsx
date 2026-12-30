@@ -44,9 +44,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { api } from '@/lib/api'
 import { canManage } from '@/lib/auth'
 import {
+  createProjectKey,
+  deleteProject,
+  deleteProjectKey,
   describeRateLimit,
   type Platform,
   type Project,
@@ -59,6 +61,8 @@ import {
   type RateLimitField,
   rateLimitKinds,
   rateLimitWindows,
+  updateProject,
+  updateProjectKey,
 } from '@/lib/projects'
 import { useProject } from '../$projectSlug'
 
@@ -94,8 +98,7 @@ function GeneralCard({
   const [platform, setPlatform] = useState<Platform>(project.platform)
   const [dirty, setDirty] = useState(false)
   const update = useMutation({
-    mutationFn: (body: Record<string, string>) =>
-      api<Project>('PATCH', `/organizations/${orgSlug}/projects/${project.slug}`, body),
+    mutationFn: (body: Record<string, string>) => updateProject(orgSlug, project.slug, body),
     onSuccess: async (p) => {
       setDirty(false)
       queryClient.setQueryData(projectQuery(orgSlug, p.slug).queryKey, p)
@@ -214,10 +217,7 @@ function ScrubbingCard({
 }) {
   const queryClient = useQueryClient()
   const update = useMutation({
-    mutationFn: (on: boolean) =>
-      api<Project>('PATCH', `/organizations/${orgSlug}/projects/${project.slug}`, {
-        scrub_data: on,
-      }),
+    mutationFn: (on: boolean) => updateProject(orgSlug, project.slug, { scrub_data: on }),
     onSuccess: (p) => {
       queryClient.setQueryData(projectQuery(orgSlug, p.slug).queryKey, p)
       toast.success(p.scrub_data ? 'Secrets are scrubbed now.' : 'Secrets are kept now.')
@@ -266,7 +266,6 @@ function KeysCard({
   const [labelling, setLabelling] = useState<ProjectKey | 'new' | null>(null)
   const [limiting, setLimiting] = useState<ProjectKey | null>(null)
   const [deleting, setDeleting] = useState<ProjectKey | null>(null)
-  const base = `/organizations/${orgSlug}/projects/${project.slug}/keys`
   // Setup snippets have the active key filled in.
   const refresh = () =>
     Promise.all([
@@ -279,7 +278,7 @@ function KeysCard({
 
   const toggle = useMutation({
     mutationFn: (k: ProjectKey) =>
-      api<ProjectKey>('PATCH', `${base}/${k.id}`, { is_active: !k.is_active }),
+      updateProjectKey(orgSlug, project.slug, k.id, { is_active: !k.is_active }),
     onSuccess: (k) =>
       toast.success(
         k.is_active ? `${k.label} is on again.` : `${k.label} is off. Its DSN stops working.`,
@@ -287,7 +286,7 @@ function KeysCard({
     onSettled: refresh,
   })
   const remove = useMutation({
-    mutationFn: (k: ProjectKey) => api<void>('DELETE', `${base}/${k.id}`),
+    mutationFn: (k: ProjectKey) => deleteProjectKey(orgSlug, project.slug, k.id),
     onSuccess: async () => {
       toast.success(`${deleting?.label} was deleted.`)
       setDeleting(null)
@@ -378,13 +377,15 @@ function KeysCard({
       </CardContent>
       <KeyLabelDialog
         target={labelling}
-        base={base}
+        orgSlug={orgSlug}
+        projectSlug={project.slug}
         onClose={() => setLabelling(null)}
         onSaved={refresh}
       />
       <RateLimitDialog
         target={limiting}
-        base={base}
+        orgSlug={orgSlug}
+        projectSlug={project.slug}
         onClose={() => setLimiting(null)}
         onSaved={refresh}
       />
@@ -405,12 +406,14 @@ function KeysCard({
 // KeyLabelDialog creates a key ('new') or renames an existing one.
 function KeyLabelDialog({
   target,
-  base,
+  orgSlug,
+  projectSlug,
   onClose,
   onSaved,
 }: {
   target: ProjectKey | 'new' | null
-  base: string
+  orgSlug: string
+  projectSlug: string
   onClose: () => void
   onSaved: () => Promise<unknown>
 }) {
@@ -418,8 +421,8 @@ function KeyLabelDialog({
   const save = useMutation({
     mutationFn: (label: string) =>
       creating
-        ? api<ProjectKey>('POST', base, { label })
-        : api<ProjectKey>('PATCH', `${base}/${(target as ProjectKey).id}`, { label }),
+        ? createProjectKey(orgSlug, projectSlug, label)
+        : updateProjectKey(orgSlug, projectSlug, (target as ProjectKey).id, { label }),
     onSuccess: async (k) => {
       toast.success(creating ? `Key ${k.label} created.` : `Key renamed to ${k.label}.`)
       onClose()
@@ -477,12 +480,14 @@ function KeyLabelDialog({
 
 function RateLimitDialog({
   target,
-  base,
+  orgSlug,
+  projectSlug,
   onClose,
   onSaved,
 }: {
   target: ProjectKey | null
-  base: string
+  orgSlug: string
+  projectSlug: string
   onClose: () => void
   onSaved: () => Promise<unknown>
 }) {
@@ -493,7 +498,8 @@ function RateLimitDialog({
           <RateLimitForm
             key={target.id}
             target={target}
-            base={base}
+            orgSlug={orgSlug}
+            projectSlug={projectSlug}
             onClose={onClose}
             onSaved={onSaved}
           />
@@ -505,12 +511,14 @@ function RateLimitDialog({
 
 function RateLimitForm({
   target,
-  base,
+  orgSlug,
+  projectSlug,
   onClose,
   onSaved,
 }: {
   target: ProjectKey
-  base: string
+  orgSlug: string
+  projectSlug: string
   onClose: () => void
   onSaved: () => Promise<unknown>
 }) {
@@ -521,7 +529,7 @@ function RateLimitForm({
   })
   const save = useMutation({
     mutationFn: (limits: Record<RateLimitField, RateLimit | null>) =>
-      api<ProjectKey>('PATCH', `${base}/${target.id}`, limits),
+      updateProjectKey(orgSlug, projectSlug, target.id, limits),
     onSuccess: async (k) => {
       toast.success(`Rate limits of ${k.label} saved.`)
       onClose()
@@ -611,7 +619,7 @@ function DeleteCard({ orgSlug, project }: { orgSlug: string; project: Project })
   const [confirming, setConfirming] = useState(false)
   const [typed, setTyped] = useState('')
   const remove = useMutation({
-    mutationFn: () => api<void>('DELETE', `/organizations/${orgSlug}/projects/${project.slug}`),
+    mutationFn: () => deleteProject(orgSlug, project.slug),
     onSuccess: async () => {
       toast.success(`${project.name} was deleted.`)
       await navigate({ to: '/o/$orgSlug/projects', params: { orgSlug } })

@@ -57,16 +57,22 @@ import {
   channelNames,
   channelsQuery,
   channelTarget,
+  createChannel,
+  createRule,
+  deleteChannel,
+  deleteRule,
   describeScope,
   describeTriggers,
   mailtoURL,
   type Rule,
   recipients,
   rulesQuery,
-  type TestResult,
+  testChannel,
+  updateChannel,
+  updateRule,
   webhookVerificationQuery,
 } from '@/lib/alerts'
-import { ApiError, api } from '@/lib/api'
+import { ApiError } from '@/lib/api'
 import { canManage, instanceQuery, meQuery, type Organization } from '@/lib/auth'
 import { preload } from '@/lib/preload'
 import { type Project, projectsQuery } from '@/lib/projects'
@@ -169,8 +175,7 @@ function ChannelsCard({ org }: { org: Organization }) {
       queryClient.invalidateQueries({ queryKey: rulesQuery(org.slug).queryKey }),
     ])
   const test = useMutation({
-    mutationFn: (c: Channel) =>
-      api<TestResult>('POST', `/organizations/${org.slug}/alerts/channels/${c.id}/test`),
+    mutationFn: (c: Channel) => testChannel(org.slug, c.id),
     onSuccess: (res, c) =>
       res.ok
         ? toast.success(`Test alert sent to ${c.name}.`)
@@ -178,8 +183,7 @@ function ChannelsCard({ org }: { org: Organization }) {
     onError: (err) => toast.error(err.message),
   })
   const remove = useMutation({
-    mutationFn: (c: Channel) =>
-      api<void>('DELETE', `/organizations/${org.slug}/alerts/channels/${c.id}`),
+    mutationFn: (c: Channel) => deleteChannel(org.slug, c.id),
     onSuccess: async () => {
       toast.success(`${deleting?.name} was removed.`)
       setDeleting(null)
@@ -298,8 +302,8 @@ function ChannelDialog({
   const save = useMutation({
     mutationFn: (body: Record<string, string>) =>
       editing
-        ? api<Channel>('PATCH', `/organizations/${org.slug}/alerts/channels/${editing.id}`, body)
-        : api<Channel>('POST', `/organizations/${org.slug}/alerts/channels`, { ...body, kind }),
+        ? updateChannel(org.slug, editing.id, body)
+        : createChannel(org.slug, { ...body, kind }),
     onSuccess: async (c) => {
       await onSaved()
       if (editing || c.kind !== 'webhook') {
@@ -464,16 +468,13 @@ function RulesCard({ org }: { org: Organization }) {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: rulesQuery(org.slug).queryKey })
   const toggle = useMutation({
-    mutationFn: (r: Rule) =>
-      api<Rule>('PATCH', `/organizations/${org.slug}/alerts/rules/${r.id}`, {
-        enabled: !r.enabled,
-      }),
+    mutationFn: (r: Rule) => updateRule(org.slug, r.id, { enabled: !r.enabled }),
     onSuccess: (r) => toast.success(r.enabled ? `${r.name} is on.` : `${r.name} is paused.`),
     onError: (err) => toast.error(err.message),
     onSettled: refresh,
   })
   const remove = useMutation({
-    mutationFn: (r: Rule) => api<void>('DELETE', `/organizations/${org.slug}/alerts/rules/${r.id}`),
+    mutationFn: (r: Rule) => deleteRule(org.slug, r.id),
     onSuccess: async () => {
       toast.success(`${deleting?.name} was deleted.`)
       setDeleting(null)
@@ -627,9 +628,7 @@ function RuleDialog({
         }),
         channel_ids: selected,
       }
-      return rule
-        ? api<Rule>('PATCH', `/organizations/${org.slug}/alerts/rules/${rule.id}`, body)
-        : api<Rule>('POST', `/organizations/${org.slug}/alerts/rules`, body)
+      return rule ? updateRule(org.slug, rule.id, body) : createRule(org.slug, body)
     },
     onSuccess: async (r) => {
       await onSaved()

@@ -16,9 +16,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { api } from '@/lib/api'
 import { canManage, meQuery, type Organization } from '@/lib/auth'
-import { membersQuery } from '@/lib/organizations'
+import { completeOnboarding, membersQuery } from '@/lib/organizations'
 import { preload } from '@/lib/preload'
 import { projectsQuery } from '@/lib/projects'
 
@@ -75,7 +74,7 @@ function GettingStarted({ org }: { org: Organization }) {
   const members = useQuery(membersQuery(org.slug))
   const [hiding, setHiding] = useState(false)
   const hide = useMutation({
-    mutationFn: () => api<void>('POST', `/organizations/${org.slug}/onboarding/complete`),
+    mutationFn: () => completeOnboarding(org.slug),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: meQuery.queryKey })
       setHiding(false)

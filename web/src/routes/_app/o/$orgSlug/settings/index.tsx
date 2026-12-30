@@ -14,9 +14,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { api } from '@/lib/api'
 import { canManage, meQuery, type Organization, useMe } from '@/lib/auth'
-import { isOnlyOwner, membersQuery } from '@/lib/organizations'
+import { isOnlyOwner, membersQuery, removeMember, updateOrganization } from '@/lib/organizations'
 import { preload } from '@/lib/preload'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/')({
@@ -40,8 +39,7 @@ function OrganizationCard({ org }: { org: Organization }) {
   const editable = canManage(org.role)
   const [dirty, setDirty] = useState(false)
   const update = useMutation({
-    mutationFn: (body: Record<string, string>) =>
-      api<Organization>('PATCH', `/organizations/${org.slug}`, body),
+    mutationFn: (body: Record<string, string>) => updateOrganization(org.slug, body),
     onSuccess: async (o) => {
       setDirty(false)
       toast.success('Organization saved.')
@@ -119,7 +117,7 @@ function LeaveCard({ org }: { org: Organization }) {
   const members = useQuery(membersQuery(org.slug))
   const [confirming, setConfirming] = useState(false)
   const leave = useMutation({
-    mutationFn: () => api<void>('DELETE', `/organizations/${org.slug}/members/${me.user.id}`),
+    mutationFn: () => removeMember(org.slug, me.user.id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: meQuery.queryKey })
       await navigate({ to: '/' })

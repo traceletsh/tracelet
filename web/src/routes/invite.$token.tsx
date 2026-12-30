@@ -3,16 +3,8 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AuthLayout } from '@/components/auth-layout'
 import { Field, FormError, formValues } from '@/components/form'
 import { Button } from '@/components/ui/button'
-import { api } from '@/lib/api'
-import { meQuery, type Role, usePasswordHint } from '@/lib/auth'
-
-interface InviteInfo {
-  organization: { slug: string; name: string }
-  email: string
-  role: Role
-  invited_by_name: string
-  user_exists: boolean
-}
+import { meQuery, usePasswordHint } from '@/lib/auth'
+import { acceptInvite, inviteQuery } from '@/lib/organizations'
 
 export const Route = createFileRoute('/invite/$token')({
   component: InvitePage,
@@ -20,11 +12,7 @@ export const Route = createFileRoute('/invite/$token')({
 
 function InvitePage() {
   const { token } = Route.useParams()
-  const invite = useQuery({
-    queryKey: ['invite', token],
-    queryFn: () => api<InviteInfo>('GET', `/invites/${token}`),
-    retry: false,
-  })
+  const invite = useQuery(inviteQuery(token))
   const me = useQuery(meQuery)
 
   if (invite.isPending || me.isPending) {
@@ -91,8 +79,7 @@ function Accept({ token, createAccount = false }: { token: string; createAccount
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const accept = useMutation({
-    mutationFn: (body?: Record<string, string>) =>
-      api<{ organization: { slug: string } }>('POST', `/invites/${token}/accept`, body),
+    mutationFn: (body?: Record<string, string>) => acceptInvite(token, body),
     onSuccess: async ({ organization }) => {
       await queryClient.invalidateQueries({ queryKey: meQuery.queryKey })
       await navigate({ to: '/o/$orgSlug', params: { orgSlug: organization.slug } })

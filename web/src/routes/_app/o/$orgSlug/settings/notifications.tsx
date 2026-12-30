@@ -15,10 +15,13 @@ import {
 } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import type { TestResult } from '@/lib/alerts'
-import { api } from '@/lib/api'
 import { instanceQuery, meQuery } from '@/lib/auth'
-import { describeSchedule, type Notifications, notificationsQuery } from '@/lib/notifications'
+import {
+  describeSchedule,
+  notificationsQuery,
+  previewWeeklySummary,
+  setWeeklySummary,
+} from '@/lib/notifications'
 import { preload } from '@/lib/preload'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/notifications')({
@@ -34,10 +37,7 @@ function NotificationSettings() {
   const me = useQuery(meQuery).data
   const settings = useQuery(notificationsQuery(org.slug))
   const update = useMutation({
-    mutationFn: (on: boolean) =>
-      api<Notifications>('PATCH', `/organizations/${org.slug}/notifications`, {
-        weekly_summary: on,
-      }),
+    mutationFn: (on: boolean) => setWeeklySummary(org.slug, on),
     onSuccess: (n) => {
       queryClient.setQueryData(notificationsQuery(org.slug).queryKey, n)
       toast.success(n.weekly_summary ? 'Weekly summary is on.' : 'Weekly summary is off.')
@@ -45,8 +45,7 @@ function NotificationSettings() {
     onError: (err) => toast.error(err.message),
   })
   const preview = useMutation({
-    mutationFn: () =>
-      api<TestResult>('POST', `/organizations/${org.slug}/notifications/weekly-summary/preview`),
+    mutationFn: () => previewWeeklySummary(org.slug),
     onSuccess: (res) =>
       res.ok
         ? toast.success(`Last week's summary was sent to ${me?.user.email}.`)

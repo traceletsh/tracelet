@@ -35,9 +35,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
-import { api } from '@/lib/api'
 import { canAssign, canManage, meQuery, type Organization, type Role, useMe } from '@/lib/auth'
-import { type Invite, invitesQuery, type Member, membersQuery } from '@/lib/organizations'
+import {
+  createInvite,
+  invitesQuery,
+  type Member,
+  membersQuery,
+  removeMember,
+  revokeInvite,
+  setMemberRole,
+} from '@/lib/organizations'
 import { preload } from '@/lib/preload'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/settings/members')({
@@ -78,14 +85,13 @@ function MembersCard({ org }: { org: Organization }) {
     ])
   const changeRole = useMutation({
     mutationFn: ({ userId, role }: { userId: number; role: Role }) =>
-      api<Member>('PATCH', `/organizations/${org.slug}/members/${userId}`, { role }),
+      setMemberRole(org.slug, userId, role),
     onSuccess: (m) =>
       toast.success(`${m.name} is now ${m.role === 'admin' ? 'an' : 'a'} ${m.role}.`),
     onSettled: refresh,
   })
   const remove = useMutation({
-    mutationFn: (userId: number) =>
-      api<void>('DELETE', `/organizations/${org.slug}/members/${userId}`),
+    mutationFn: (userId: number) => removeMember(org.slug, userId),
     onSuccess: async () => {
       toast.success(`${removing?.name} was removed from ${org.name}.`)
       setRemoving(null)
@@ -187,8 +193,7 @@ function InviteDialog({ org }: { org: Organization }) {
   const [open, setOpen] = useState(false)
   const [role, setRole] = useState<Role>('member')
   const invite = useMutation({
-    mutationFn: (body: Record<string, string>) =>
-      api<{ invite: Invite; url: string }>('POST', `/organizations/${org.slug}/invites`, body),
+    mutationFn: (body: Record<string, string>) => createInvite(org.slug, body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: invitesQuery(org.slug).queryKey }),
   })
 
@@ -279,7 +284,7 @@ function InvitesCard({ org }: { org: Organization }) {
   const queryClient = useQueryClient()
   const invites = useQuery(invitesQuery(org.slug))
   const revoke = useMutation({
-    mutationFn: (id: number) => api<void>('DELETE', `/organizations/${org.slug}/invites/${id}`),
+    mutationFn: (id: number) => revokeInvite(org.slug, id),
     onSuccess: () => toast.success('Invite revoked. Its link no longer works.'),
     onSettled: () => queryClient.invalidateQueries({ queryKey: invitesQuery(org.slug).queryKey }),
   })

@@ -1,4 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
+import type { TestResult } from './alerts'
 import { api } from './api'
 import type { Weekday } from './auth'
 
@@ -44,4 +45,15 @@ export function describeSchedule(
   const utc = `${weekday('UTC')}s at ${time('UTC')} UTC`
   const local = `${weekday(zone)} ${time(zone)}`
   return local === `${weekday('UTC')} ${time('UTC')}` ? utc : `${utc} (${local} your time)`
+}
+
+export function setWeeklySummary(orgSlug: string, on: boolean) {
+  return api<Notifications>('PATCH', `/organizations/${orgSlug}/notifications`, {
+    weekly_summary: on,
+  })
+}
+
+// previewWeeklySummary sends last week's summary to the signed-in user.
+export function previewWeeklySummary(orgSlug: string) {
+  return api<TestResult>('POST', `/organizations/${orgSlug}/notifications/weekly-summary/preview`)
 }

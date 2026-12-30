@@ -108,3 +108,35 @@ export function projectKeysQuery(orgSlug: string, projectSlug: string) {
       api<ProjectKey[]>('GET', `/organizations/${orgSlug}/projects/${projectSlug}/keys`),
   })
 }
+
+const projectBase = (orgSlug: string, projectSlug: string) =>
+  `/organizations/${orgSlug}/projects/${projectSlug}`
+
+export function createProject(orgSlug: string, body: Record<string, string>) {
+  return api<Project>('POST', `/organizations/${orgSlug}/projects`, body)
+}
+
+export function updateProject(orgSlug: string, projectSlug: string, body: Record<string, unknown>) {
+  return api<Project>('PATCH', projectBase(orgSlug, projectSlug), body)
+}
+
+export function deleteProject(orgSlug: string, projectSlug: string) {
+  return api<void>('DELETE', projectBase(orgSlug, projectSlug))
+}
+
+export function createProjectKey(orgSlug: string, projectSlug: string, label: string) {
+  return api<ProjectKey>('POST', `${projectBase(orgSlug, projectSlug)}/keys`, { label })
+}
+
+export function updateProjectKey(
+  orgSlug: string,
+  projectSlug: string,
+  id: number,
+  change: Partial<Pick<ProjectKey, 'label' | 'is_active' | RateLimitField>>,
+) {
+  return api<ProjectKey>('PATCH', `${projectBase(orgSlug, projectSlug)}/keys/${id}`, change)
+}
+
+export function deleteProjectKey(orgSlug: string, projectSlug: string, id: number) {
+  return api<void>('DELETE', `${projectBase(orgSlug, projectSlug)}/keys/${id}`)
+}

@@ -175,3 +175,33 @@ export function channelNames(ids: number[], channels: Channel[]): string {
   const names = ids.flatMap((id) => channels.find((c) => c.id === id)?.name ?? [])
   return names.length ? names.join(', ') : 'no channels'
 }
+
+const alertsBase = (orgSlug: string) => `/organizations/${orgSlug}/alerts`
+
+export function createChannel(orgSlug: string, body: Record<string, unknown>) {
+  return api<Channel>('POST', `${alertsBase(orgSlug)}/channels`, body)
+}
+
+export function updateChannel(orgSlug: string, id: number, body: Record<string, unknown>) {
+  return api<Channel>('PATCH', `${alertsBase(orgSlug)}/channels/${id}`, body)
+}
+
+export function testChannel(orgSlug: string, id: number) {
+  return api<TestResult>('POST', `${alertsBase(orgSlug)}/channels/${id}/test`)
+}
+
+export function deleteChannel(orgSlug: string, id: number) {
+  return api<void>('DELETE', `${alertsBase(orgSlug)}/channels/${id}`)
+}
+
+export function createRule(orgSlug: string, body: Record<string, unknown>) {
+  return api<Rule>('POST', `${alertsBase(orgSlug)}/rules`, body)
+}
+
+export function updateRule(orgSlug: string, id: number, body: Record<string, unknown>) {
+  return api<Rule>('PATCH', `${alertsBase(orgSlug)}/rules/${id}`, body)
+}
+
+export function deleteRule(orgSlug: string, id: number) {
+  return api<void>('DELETE', `${alertsBase(orgSlug)}/rules/${id}`)
+}

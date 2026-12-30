@@ -4,8 +4,7 @@ import { AuthLayout } from '@/components/auth-layout'
 import { Field, FormError, formValues } from '@/components/form'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { api } from '@/lib/api'
-import { instanceQuery, type Me, meQuery, safeRedirect } from '@/lib/auth'
+import { instanceQuery, logIn, meQuery, safeRedirect } from '@/lib/auth'
 
 export const Route = createFileRoute('/login')({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
@@ -27,7 +26,7 @@ function LoginPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const login = useMutation({
-    mutationFn: (body: Record<string, string>) => api<Me>('POST', '/auth/login', body),
+    mutationFn: logIn,
     onSuccess: async (me) => {
       queryClient.setQueryData(meQuery.queryKey, me)
       await navigate({ href: safeRedirect(search.redirect) })

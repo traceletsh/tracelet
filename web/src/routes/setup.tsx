@@ -3,8 +3,8 @@ import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { AuthLayout } from '@/components/auth-layout'
 import { Field, FormError, formValues } from '@/components/form'
 import { Button } from '@/components/ui/button'
-import { api, isApiError } from '@/lib/api'
-import { instanceQuery, type Me, meQuery, usePasswordHint } from '@/lib/auth'
+import { isApiError } from '@/lib/api'
+import { instanceQuery, meQuery, setUpInstance, usePasswordHint } from '@/lib/auth'
 
 export const Route = createFileRoute('/setup')({
   beforeLoad: async ({ context }) => {
@@ -19,7 +19,7 @@ function SetupPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const setup = useMutation({
-    mutationFn: (body: Record<string, string>) => api<Me>('POST', '/setup', body),
+    mutationFn: setUpInstance,
     // The guards read the cached instance, so it must say "set up" before navigating; an
     // invalidation would not refetch it because no component is watching it.
     onSuccess: async (me) => {

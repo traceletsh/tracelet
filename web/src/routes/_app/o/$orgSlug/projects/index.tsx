@@ -19,10 +19,9 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { api } from '@/lib/api'
 import { canManage, type Organization } from '@/lib/auth'
 import { preload } from '@/lib/preload'
-import { type Platform, type Project, projectsQuery } from '@/lib/projects'
+import { createProject, type Platform, projectsQuery } from '@/lib/projects'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/')({
   loader: ({ context, params }) => preload(context.queryClient, projectsQuery(params.orgSlug)),
@@ -80,8 +79,7 @@ function CreateProjectDialog({ org }: { org: Organization }) {
   const [open, setOpen] = useState(false)
   const [platform, setPlatform] = useState<Platform | null>(null)
   const create = useMutation({
-    mutationFn: (body: Record<string, string>) =>
-      api<Project>('POST', `/organizations/${org.slug}/projects`, body),
+    mutationFn: (body: Record<string, string>) => createProject(org.slug, body),
     onSuccess: async (p) => {
       await queryClient.invalidateQueries({ queryKey: projectsQuery(org.slug).queryKey })
       await navigate({

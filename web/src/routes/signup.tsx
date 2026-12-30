@@ -3,8 +3,7 @@ import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-ro
 import { AuthLayout } from '@/components/auth-layout'
 import { Field, FormError, formValues } from '@/components/form'
 import { Button } from '@/components/ui/button'
-import { api } from '@/lib/api'
-import { instanceQuery, type Me, meQuery, usePasswordHint } from '@/lib/auth'
+import { instanceQuery, meQuery, signUp, usePasswordHint } from '@/lib/auth'
 
 export const Route = createFileRoute('/signup')({
   beforeLoad: async ({ context }) => {
@@ -21,7 +20,7 @@ function SignupPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const signup = useMutation({
-    mutationFn: (body: Record<string, string>) => api<Me>('POST', '/auth/signup', body),
+    mutationFn: signUp,
     onSuccess: async (me) => {
       queryClient.setQueryData(meQuery.queryKey, me)
       await navigate({ to: '/' })
