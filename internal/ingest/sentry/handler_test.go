@@ -330,7 +330,7 @@ func TestAuthentication(t *testing.T) {
 		"missing key": {func() *http.Request { return post("/api/42/envelope/", "", body) }, http.StatusUnauthorized},
 		"unknown key": {func() *http.Request { return post("/api/42/envelope/", "nope", body) }, http.StatusForbidden},
 		"overlong key": {func() *http.Request {
-			return post("/api/42/envelope/", strings.Repeat("a", maxKeyLength+1), body)
+			return post("/api/42/envelope/", strings.Repeat("a", 65), body)
 		}, http.StatusForbidden},
 		"disabled key":      {func() *http.Request { return post("/api/42/envelope/", "disabled", body) }, http.StatusForbidden},
 		"other project key": {func() *http.Request { return post("/api/42/envelope/", "other", body) }, http.StatusForbidden},
@@ -511,7 +511,7 @@ func TestQueueErrors(t *testing.T) {
 	}{
 		"full":    {queue.ErrFull, http.StatusTooManyRequests, "1", false},
 		"closed":  {queue.ErrClosed, http.StatusServiceUnavailable, "1", false},
-		"db down": {errors.New("database is locked"), http.StatusServiceUnavailable, "", true},
+		"db down": {errors.New("database is locked"), http.StatusServiceUnavailable, "1", true},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -620,14 +620,6 @@ func payloadEventID(t *testing.T, payload []byte) string {
 		t.Fatalf("fixture event without event_id: %v", err)
 	}
 	return v.EventID
-}
-
-func TestSeconds(t *testing.T) {
-	for d, want := range map[time.Duration]int64{0: 1, time.Millisecond: 1, time.Second: 1, 1500 * time.Millisecond: 2, time.Minute: 60} {
-		if got := seconds(d); got != want {
-			t.Errorf("seconds(%v) = %d, want %d", d, got, want)
-		}
-	}
 }
 
 const (

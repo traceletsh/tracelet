@@ -6,9 +6,6 @@ import (
 	"strings"
 )
 
-// Public keys we issue are 32 hex characters; anything much longer is not worth a lookup.
-const maxKeyLength = 64
-
 // requestKey finds the client key where SDKs put it: the X-Sentry-Auth header (server SDKs),
 // an Authorization header in the same format, or the sentry_key query parameter (browser SDKs,
 // which avoid custom headers so that no CORS preflight is needed).

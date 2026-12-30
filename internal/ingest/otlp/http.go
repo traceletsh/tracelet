@@ -4,10 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"time"
 
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
-	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -59,25 +57,23 @@ func (h *Handler) serve(handle func(http.ResponseWriter, *http.Request, call) er
 				err = h.dispatch(w, r, enc, handle)
 				release()
 			} else {
-				err = errBusy
+				err = ingest.ErrBusy
 			}
 		}
 		if err == nil {
 			return
 		}
-		var e *exportError
 		if errors.Is(err, errUnsupportedType) {
-			e = fail(http.StatusUnsupportedMediaType, codes.InvalidArgument, "Content-Type must be application/x-protobuf or application/json.")
-		} else {
-			e = h.exportErrorOf(r.Context(), err)
+			err = ingest.Fail(ingest.UnsupportedMedia, "Content-Type must be application/x-protobuf or application/json.")
 		}
+		e := ingest.Refusal(r.Context(), h.Logger, err)
 		if e == nil {
 			return
 		}
-		if e.retryAfter > 0 {
-			w.Header().Set("Retry-After", strconv.FormatInt(int64(max(e.retryAfter.Round(time.Second), time.Second)/time.Second), 10))
+		if e.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.FormatInt(e.RetryAfterSeconds(), 10))
 		}
-		writeMessage(w, enc, e.status, status.New(e.code, e.message).Proto())
+		writeMessage(w, enc, e.Status(), status.New(grpcCode(e.Reason), e.Message).Proto())
 	})
 }
 
@@ -86,14 +82,9 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, enc encoding,
 	if err != nil {
 		return err
 	}
-	body, err := ingest.ReadBody(r, h.Limits.MaxCompressedSize, h.Limits.MaxDecompressedSize)
-	switch {
-	case errors.Is(err, ingest.ErrTooLarge):
-		return fail(http.StatusRequestEntityTooLarge, codes.ResourceExhausted, "Request body is too large.")
-	case errors.Is(err, ingest.ErrUnsupportedEncoding):
-		return fail(http.StatusUnsupportedMediaType, codes.InvalidArgument, "Unsupported Content-Encoding.")
-	case err != nil:
-		return fail(http.StatusBadRequest, codes.InvalidArgument, "Request body could not be read.")
+	body, err := ingest.Body(r, h.Limits.MaxCompressedSize, h.Limits.MaxDecompressedSize)
+	if err != nil {
+		return err
 	}
 	return handle(w, r, call{key: k, enc: enc, body: body})
 }
@@ -101,7 +92,7 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, enc encoding,
 func (h *Handler) traces(w http.ResponseWriter, r *http.Request, c call) error {
 	req := &coltracepb.ExportTraceServiceRequest{}
 	if err := decode(c.body, c.enc, req); err != nil {
-		return fail(http.StatusBadRequest, codes.InvalidArgument, "Spans could not be read: "+err.Error())
+		return ingest.Fail(ingest.BadRequest, "Spans could not be read: "+err.Error())
 	}
 	partial, err := h.exportTraces(r.Context(), c.key, req.GetResourceSpans())
 	if err != nil {

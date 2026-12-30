@@ -6,9 +6,7 @@ package otlp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
-	"net/http"
 	"strconv"
 	"time"
 
@@ -21,37 +19,18 @@ import (
 
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/ingest"
-	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
 // KeyHeader is the request header, and gRPC metadata key, that carries the client key.
 const KeyHeader = "X-Tracelet-Key"
 
-const maxClientKeyLength = 128
-
-type Keys interface {
-	Get(ctx context.Context, publicKey string) (store.IngestKey, bool, error)
-}
-
-type RateLimiter interface {
-	Allow(keyID int64, limit *store.RateLimit, n int) (ok bool, retryAfter time.Duration)
-}
-
-type Queue interface {
-	Write(ctx context.Context, events []store.QueuedEvent) error
-}
-
-type Spans interface {
-	Write(ctx context.Context, spans []store.Span) error
-}
-
 type Options struct {
-	Keys    Keys
-	Limiter RateLimiter
+	Keys    ingest.Keys
+	Limiter ingest.Limiter
 	// Queue takes the error events made of exceptions that spans recorded.
-	Queue  Queue
-	Spans  Spans
+	Queue  ingest.Queue
+	Spans  ingest.Spans
 	Limits config.Ingest
 	// MaxSpans bounds the spans kept of one export.
 	MaxSpans int
@@ -74,69 +53,39 @@ func New(o Options) *Handler {
 	return &Handler{Options: o, now: time.Now}
 }
 
-// exportError is a failure exporters act on: OTLP/HTTP answers it with its status and a
-// google.rpc.Status body, OTLP/gRPC with its code.
-type exportError struct {
-	status     int
-	code       codes.Code
-	message    string
-	retryAfter time.Duration
-}
-
-func (e *exportError) Error() string { return e.message }
-
-func fail(status int, code codes.Code, message string) *exportError {
-	return &exportError{status: status, code: code, message: message}
-}
-
-// grpcStatus tells exporters, as OTLP/gRPC asks, how long to wait before they retry.
-func (e *exportError) grpcStatus() *status.Status {
-	st := status.New(e.code, e.message)
-	if e.retryAfter > 0 {
-		if withRetry, err := st.WithDetails(&errdetails.RetryInfo{RetryDelay: durationpb.New(e.retryAfter)}); err == nil {
+// grpcStatus answers a refusal as OTLP/gRPC asks, telling exporters how long to wait before
+// they retry.
+func grpcStatus(e *ingest.Error) *status.Status {
+	st := status.New(grpcCode(e.Reason), e.Message)
+	if e.RetryAfter > 0 {
+		if withRetry, err := st.WithDetails(&errdetails.RetryInfo{RetryDelay: durationpb.New(e.RetryAfter)}); err == nil {
 			return withRetry
 		}
 	}
 	return st
 }
 
-var errBusy = &exportError{
-	status: http.StatusTooManyRequests, code: codes.ResourceExhausted, message: "Server is busy, try again later.", retryAfter: time.Second,
-}
-
-var errUnavailable = &exportError{
-	status: http.StatusServiceUnavailable, code: codes.Unavailable, message: "Data could not be stored, try again later.", retryAfter: time.Second,
-}
-
-// exportErrorOf answers err, or returns nil when the exporter went away and needs no answer.
-func (h *Handler) exportErrorOf(ctx context.Context, err error) *exportError {
-	if e, ok := errors.AsType[*exportError](err); ok {
-		return e
+func grpcCode(r ingest.Reason) codes.Code {
+	switch r {
+	case ingest.Unauthenticated:
+		return codes.Unauthenticated
+	case ingest.Forbidden:
+		return codes.PermissionDenied
+	case ingest.NotFound:
+		return codes.NotFound
+	case ingest.TooLarge, ingest.Busy, ingest.RateLimited:
+		return codes.ResourceExhausted
+	case ingest.ShuttingDown, ingest.Unavailable:
+		return codes.Unavailable
 	}
-	if ctx.Err() == nil {
-		h.Logger.ErrorContext(ctx, "otlp export failed", slog.Any("error", err))
-		return errUnavailable
-	}
-	return nil
+	return codes.InvalidArgument
 }
 
 func (h *Handler) authorize(ctx context.Context, publicKey string) (store.IngestKey, error) {
 	if publicKey == "" {
-		return store.IngestKey{}, fail(http.StatusUnauthorized, codes.Unauthenticated, "Missing client key: send it in the "+KeyHeader+" header.")
+		return store.IngestKey{}, ingest.Fail(ingest.Unauthenticated, "Missing client key: send it in the "+KeyHeader+" header.")
 	}
-	if len(publicKey) > maxClientKeyLength {
-		return store.IngestKey{}, fail(http.StatusForbidden, codes.PermissionDenied, "Unknown client key.")
-	}
-	k, found, err := h.Keys.Get(ctx, publicKey)
-	switch {
-	case err != nil:
-		return store.IngestKey{}, err
-	case !found:
-		return store.IngestKey{}, fail(http.StatusForbidden, codes.PermissionDenied, "Unknown client key.")
-	case !k.Active:
-		return store.IngestKey{}, fail(http.StatusForbidden, codes.PermissionDenied, "Client key is disabled.")
-	}
-	return k, nil
+	return ingest.Authorize(ctx, h.Keys, publicKey)
 }
 
 // exportTraces keeps an export's spans and reports the exceptions they recorded as errors. It
@@ -149,7 +98,7 @@ func (h *Handler) exportTraces(ctx context.Context, key store.IngestKey, resourc
 	for i, sp := range x.spans {
 		spans[i] = store.Span{ProjectID: key.ProjectID, ReceivedAt: received, Span: sp}
 	}
-	if err := write(ctx, h.Spans.Write, spans); err != nil {
+	if err := ingest.Write(ctx, h.Spans.Write, spans); err != nil {
 		return nil, err
 	}
 
@@ -173,7 +122,7 @@ func (h *Handler) exportTraces(ctx context.Context, key store.IngestKey, resourc
 			ProjectID: key.ProjectID, Kind: store.KindEvent, EventID: e.EventID, Payload: payload, ReceivedAt: received,
 		})
 	}
-	if err := write(ctx, h.Queue.Write, queued); err != nil {
+	if err := ingest.Write(ctx, h.Queue.Write, queued); err != nil {
 		return nil, err
 	}
 	if x.rejected > 0 && warning == "" {
@@ -183,20 +132,4 @@ func (h *Handler) exportTraces(ctx context.Context, key store.IngestKey, resourc
 		return nil, nil
 	}
 	return &coltracepb.ExportTracePartialSuccess{RejectedSpans: x.rejected, ErrorMessage: warning}, nil
-}
-
-// write hands items to a writer, telling exporters to retry later when it is busy. A retried
-// export stores nothing twice: spans and events are kept once by their IDs.
-func write[T any](ctx context.Context, w func(context.Context, []T) error, items []T) error {
-	if len(items) == 0 {
-		return nil
-	}
-	err := w(ctx, items)
-	switch {
-	case errors.Is(err, queue.ErrFull):
-		return errBusy
-	case errors.Is(err, queue.ErrClosed):
-		return &exportError{status: http.StatusServiceUnavailable, code: codes.Unavailable, message: "Server is shutting down, try again later.", retryAfter: time.Second}
-	}
-	return err
 }

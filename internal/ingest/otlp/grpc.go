@@ -16,6 +16,7 @@ import (
 	_ "google.golang.org/grpc/encoding/gzip" // exporters may compress with gzip
 	"google.golang.org/grpc/metadata"
 
+	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
@@ -46,18 +47,18 @@ func (h *Handler) authenticate(ctx context.Context, req any, _ *grpc.UnaryServer
 	}
 	release, ok := h.Gate.Enter(ctx)
 	if !ok {
-		return nil, h.grpcError(ctx, errBusy)
+		return nil, h.grpcError(ctx, ingest.ErrBusy)
 	}
 	defer release()
 	return handle(context.WithValue(ctx, keyContext{}, k), req)
 }
 
 func (h *Handler) grpcError(ctx context.Context, err error) error {
-	e := h.exportErrorOf(ctx, err)
+	e := ingest.Refusal(ctx, h.Logger, err)
 	if e == nil {
 		return ctx.Err()
 	}
-	return e.grpcStatus().Err()
+	return grpcStatus(e).Err()
 }
 
 type traceService struct {

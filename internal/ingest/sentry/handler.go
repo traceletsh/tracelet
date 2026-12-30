@@ -19,31 +19,8 @@ import (
 	"github.com/traceletsh/tracelet/internal/health"
 	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/monitor"
-	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/store"
 )
-
-type Keys interface {
-	Get(ctx context.Context, publicKey string) (store.IngestKey, bool, error)
-}
-
-type RateLimiter interface {
-	Allow(keyID int64, limit *store.RateLimit, n int) (ok bool, retryAfter time.Duration)
-}
-
-type Queue interface {
-	Write(ctx context.Context, events []store.QueuedEvent) error
-}
-
-// Spans stores spans; it is answered once they are committed.
-type Spans interface {
-	Write(ctx context.Context, spans []store.Span) error
-}
-
-// Logs stores log records; it is answered once they are committed.
-type Logs interface {
-	Write(ctx context.Context, records []store.Log) error
-}
 
 // Monitors records cron check-ins and returns the run's ID.
 type Monitors interface {
@@ -58,11 +35,11 @@ type Health interface {
 const defaultMaxSpans = 1000
 
 type Options struct {
-	Keys    Keys
-	Limiter RateLimiter
-	Queue   Queue
+	Keys    ingest.Keys
+	Limiter ingest.Limiter
+	Queue   ingest.Queue
 	// Spans takes the spans of transactions and span items; without it they are dropped.
-	Spans  Spans
+	Spans  ingest.Spans
 	Limits config.Ingest
 	// MaxSpans bounds the spans kept of one transaction or span item.
 	MaxSpans int
@@ -71,7 +48,7 @@ type Options struct {
 	// Health takes session and sessions items; without it they are dropped.
 	Health Health
 	// Logs takes log items; without it they are dropped.
-	Logs      Logs
+	Logs      ingest.Logs
 	LogLimits LogLimits
 	// Gate is shared with the other ingest protocols.
 	Gate   *ingest.Gate
@@ -133,20 +110,15 @@ func preflight(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// httpError is answered as Relay does: the reason in a "detail" field and the X-Sentry-Error
-// header, which SDKs log.
-type httpError struct {
-	status     int
-	detail     string
-	retryAfter time.Duration
+// limitedError is a refusal that tells SDKs, in X-Sentry-Rate-Limits, which kinds of data to
+// hold back.
+type limitedError struct {
+	err        *ingest.Error
 	rateLimits string
 }
 
-func (e *httpError) Error() string { return e.detail }
-
-func fail(status int, detail string) *httpError { return &httpError{status: status, detail: detail} }
-
-var errBusy = &httpError{status: http.StatusTooManyRequests, detail: "Server is busy, try again later.", retryAfter: time.Second}
+func (e *limitedError) Error() string { return e.err.Message }
+func (e *limitedError) Unwrap() error { return e.err }
 
 // maxEnvelopeEvents bounds the events of one envelope. SDKs send one; a flood of tiny ones in a
 // single request would otherwise cost no more than a single request to send.
@@ -161,7 +133,7 @@ type request struct {
 func (h *Handler) serve(handle func(http.ResponseWriter, *http.Request, *request) error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setCORS(w.Header())
-		var err error = errBusy
+		var err error = ingest.ErrBusy
 		if release, ok := h.Gate.Enter(r.Context()); ok {
 			err = h.dispatch(w, r, handle)
 			release()
@@ -169,30 +141,28 @@ func (h *Handler) serve(handle func(http.ResponseWriter, *http.Request, *request
 		if err == nil {
 			return
 		}
-		var he *httpError
-		if !errors.As(err, &he) {
-			if r.Context().Err() != nil {
-				return
-			}
-			h.Logger.ErrorContext(r.Context(), "ingest request failed", slog.Any("error", err))
-			he = fail(http.StatusServiceUnavailable, "Event could not be stored, try again later.")
+		e := ingest.Refusal(r.Context(), h.Logger, err)
+		if e == nil {
+			return
 		}
+		// Answered as Relay does: the reason in a "detail" field and the X-Sentry-Error header,
+		// which SDKs log.
 		hdr := w.Header()
-		hdr.Set("X-Sentry-Error", he.detail)
-		if he.retryAfter > 0 {
-			hdr.Set("Retry-After", strconv.FormatInt(seconds(he.retryAfter), 10))
+		hdr.Set("X-Sentry-Error", e.Message)
+		if e.RetryAfter > 0 {
+			hdr.Set("Retry-After", strconv.FormatInt(e.RetryAfterSeconds(), 10))
 		}
-		if he.rateLimits != "" {
-			hdr.Set("X-Sentry-Rate-Limits", he.rateLimits)
+		if le, ok := errors.AsType[*limitedError](err); ok {
+			hdr.Set("X-Sentry-Rate-Limits", le.rateLimits)
 		}
-		writeJSON(w, he.status, map[string]string{"detail": he.detail})
+		writeJSON(w, e.Status(), map[string]string{"detail": e.Message})
 	})
 }
 
 func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, handle func(http.ResponseWriter, *http.Request, *request) error) error {
 	projectID, err := strconv.ParseInt(r.PathValue("project_id"), 10, 64)
 	if err != nil || projectID < 1 {
-		return fail(http.StatusNotFound, "Unknown project.")
+		return ingest.Fail(ingest.NotFound, "Unknown project.")
 	}
 	req := &request{projectID: projectID}
 	// Check the key before reading the body when the request carries it, so invalid keys cost
@@ -210,35 +180,19 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, handle func(h
 }
 
 func (h *Handler) authenticate(ctx context.Context, req *request, publicKey string) error {
-	if len(publicKey) > maxKeyLength {
-		return fail(http.StatusForbidden, "Unknown client key.")
-	}
-	k, found, err := h.Keys.Get(ctx, publicKey)
-	switch {
-	case err != nil:
+	k, err := ingest.Authorize(ctx, h.Keys, publicKey)
+	if err != nil {
 		return err
-	case !found:
-		return fail(http.StatusForbidden, "Unknown client key.")
-	case !k.Active:
-		return fail(http.StatusForbidden, "Client key is disabled.")
-	case k.ProjectID != req.projectID:
-		return fail(http.StatusForbidden, "Client key does not belong to this project.")
+	}
+	if k.ProjectID != req.projectID {
+		return ingest.Fail(ingest.Forbidden, "Client key does not belong to this project.")
 	}
 	req.key = &k
 	return nil
 }
 
 func (h *Handler) body(r *http.Request) ([]byte, error) {
-	b, err := ingest.ReadBody(r, h.Limits.MaxCompressedSize, h.Limits.MaxDecompressedSize)
-	switch {
-	case errors.Is(err, ingest.ErrTooLarge):
-		return nil, fail(http.StatusRequestEntityTooLarge, "Request body is too large.")
-	case errors.Is(err, ingest.ErrUnsupportedEncoding):
-		return nil, fail(http.StatusUnsupportedMediaType, "Unsupported Content-Encoding.")
-	case err != nil:
-		return nil, fail(http.StatusBadRequest, "Request body could not be read.")
-	}
-	return b, nil
+	return ingest.Body(r, h.Limits.MaxCompressedSize, h.Limits.MaxDecompressedSize)
 }
 
 func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request) error {
@@ -250,12 +204,12 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 	if err != nil {
 		var me *MalformedError
 		_ = errors.As(err, &me)
-		return fail(http.StatusBadRequest, "Invalid envelope: "+me.Reason+".")
+		return ingest.Fail(ingest.BadRequest, "Invalid envelope: "+me.Reason+".")
 	}
 	if req.key == nil {
 		pk := dsnKey(env.Header.DSN)
 		if pk == "" {
-			return fail(http.StatusUnauthorized, "Missing client key.")
+			return ingest.Fail(ingest.Unauthenticated, "Missing client key.")
 		}
 		if err := h.authenticate(r.Context(), req, pk); err != nil {
 			return err
@@ -277,7 +231,7 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 		switch item.Type {
 		case "event":
 			if len(events) == maxEnvelopeEvents {
-				return fail(http.StatusRequestEntityTooLarge, "Envelope has too many events.")
+				return ingest.Fail(ingest.TooLarge, "Envelope has too many events.")
 			}
 			e, err := h.event(req, item.Payload, headerID, received)
 			if err != nil {
@@ -289,7 +243,7 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 				continue
 			}
 			if int64(len(item.Payload)) > h.Limits.MaxEventSize {
-				return fail(http.StatusRequestEntityTooLarge, "Check-in is too large.")
+				return ingest.Fail(ingest.TooLarge, "Check-in is too large.")
 			}
 			// A check-in that cannot be read is dropped, so it never costs the errors sent with it.
 			if c, err := checkIn(item.Payload, received, time.Second); err == nil {
@@ -317,7 +271,7 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 				continue
 			}
 			if int64(len(item.Payload)) > h.Limits.MaxEventSize {
-				return fail(http.StatusRequestEntityTooLarge, "Event is too large.")
+				return ingest.Fail(ingest.TooLarge, "Event is too large.")
 			}
 			read := spanItems
 			if item.Type == "transaction" {
@@ -344,8 +298,8 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 	}
 	for _, c := range checkIns {
 		if _, err := h.recordCheckIn(r.Context(), req, c, false); err != nil {
-			var he *httpError
-			if !errors.As(err, &he) {
+			// A check-in that is refused does not fail the envelope it came in.
+			if _, refused := errors.AsType[*ingest.Error](err); !refused {
 				return err
 			}
 		}
@@ -365,7 +319,7 @@ func (h *Handler) envelope(w http.ResponseWriter, r *http.Request, req *request)
 
 func (h *Handler) store(w http.ResponseWriter, r *http.Request, req *request) error {
 	if req.key == nil {
-		return fail(http.StatusUnauthorized, "Missing client key.")
+		return ingest.Fail(ingest.Unauthenticated, "Missing client key.")
 	}
 	body, err := h.body(r)
 	if err != nil {
@@ -386,11 +340,11 @@ func (h *Handler) store(w http.ResponseWriter, r *http.Request, req *request) er
 // else the envelope's, else a new one.
 func (h *Handler) event(req *request, payload []byte, fallbackID string, received time.Time) (store.QueuedEvent, error) {
 	if int64(len(payload)) > h.Limits.MaxEventSize {
-		return store.QueuedEvent{}, fail(http.StatusRequestEntityTooLarge, "Event is too large.")
+		return store.QueuedEvent{}, ingest.Fail(ingest.TooLarge, "Event is too large.")
 	}
 	payload = bytes.TrimSpace(payload)
 	if !isObject(payload) {
-		return store.QueuedEvent{}, fail(http.StatusBadRequest, "Event is not a JSON object.")
+		return store.QueuedEvent{}, ingest.Fail(ingest.BadRequest, "Event is not a JSON object.")
 	}
 	var fields struct {
 		EventID string `json:"event_id"`
@@ -417,20 +371,18 @@ func (h *Handler) enqueue(ctx context.Context, req *request, events []store.Queu
 		return nil
 	}
 	if ok, wait := h.Limiter.Allow(req.key.ID, req.key.RateLimit, len(events)); !ok {
-		return &httpError{
-			status:     http.StatusTooManyRequests,
-			detail:     "Client key rate limit reached.",
-			retryAfter: wait,
-			// Only errors are limited; the SDK keeps sending other kinds of data.
-			rateLimits: strconv.FormatInt(seconds(wait), 10) + ":error:key",
-		}
+		e := &ingest.Error{Reason: ingest.RateLimited, Message: "Client key rate limit reached.", RetryAfter: wait}
+		// Only errors are limited; the SDK keeps sending other kinds of data.
+		return &limitedError{err: e, rateLimits: strconv.FormatInt(e.RetryAfterSeconds(), 10) + ":error:key"}
 	}
-	err := h.Queue.Write(ctx, events)
-	switch {
-	case errors.Is(err, queue.ErrFull):
-		return errBusy
-	case errors.Is(err, queue.ErrClosed):
-		return &httpError{status: http.StatusServiceUnavailable, detail: "Server is shutting down, try again later.", retryAfter: time.Second}
+	return ingest.Write(ctx, h.Queue.Write, events)
+}
+
+// holdBack tells SDKs that are refused for being too busy to hold back the given categories of
+// data and keep sending the rest.
+func holdBack(err error, categories string) error {
+	if e, ok := errors.AsType[*ingest.Error](err); ok && e.Reason == ingest.Busy {
+		return &limitedError{err: e, rateLimits: strconv.FormatInt(e.RetryAfterSeconds(), 10) + ":" + categories + ":organization"}
 	}
 	return err
 }
@@ -441,17 +393,7 @@ func (h *Handler) writeSpans(ctx context.Context, spans []store.Span) error {
 	if len(spans) == 0 {
 		return nil
 	}
-	err := h.Spans.Write(ctx, spans)
-	switch {
-	case errors.Is(err, queue.ErrFull):
-		return &httpError{
-			status: http.StatusTooManyRequests, detail: "Server is busy, try again later.", retryAfter: time.Second,
-			rateLimits: "1:transaction;span:organization",
-		}
-	case errors.Is(err, queue.ErrClosed):
-		return &httpError{status: http.StatusServiceUnavailable, detail: "Server is shutting down, try again later.", retryAfter: time.Second}
-	}
-	return err
+	return holdBack(ingest.Write(ctx, h.Spans.Write, spans), "transaction;span")
 }
 
 // writeLogs stores log records; when the server is busy, SDKs are told to hold back logs and
@@ -460,17 +402,7 @@ func (h *Handler) writeLogs(ctx context.Context, records []store.Log) error {
 	if len(records) == 0 {
 		return nil
 	}
-	err := h.Logs.Write(ctx, records)
-	switch {
-	case errors.Is(err, queue.ErrFull):
-		return &httpError{
-			status: http.StatusTooManyRequests, detail: "Server is busy, try again later.", retryAfter: time.Second,
-			rateLimits: "1:log_item:organization",
-		}
-	case errors.Is(err, queue.ErrClosed):
-		return &httpError{status: http.StatusServiceUnavailable, detail: "Server is shutting down, try again later.", retryAfter: time.Second}
-	}
-	return err
+	return holdBack(ingest.Write(ctx, h.Logs.Write, records), "log_item")
 }
 
 // normalizeEventID accepts the 32 hex digits SDKs send, with or without UUID dashes.
@@ -489,11 +421,6 @@ func newEventID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
-}
-
-// seconds rounds up, so a client never retries before the limit resets.
-func seconds(d time.Duration) int64 {
-	return max(1, int64((d+time.Second-1)/time.Second))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

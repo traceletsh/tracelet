@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/monitor"
 	"github.com/traceletsh/tracelet/internal/store"
 )
@@ -23,10 +24,10 @@ import (
 // monitor_config.
 func (h *Handler) cronCheckIn(w http.ResponseWriter, r *http.Request, req *request) error {
 	if req.key == nil {
-		return fail(http.StatusUnauthorized, "Missing client key.")
+		return ingest.Fail(ingest.Unauthenticated, "Missing client key.")
 	}
 	if h.Monitors == nil {
-		return fail(http.StatusNotFound, "Check-ins are not accepted here.")
+		return ingest.Fail(ingest.NotFound, "Check-ins are not accepted here.")
 	}
 	var raw rawCheckIn
 	if r.Method == http.MethodPost {
@@ -35,10 +36,10 @@ func (h *Handler) cronCheckIn(w http.ResponseWriter, r *http.Request, req *reque
 			return err
 		}
 		if int64(len(body)) > h.Limits.MaxEventSize {
-			return fail(http.StatusRequestEntityTooLarge, "Check-in is too large.")
+			return ingest.Fail(ingest.TooLarge, "Check-in is too large.")
 		}
 		if body = bytes.TrimSpace(body); len(body) > 0 && json.Unmarshal(body, &raw) != nil {
-			return fail(http.StatusBadRequest, "Body is not a JSON object.")
+			return ingest.Fail(ingest.BadRequest, "Body is not a JSON object.")
 		}
 	}
 	q := r.URL.Query()
@@ -55,7 +56,7 @@ func (h *Handler) cronCheckIn(w http.ResponseWriter, r *http.Request, req *reque
 	if v := q.Get("duration"); v != "" {
 		d, err := strconv.ParseFloat(v, 64)
 		if err != nil {
-			return fail(http.StatusBadRequest, "Duration must be a number of milliseconds.")
+			return ingest.Fail(ingest.BadRequest, "Duration must be a number of milliseconds.")
 		}
 		raw.Duration = &d
 	}
@@ -65,7 +66,7 @@ func (h *Handler) cronCheckIn(w http.ResponseWriter, r *http.Request, req *reque
 	}
 	c, err := raw.convert(h.now(), time.Millisecond)
 	if err != nil {
-		return fail(http.StatusBadRequest, "Invalid check-in: it needs a monitor slug, a status of in_progress, ok or error, and a check_in_id that is a UUID or \"latest\".")
+		return ingest.Fail(ingest.BadRequest, "Invalid check-in: it needs a monitor slug, a status of in_progress, ok or error, and a check_in_id that is a UUID or \"latest\".")
 	}
 	id, err := h.recordCheckIn(r.Context(), req, c, latest)
 	if err != nil {
@@ -82,11 +83,11 @@ func (h *Handler) recordCheckIn(ctx context.Context, req *request, c monitor.Che
 	case errors.Is(err, store.ErrMonitorLimit):
 		h.Logger.WarnContext(ctx, "check-in dropped: project has too many monitors",
 			slog.Int64("project_id", req.projectID), slog.String("monitor", c.Slug))
-		return "", fail(http.StatusForbidden, "The project has too many monitors.")
+		return "", ingest.Fail(ingest.Forbidden, "The project has too many monitors.")
 	case errors.Is(err, store.ErrNoRun):
-		return "", fail(http.StatusNotFound, "No run of this monitor is in progress.")
+		return "", ingest.Fail(ingest.NotFound, "No run of this monitor is in progress.")
 	case errors.Is(err, store.ErrNotFound):
-		return "", fail(http.StatusNotFound, "Unknown project.")
+		return "", ingest.Fail(ingest.NotFound, "Unknown project.")
 	}
 	return id, err
 }
