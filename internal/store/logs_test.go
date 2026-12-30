@@ -127,6 +127,7 @@ func TestLogFilters(t *testing.T) {
 		"like characters": {func(f *store.LogFilter) { f.Query = logs.ParseQuery("100%") }, []string{}},
 		"number term":     {func(f *store.LogFilter) { f.Query = logs.ParseQuery("order_id:42") }, []string{"Stock low for A-1", "Card declined"}},
 		"string term":     {func(f *store.LogFilter) { f.Query = logs.ParseQuery(`plan:"pro max"`) }, []string{"Card declined"}},
+		"term case":       {func(f *store.LogFilter) { f.Query = logs.ParseQuery(`Plan:"Pro Max"`) }, []string{"Card declined"}},
 		"bool term":       {func(f *store.LogFilter) { f.Query = logs.ParseQuery("retry:false") }, []string{"Card declined"}},
 		"no prefix match": {func(f *store.LogFilter) { f.Query = logs.ParseQuery("sku:A-1") }, []string{}},
 		"field term":      {func(f *store.LogFilter) { f.Query = logs.ParseQuery("logger:payments") }, []string{"Card declined"}},

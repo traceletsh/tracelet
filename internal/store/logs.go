@@ -202,7 +202,8 @@ const messageParameter = "message.parameter."
 
 // attributeMatch matches an attribute's value in the stored JSON text, which works alike on
 // every database. Attributes are flat and written by encoding/json, so a key is always preceded
-// by { or , and its value followed by , or }; inside a string they would be escaped.
+// by { or , and its value followed by , or }; inside a string they would be escaped. Like words,
+// it ignores case: LIKE does on SQLite and does not on Postgres, so both sides are lowercased.
 func attributeMatch(key, value string) (string, []any) {
 	k, _ := json.Marshal(key)
 	v, _ := json.Marshal(value)
@@ -217,8 +218,8 @@ func attributeMatch(key, value string) (string, []any) {
 	for _, val := range values {
 		for _, before := range []string{"{", ","} {
 			for _, after := range []string{",", "}"} {
-				conds = append(conds, `attributes LIKE ? ESCAPE '\'`)
-				args = append(args, "%"+likeEscaper.Replace(before+string(k)+":"+val+after)+"%")
+				conds = append(conds, `lower(attributes) LIKE ? ESCAPE '\'`)
+				args = append(args, "%"+likeEscaper.Replace(strings.ToLower(before+string(k)+":"+val+after))+"%")
 			}
 		}
 	}
