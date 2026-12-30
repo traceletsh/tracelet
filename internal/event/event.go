@@ -16,7 +16,10 @@ const (
 
 type Source string
 
-const SourceSentry Source = "sentry"
+const (
+	SourceSentry Source = "sentry"
+	SourceOTLP   Source = "otlp"
+)
 
 type Event struct {
 	EventID   string    `json:"event_id"`

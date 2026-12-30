@@ -62,3 +62,15 @@ func TestUserKey(t *testing.T) {
 		t.Error("an unclassified frame counts as library code")
 	}
 }
+
+func TestFromQueue(t *testing.T) {
+	received := time.Date(2026, 12, 30, 9, 0, 0, 0, time.FixedZone("x", 3600))
+	e, err := FromQueue([]byte(`{"event_id":"abc","project_id":9,"root_cause":true,"exceptions":[{"type":"E"}]}`), 2, received)
+	if err != nil || e.ProjectID != 2 || !e.Received.Equal(received) || e.Received.Location() != time.UTC ||
+		!e.RootCause || e.Exceptions[0].Type != "E" {
+		t.Errorf("event = %+v, %v", e, err)
+	}
+	if _, err := FromQueue([]byte(`nope`), 2, received); err == nil {
+		t.Error("read a payload that is not JSON")
+	}
+}

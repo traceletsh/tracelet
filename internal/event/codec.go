@@ -3,6 +3,7 @@ package event
 import (
 	"encoding/json"
 	"sync"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -44,5 +45,16 @@ func Decode(b []byte) (*Event, error) {
 	if err := json.Unmarshal(raw, &e); err != nil {
 		return nil, err
 	}
+	return &e, nil
+}
+
+// FromQueue reads an event an intake queued in this model, as JSON, for the project and time
+// the queue recorded.
+func FromQueue(payload []byte, projectID int64, received time.Time) (*Event, error) {
+	var e Event
+	if err := json.Unmarshal(payload, &e); err != nil {
+		return nil, err
+	}
+	e.ProjectID, e.Received = projectID, received.UTC()
 	return &e, nil
 }

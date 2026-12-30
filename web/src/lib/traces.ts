@@ -1,6 +1,7 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { api } from './api'
 import { parseList } from './issues'
+import type { SetupGuide } from './sourcemaps'
 
 export type SpanStatus = 'unset' | 'ok' | 'error'
 export type SpanKind = 'internal' | 'server' | 'client' | 'producer' | 'consumer'
@@ -290,4 +291,23 @@ export const projectColors = [
 export function projectColor(projects: TraceProject[], projectId: number): string {
   const i = projects.findIndex((p) => p.id === projectId)
   return projectColors[Math.max(i, 0) % projectColors.length]
+}
+
+export interface OtelTransport {
+  id: string
+  label: string
+  code: string
+}
+
+export interface OtelSetup {
+  transports: OtelTransport[]
+  guides: SetupGuide[]
+}
+
+export function otelSetupQuery(orgSlug: string, projectSlug: string) {
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'projects', projectSlug, 'otel', 'setup'],
+    queryFn: () =>
+      api<OtelSetup>('GET', `/organizations/${orgSlug}/projects/${projectSlug}/otel/setup`),
+  })
 }

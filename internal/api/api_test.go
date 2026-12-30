@@ -60,6 +60,7 @@ func newEnv(t *testing.T, modify ...func(*config.Auth)) *env {
 		Auth:        cfg,
 		PublicURL:   &url.URL{Scheme: "http", Host: "tracelet.test"},
 		IngestURL:   &url.URL{Scheme: "https", Host: "ingest.tracelet.test"},
+		OTLPGRPCURL: &url.URL{Scheme: "https", Host: "ingest.tracelet.test:4317"},
 		Logger:      slog.New(slog.DiscardHandler),
 		Passwords:   auth.PasswordParams{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
 		KeysChanged: func() { keyChanges.Add(1) },

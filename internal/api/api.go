@@ -18,8 +18,10 @@ type Options struct {
 	Auth      config.Auth
 	PublicURL *url.URL
 	IngestURL *url.URL
-	Logger    *slog.Logger
-	Passwords auth.PasswordParams
+	// OTLPGRPCURL is where OTLP/gRPC exports go, nil when the server does not take them.
+	OTLPGRPCURL *url.URL
+	Logger      *slog.Logger
+	Passwords   auth.PasswordParams
 	// KeysChanged is called after a client key or project changes, so that ingestion stops
 	// trusting what it cached about them.
 	KeysChanged func()
@@ -42,6 +44,7 @@ type API struct {
 	cfg                config.Auth
 	publicURL          *url.URL
 	ingestURL          *url.URL
+	otlpGRPCURL        *url.URL
 	secureCookie       bool
 	logger             *slog.Logger
 	passwords          *auth.PasswordVerifier
@@ -67,6 +70,7 @@ func New(o Options) (*API, error) {
 		cfg:                o.Auth,
 		publicURL:          o.PublicURL,
 		ingestURL:          o.IngestURL,
+		otlpGRPCURL:        o.OTLPGRPCURL,
 		secureCookie:       o.PublicURL.Scheme == "https",
 		logger:             o.Logger,
 		passwords:          &auth.PasswordVerifier{Params: o.Passwords},
@@ -138,6 +142,7 @@ func (a *API) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/releases/{version}", a.handle(a.requireProject(a.getReleaseHealth)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps", a.handle(a.requireProject(a.listBundles)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/setup", a.handle(a.requireProject(a.sourceMapSetup)))
+	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/otel/setup", a.handle(a.requireProject(a.otelSetup)))
 	mux.Handle("GET /api/v1/organizations/{org}/projects/{project}/sourcemaps/{bundle}/files", a.handle(a.requireProject(a.listBundleFiles)))
 	mux.Handle("DELETE /api/v1/organizations/{org}/projects/{project}/sourcemaps/{bundle}", a.handle(a.requireProject(a.deleteBundle)))
 

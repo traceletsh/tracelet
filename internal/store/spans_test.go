@@ -90,6 +90,32 @@ func TestInsertSpans(t *testing.T) {
 	}
 }
 
+func TestFillSegments(t *testing.T) {
+	e := newIssueEnv(t)
+	start := time.Date(2026, 12, 18, 11, 0, 0, 0, time.UTC)
+	otlp := func(n, parent int, segment bool) store.Span {
+		s := e.span(e.project.ID, testTrace, n, n, "span", start, time.Millisecond)
+		s.Source, s.IsSegment, s.SegmentID, s.ParentSpanID = span.SourceOTLP, segment, "", spanID(parent)
+		if segment {
+			s.SegmentID = s.SpanID
+		}
+		return s
+	}
+	// A service's spans in the order its exporter sends them: the deepest end, and come, first.
+	e.insertSpans(otlp(3, 2, false))
+	e.insertSpans(otlp(2, 1, false), otlp(4, 1, false))
+	e.insertSpans(otlp(1, 0, true))
+	got, err := e.s.TraceSpans(t.Context(), []int64{e.project.ID}, testTrace, 10)
+	if err != nil || len(got) != 4 {
+		t.Fatalf("spans = %+v, %v", got, err)
+	}
+	for _, s := range got {
+		if s.SegmentID != spanID(1) {
+			t.Errorf("span %s has segment %q", s.SpanID, s.SegmentID)
+		}
+	}
+}
+
 func TestTraceSegments(t *testing.T) {
 	e := newIssueEnv(t)
 	ctx := t.Context()

@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"sync"
 	"syscall"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/traceletsh/tracelet/internal/api"
 	"github.com/traceletsh/tracelet/internal/artifact"
@@ -19,7 +22,9 @@ import (
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/db"
 	"github.com/traceletsh/tracelet/internal/digest"
+	"github.com/traceletsh/tracelet/internal/event"
 	"github.com/traceletsh/tracelet/internal/ingest"
+	"github.com/traceletsh/tracelet/internal/ingest/otlp"
 	"github.com/traceletsh/tracelet/internal/ingest/sentry"
 	"github.com/traceletsh/tracelet/internal/logging"
 	"github.com/traceletsh/tracelet/internal/notify"
@@ -130,7 +135,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	sender := notify.New(notify.Options{Store: st, Config: cfg.Alerts, PublicURL: cfg.PublicURL, Logger: logger, Mailer: mailer})
 	digester := digest.New(digest.Options{
 		Store:    st,
-		Decoders: map[string]digest.Decoder{store.KindSentryEvent: sentry.Normalize},
+		Decoders: map[string]digest.Decoder{store.KindSentryEvent: sentry.Normalize, store.KindEvent: event.FromQueue},
 		Resolver: sourcemap.New(sourcemap.Options{
 			Store: st, Blobs: blobs, Logger: logger, CacheSize: cfg.SourceMaps.CacheSize, LookupTTL: cfg.SourceMaps.LookupTTL,
 		}),
@@ -215,6 +220,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Auth:        cfg.Auth,
 		PublicURL:   cfg.PublicURL,
 		IngestURL:   cfg.IngestURL,
+		OTLPGRPCURL: otlpGRPCURL(cfg.OTLP),
 		Logger:      logger,
 		Passwords:   auth.DefaultPasswordParams,
 		KeysChanged: keys.Invalidate,
@@ -234,9 +240,11 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	if err != nil {
 		return err
 	}
+	// One limiter, so a key's limit counts its errors from every protocol together.
+	limiter := ingest.NewRateLimiter()
 	sentryIngest := sentry.New(sentry.Options{
 		Keys:     keys,
-		Limiter:  ingest.NewRateLimiter(),
+		Limiter:  limiter,
 		Queue:    events,
 		Spans:    spans,
 		Limits:   cfg.Ingest,
@@ -250,12 +258,32 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Logger: logger,
 	})
 
+	otlpIngest := otlp.New(otlp.Options{
+		Keys:     keys,
+		Limiter:  limiter,
+		Queue:    events,
+		Spans:    spans,
+		Limits:   cfg.Ingest,
+		MaxSpans: cfg.Traces.MaxExportSpans,
+		Logger:   logger,
+	})
+
 	var ui http.Handler
 	if cfg.WebEnabled {
 		ui = webui.Handler(web.Dist())
 	}
 
-	return server.New(cfg.HTTP, logger, apiHandler, ui, sentryIngest.Register).Run(ctx)
+	srv := server.New(cfg.HTTP, logger, apiHandler, ui, sentryIngest.Register, otlpIngest.Register)
+	if !cfg.OTLP.GRPCEnabled {
+		return srv.Run(ctx)
+	}
+	// Either server failing stops the other, so the process exits rather than serve half.
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return srv.Run(ctx) })
+	g.Go(func() error {
+		return otlp.ServeGRPC(ctx, otlpIngest.GRPC(), cfg.OTLP.GRPCAddr(), cfg.HTTP.ShutdownTimeout, logger)
+	})
+	return g.Wait()
 }
 
 // openStorage refuses to start with a store it cannot reach, rather than fail the first upload.
@@ -270,4 +298,12 @@ func openStorage(ctx context.Context, cfg config.Storage, d *db.DB) (blob.Store,
 		return nil, fmt.Errorf("storage: %w", err)
 	}
 	return blobs, nil
+}
+
+// otlpGRPCURL is where setup guides send OTLP/gRPC exports, or nil when it is turned off.
+func otlpGRPCURL(o config.OTLP) *url.URL {
+	if !o.GRPCEnabled {
+		return nil
+	}
+	return o.GRPCURL
 }

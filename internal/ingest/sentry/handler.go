@@ -17,6 +17,7 @@ import (
 
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/health"
+	"github.com/traceletsh/tracelet/internal/ingest"
 	"github.com/traceletsh/tracelet/internal/monitor"
 	"github.com/traceletsh/tracelet/internal/queue"
 	"github.com/traceletsh/tracelet/internal/store"
@@ -216,11 +217,11 @@ func (h *Handler) authenticate(ctx context.Context, req *request, publicKey stri
 }
 
 func (h *Handler) body(r *http.Request) ([]byte, error) {
-	b, err := readBody(r, h.Limits.MaxCompressedSize, h.Limits.MaxDecompressedSize)
+	b, err := ingest.ReadBody(r, h.Limits.MaxCompressedSize, h.Limits.MaxDecompressedSize)
 	switch {
-	case errors.Is(err, errTooLarge):
+	case errors.Is(err, ingest.ErrTooLarge):
 		return nil, fail(http.StatusRequestEntityTooLarge, "Request body is too large.")
-	case errors.Is(err, errUnsupportedEncoding):
+	case errors.Is(err, ingest.ErrUnsupportedEncoding):
 		return nil, fail(http.StatusUnsupportedMediaType, "Unsupported Content-Encoding.")
 	case err != nil:
 		return nil, fail(http.StatusBadRequest, "Request body could not be read.")

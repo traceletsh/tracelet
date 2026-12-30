@@ -1,0 +1,469 @@
+{
+ "resourceSpans": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.version",
+      "value": {
+       "stringValue": "1.4.0"
+      }
+     },
+     {
+      "key": "deployment.environment.name",
+      "value": {
+       "stringValue": "production"
+      }
+     },
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "web"
+      }
+     },
+     {
+      "key": "process.runtime.version",
+      "value": {
+       "stringValue": "22.22.3"
+      }
+     },
+     {
+      "key": "process.runtime.name",
+      "value": {
+       "stringValue": "nodejs"
+      }
+     },
+     {
+      "key": "process.runtime.description",
+      "value": {
+       "stringValue": "Node.js"
+      }
+     },
+     {
+      "key": "service.instance.id",
+      "value": {
+       "stringValue": "0b6d4c2e-5f3a-4e1b-9c8d-7a6f5e4d3c2b"
+      }
+     },
+     {
+      "key": "telemetry.sdk.language",
+      "value": {
+       "stringValue": "nodejs"
+      }
+     },
+     {
+      "key": "telemetry.sdk.name",
+      "value": {
+       "stringValue": "opentelemetry"
+      }
+     },
+     {
+      "key": "telemetry.sdk.version",
+      "value": {
+       "stringValue": "3.2.0"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "scope": {
+      "name": "web.checkout",
+      "version": "1.0"
+     },
+     "spans": [
+      {
+       "traceId": "f08c136fee9b15c815af9f2d213000f5",
+       "spanId": "4b79327d5da59c26",
+       "parentSpanId": "ecfc7f479eed7650",
+       "name": "charge card",
+       "kind": 1,
+       "startTimeUnixNano": "1798634172381000000",
+       "endTimeUnixNano": "1798634172381414334",
+       "attributes": [],
+       "events": [
+        {
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "PaymentError"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "card declined for order 1007"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "PaymentError: card declined for order 1007\n    at /srv/web/app.cjs:20:13\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_hooks:91:14)\n    at AsyncLocalStorageContextManager.with (/srv/web/node_modules/@opentelemetry/context-async-hooks/dist/AsyncLocalStorageContextManager.cjs:45:34)\n    at ContextAPI.with (/srv/web/node_modules/@opentelemetry/api/dist/api/context.cjs:46:40)\n    at Tracer.startActiveSpan (/srv/web/node_modules/@opentelemetry/sdk-trace/dist/Tracer.cjs:125:41)\n    at charge (/srv/web/app.cjs:18:17)\n    at Server.<anonymous> (/srv/web/app.cjs:35:5)\n    at Server.emit (node:events:519:28)\n    at spanEnded (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:86)\n    at safeExecuteInTheMiddle (/srv/web/node_modules/@opentelemetry/instrumentation/dist/utils.cjs:11:12)"
+           }
+          }
+         ],
+         "name": "exception",
+         "timeUnixNano": "1798634172381328125"
+        }
+       ],
+       "status": {
+        "code": 2,
+        "message": "card declined for order 1007"
+       },
+       "flags": 257
+      },
+      {
+       "traceId": "9cf47ed31c5a71e6b8097fe9ae6d71d8",
+       "spanId": "7e672d630cc53084",
+       "parentSpanId": "abec5cbdb7cb5361",
+       "name": "charge card",
+       "kind": 1,
+       "startTimeUnixNano": "1798634172397000000",
+       "endTimeUnixNano": "1798634172397183250",
+       "attributes": [],
+       "events": [
+        {
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "PaymentError"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "card declined for order 1007"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "PaymentError: card declined for order 1007\n    at /srv/web/app.cjs:20:13\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_hooks:91:14)\n    at AsyncLocalStorageContextManager.with (/srv/web/node_modules/@opentelemetry/context-async-hooks/dist/AsyncLocalStorageContextManager.cjs:45:34)\n    at ContextAPI.with (/srv/web/node_modules/@opentelemetry/api/dist/api/context.cjs:46:40)\n    at Tracer.startActiveSpan (/srv/web/node_modules/@opentelemetry/sdk-trace/dist/Tracer.cjs:125:41)\n    at charge (/srv/web/app.cjs:18:17)\n    at Server.<anonymous> (/srv/web/app.cjs:35:5)\n    at Server.emit (node:events:519:28)\n    at spanEnded (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:86)\n    at safeExecuteInTheMiddle (/srv/web/node_modules/@opentelemetry/instrumentation/dist/utils.cjs:11:12)"
+           }
+          }
+         ],
+         "name": "exception",
+         "timeUnixNano": "1798634172397174083"
+        }
+       ],
+       "status": {
+        "code": 2,
+        "message": "card declined for order 1007"
+       },
+       "flags": 257
+      },
+      {
+       "traceId": "9cf47ed31c5a71e6b8097fe9ae6d71d8",
+       "spanId": "f53931a6efb9093b",
+       "name": "checkout job",
+       "kind": 1,
+       "startTimeUnixNano": "1798634172359000000",
+       "endTimeUnixNano": "1798634172397937084",
+       "attributes": [],
+       "status": {},
+       "flags": 257
+      }
+     ]
+    },
+    {
+     "scope": {
+      "name": "@opentelemetry/instrumentation-http",
+      "version": "0.303.0"
+     },
+     "spans": [
+      {
+       "traceId": "f08c136fee9b15c815af9f2d213000f5",
+       "spanId": "ecfc7f479eed7650",
+       "name": "GET",
+       "kind": 2,
+       "startTimeUnixNano": "1798634172381000000",
+       "endTimeUnixNano": "1798634172384112083",
+       "attributes": [
+        {
+         "key": "http.request.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        },
+        {
+         "key": "url.scheme",
+         "value": {
+          "stringValue": "http"
+         }
+        },
+        {
+         "key": "server.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "network.peer.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "network.peer.port",
+         "value": {
+          "intValue": 49984
+         }
+        },
+        {
+         "key": "network.protocol.version",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "user_agent.original",
+         "value": {
+          "stringValue": "node"
+         }
+        },
+        {
+         "key": "url.path",
+         "value": {
+          "stringValue": "/checkout/1007"
+         }
+        },
+        {
+         "key": "client.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "server.port",
+         "value": {
+          "intValue": 49983
+         }
+        },
+        {
+         "key": "http.response.status_code",
+         "value": {
+          "intValue": 500
+         }
+        },
+        {
+         "key": "error.type",
+         "value": {
+          "stringValue": "500"
+         }
+        }
+       ],
+       "events": [
+        {
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "Error"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "checkout failed"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "Error: checkout failed\n    at Server.<anonymous> (/srv/web/app.cjs:38:17)\n    at Server.emit (node:events:519:28)\n    at spanEnded (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:86)\n    at safeExecuteInTheMiddle (/srv/web/node_modules/@opentelemetry/instrumentation/dist/utils.cjs:11:12)\n    at /srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:70\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_hooks:91:14)\n    at AsyncLocalStorageContextManager.with (/srv/web/node_modules/@opentelemetry/context-async-hooks/dist/AsyncLocalStorageContextManager.cjs:45:34)\n    at ContextAPI.with (/srv/web/node_modules/@opentelemetry/api/dist/api/context.cjs:46:40)\n    at Server.incomingRequest (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:323:42)\n    at parserOnIncoming (node:_http_server:1186:12)"
+           }
+          }
+         ],
+         "name": "exception",
+         "timeUnixNano": "1798634172382006333"
+        }
+       ],
+       "status": {
+        "code": 2
+       },
+       "flags": 257
+      },
+      {
+       "traceId": "9cf47ed31c5a71e6b8097fe9ae6d71d8",
+       "spanId": "abec5cbdb7cb5361",
+       "parentSpanId": "697568ef9cabc507",
+       "name": "GET",
+       "kind": 2,
+       "startTimeUnixNano": "1798634172397000000",
+       "endTimeUnixNano": "1798634172397560041",
+       "attributes": [
+        {
+         "key": "http.request.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        },
+        {
+         "key": "url.scheme",
+         "value": {
+          "stringValue": "http"
+         }
+        },
+        {
+         "key": "server.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "network.peer.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "network.peer.port",
+         "value": {
+          "intValue": 49985
+         }
+        },
+        {
+         "key": "network.protocol.version",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "url.path",
+         "value": {
+          "stringValue": "/checkout/1008"
+         }
+        },
+        {
+         "key": "client.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "server.port",
+         "value": {
+          "intValue": 49983
+         }
+        },
+        {
+         "key": "http.response.status_code",
+         "value": {
+          "intValue": 500
+         }
+        },
+        {
+         "key": "error.type",
+         "value": {
+          "stringValue": "500"
+         }
+        }
+       ],
+       "events": [
+        {
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "Error"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "checkout failed"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "Error: checkout failed\n    at Server.<anonymous> (/srv/web/app.cjs:38:17)\n    at Server.emit (node:events:519:28)\n    at spanEnded (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:86)\n    at safeExecuteInTheMiddle (/srv/web/node_modules/@opentelemetry/instrumentation/dist/utils.cjs:11:12)\n    at /srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:339:70\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_hooks:91:14)\n    at AsyncLocalStorageContextManager.with (/srv/web/node_modules/@opentelemetry/context-async-hooks/dist/AsyncLocalStorageContextManager.cjs:45:34)\n    at ContextAPI.with (/srv/web/node_modules/@opentelemetry/api/dist/api/context.cjs:46:40)\n    at Server.incomingRequest (/srv/web/node_modules/@opentelemetry/instrumentation-http/dist/http.cjs:323:42)\n    at parserOnIncoming (node:_http_server:1186:12)"
+           }
+          }
+         ],
+         "name": "exception",
+         "timeUnixNano": "1798634172397357666"
+        }
+       ],
+       "status": {
+        "code": 2
+       },
+       "flags": 769
+      },
+      {
+       "traceId": "9cf47ed31c5a71e6b8097fe9ae6d71d8",
+       "spanId": "697568ef9cabc507",
+       "parentSpanId": "f53931a6efb9093b",
+       "name": "GET",
+       "kind": 3,
+       "startTimeUnixNano": "1798634172388000000",
+       "endTimeUnixNano": "1798634172397559958",
+       "attributes": [
+        {
+         "key": "http.request.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        },
+        {
+         "key": "server.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "url.full",
+         "value": {
+          "stringValue": "http://127.0.0.1:49983/checkout/1008"
+         }
+        },
+        {
+         "key": "server.port",
+         "value": {
+          "intValue": 49983
+         }
+        },
+        {
+         "key": "http.response.status_code",
+         "value": {
+          "intValue": 500
+         }
+        },
+        {
+         "key": "network.peer.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "network.peer.port",
+         "value": {
+          "intValue": 49983
+         }
+        },
+        {
+         "key": "network.protocol.version",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "error.type",
+         "value": {
+          "stringValue": "500"
+         }
+        }
+       ],
+       "status": {
+        "code": 2
+       },
+       "flags": 257
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

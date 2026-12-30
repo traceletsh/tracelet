@@ -1,4 +1,4 @@
-package sentry
+package ingest
 
 import (
 	"bytes"
@@ -14,16 +14,17 @@ import (
 	"github.com/andybalholm/brotli"
 )
 
+// Errors ReadBody returns for bodies it refuses, so protocols can answer them in their own terms.
 var (
-	errTooLarge            = errors.New("request body too large")
-	errUnsupportedEncoding = errors.New("unsupported content encoding")
+	ErrTooLarge            = errors.New("request body too large")
+	ErrUnsupportedEncoding = errors.New("unsupported content encoding")
 )
 
-// readBody reads and decompresses the request body. Both sizes are capped, so a small compressed
+// ReadBody reads and decompresses the request body. Both sizes are capped, so a small compressed
 // body cannot expand into an unbounded amount of memory.
-func readBody(r *http.Request, maxCompressed, maxDecompressed int64) ([]byte, error) {
+func ReadBody(r *http.Request, maxCompressed, maxDecompressed int64) ([]byte, error) {
 	if r.ContentLength > maxCompressed {
-		return nil, errTooLarge
+		return nil, ErrTooLarge
 	}
 	raw, err := readAtMost(r.Body, maxCompressed)
 	if err != nil {
@@ -34,7 +35,7 @@ func readBody(r *http.Request, maxCompressed, maxDecompressed int64) ([]byte, er
 	switch enc := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Encoding"))); enc {
 	case "", "identity":
 		if int64(len(raw)) > maxDecompressed {
-			return nil, errTooLarge
+			return nil, ErrTooLarge
 		}
 		return raw, nil
 	case "gzip", "x-gzip":
@@ -53,11 +54,11 @@ func readBody(r *http.Request, maxCompressed, maxDecompressed int64) ([]byte, er
 	case "br":
 		dec = brotli.NewReader(bytes.NewReader(raw))
 	default:
-		return nil, fmt.Errorf("%w %q", errUnsupportedEncoding, enc)
+		return nil, fmt.Errorf("%w %q", ErrUnsupportedEncoding, enc)
 	}
 
 	out, err := readAtMost(dec, maxDecompressed)
-	if err != nil && !errors.Is(err, errTooLarge) {
+	if err != nil && !errors.Is(err, ErrTooLarge) {
 		return nil, fmt.Errorf("decompress: %w", err)
 	}
 	return out, err
@@ -69,7 +70,7 @@ func readAtMost(r io.Reader, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	if int64(len(b)) > limit {
-		return nil, errTooLarge
+		return nil, ErrTooLarge
 	}
 	return b, nil
 }

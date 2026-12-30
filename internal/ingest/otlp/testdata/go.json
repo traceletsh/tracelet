@@ -1,0 +1,476 @@
+{
+ "resourceSpans": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "deployment.environment.name",
+      "value": {
+       "stringValue": "production"
+      }
+     },
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "worker"
+      }
+     },
+     {
+      "key": "service.version",
+      "value": {
+       "stringValue": "0.3.0"
+      }
+     },
+     {
+      "key": "telemetry.sdk.language",
+      "value": {
+       "stringValue": "go"
+      }
+     },
+     {
+      "key": "telemetry.sdk.name",
+      "value": {
+       "stringValue": "opentelemetry"
+      }
+     },
+     {
+      "key": "telemetry.sdk.version",
+      "value": {
+       "stringValue": "1.48.0"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "scope": {
+      "name": "worker.jobs"
+     },
+     "spans": [
+      {
+       "traceId": "17679f491672066dc326a9566d1cd29a",
+       "spanId": "6bdb6e768a530ab1",
+       "parentSpanId": "618bf97598225527",
+       "name": "charge card",
+       "kind": "SPAN_KIND_CLIENT",
+       "startTimeUnixNano": "1798634203084419000",
+       "endTimeUnixNano": "1798634203084589583",
+       "events": [
+        {
+         "timeUnixNano": "1798634203084589000",
+         "name": "exception",
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "*errors.errorString"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "card declined for order 1007"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "goroutine 33 [running]:\ngo.opentelemetry.io/otel/sdk/trace.recordStackTrace(...)\n\t/home/dev/go/pkg/mod/go.opentelemetry.io/otel/sdk@v1.48.0/trace/span.go:527\ngo.opentelemetry.io/otel/sdk/trace.(*recordingSpan).RecordError(0x4e4ce1814780, {0x101a33e38, 0x4e4ce180e140}, {0x4e4ce180e150, 0x1, 0x1})\n\t/home/dev/go/pkg/mod/go.opentelemetry.io/otel/sdk@v1.48.0/trace/span.go:509 +0x358\nmain.charge({0x101a40518, 0x4e4ce1810360}, 0x3ef)\n\t/srv/worker/main.go:28 +0x240\nmain.main.func1({0x101a3f7f0, 0x4e4ce181e100}, 0x4e4ce182e140)\n\t/srv/worker/main.go:46 +0x4c\nnet/http.HandlerFunc.ServeHTTP(0x4e4ce16d6600?, {0x101a3f7f0?, 0x4e4ce181e100?}, 0x1019c3720?)\n\t/usr/local/go/src/net/http/server.go:2338 +0x38\nnet/http.(*ServeMux).ServeHTTP(0x101a40518?, {0x101a3f7f0, 0x4e4ce181e100}, 0x4e4ce182e140)\n\t/usr/local/go/src/net/http/server.go:2903 +0x194\ngo.opentelemetry.io/contrib/instrumentation/net/http/otelhttp.(*middleware).serveHTTP(0x4e4ce17d7860, {0x101a394c0, 0x4e4ce1838000}, 0x4e4ce182e000, {0x101a33df8, 0x4e4ce16d6600})\n\t/home/dev/go/pkg/mod/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.73.0/handler.go:226 +0xfbc\ngo.opentelemetry.io/contrib/instrumentation/net/http/otelhttp.NewMiddleware.func2.1({0x101a394c0?, 0x4e4ce1838000?}, 0x4e4ce159daf8?)\n\t/home/dev/go/pkg/mod/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.73.0/handler.go:70 +0x3c\nnet/http.HandlerFunc.ServeHTTP(0x0?, {0x101a394c0?, 0x4e4ce1838000?}, 0x4e4ce159dae0?)\n\t/usr/local/go/src/net/http/server.go:2338 +0x38\nnet/http.serverHandler.ServeHTTP({0x4e4ce1812040?}, {0x101a394c0?, 0x4e4ce1838000?}, 0x1?)\n\t/home/dev/go/pkg/mod/golang.org/toolchain@v0.0.1"
+           }
+          }
+         ]
+        }
+       ],
+       "status": {
+        "message": "card declined for order 1007",
+        "code": "STATUS_CODE_ERROR"
+       },
+       "flags": 257
+      },
+      {
+       "traceId": "17679f491672066dc326a9566d1cd29a",
+       "spanId": "2d5ff76eee366543",
+       "name": "nightly-report",
+       "kind": "SPAN_KIND_INTERNAL",
+       "startTimeUnixNano": "1798634203083428000",
+       "endTimeUnixNano": "1798634203085111375",
+       "attributes": [
+        {
+         "key": "tracelet.monitor.slug",
+         "value": {
+          "stringValue": "nightly-report"
+         }
+        }
+       ],
+       "events": [
+        {
+         "timeUnixNano": "1798634203085111000",
+         "name": "exception",
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "*errors.joinError"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "a\nb"
+           }
+          }
+         ]
+        }
+       ],
+       "status": {},
+       "flags": 257
+      }
+     ]
+    },
+    {
+     "scope": {
+      "name": "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp",
+      "version": "0.73.0"
+     },
+     "spans": [
+      {
+       "traceId": "17679f491672066dc326a9566d1cd29a",
+       "spanId": "618bf97598225527",
+       "parentSpanId": "6d7412df343aa455",
+       "name": "GET GET /checkout/{id}",
+       "kind": "SPAN_KIND_SERVER",
+       "startTimeUnixNano": "1798634203084400000",
+       "endTimeUnixNano": "1798634203084658042",
+       "attributes": [
+        {
+         "key": "server.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "http.request.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        },
+        {
+         "key": "url.scheme",
+         "value": {
+          "stringValue": "http"
+         }
+        },
+        {
+         "key": "server.port",
+         "value": {
+          "intValue": "50405"
+         }
+        },
+        {
+         "key": "network.peer.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "network.peer.port",
+         "value": {
+          "intValue": "50406"
+         }
+        },
+        {
+         "key": "user_agent.original",
+         "value": {
+          "stringValue": "Go-http-client/1.1"
+         }
+        },
+        {
+         "key": "client.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "url.path",
+         "value": {
+          "stringValue": "/checkout/1007"
+         }
+        },
+        {
+         "key": "network.protocol.version",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "http.response.body.size",
+         "value": {
+          "intValue": "5"
+         }
+        },
+        {
+         "key": "http.response.status_code",
+         "value": {
+          "intValue": "500"
+         }
+        }
+       ],
+       "events": [
+        {
+         "timeUnixNano": "1798634203084597000",
+         "name": "exception",
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "*fmt.wrapError"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "checkout failed: card declined for order 1007"
+           }
+          }
+         ]
+        }
+       ],
+       "status": {
+        "code": "STATUS_CODE_ERROR"
+       },
+       "flags": 769
+      },
+      {
+       "traceId": "17679f491672066dc326a9566d1cd29a",
+       "spanId": "6d7412df343aa455",
+       "parentSpanId": "2d5ff76eee366543",
+       "name": "GET",
+       "kind": "SPAN_KIND_CLIENT",
+       "startTimeUnixNano": "1798634203083444000",
+       "endTimeUnixNano": "1798634203084822292",
+       "attributes": [
+        {
+         "key": "http.request.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        },
+        {
+         "key": "url.full",
+         "value": {
+          "stringValue": "http://127.0.0.1:50405/checkout/1007"
+         }
+        },
+        {
+         "key": "server.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "server.port",
+         "value": {
+          "intValue": "50405"
+         }
+        },
+        {
+         "key": "network.protocol.version",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "http.response.status_code",
+         "value": {
+          "intValue": "500"
+         }
+        },
+        {
+         "key": "error.type",
+         "value": {
+          "stringValue": "500"
+         }
+        }
+       ],
+       "status": {
+        "code": "STATUS_CODE_ERROR"
+       },
+       "flags": 257
+      },
+      {
+       "traceId": "17679f491672066dc326a9566d1cd29a",
+       "spanId": "cefd9845bc2ae410",
+       "parentSpanId": "5eb0b3d4a527705e",
+       "name": "GET GET /panic",
+       "kind": "SPAN_KIND_SERVER",
+       "startTimeUnixNano": "1798634203084951000",
+       "endTimeUnixNano": "1798634203085010125",
+       "attributes": [
+        {
+         "key": "server.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "http.request.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        },
+        {
+         "key": "url.scheme",
+         "value": {
+          "stringValue": "http"
+         }
+        },
+        {
+         "key": "server.port",
+         "value": {
+          "intValue": "50405"
+         }
+        },
+        {
+         "key": "network.peer.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "network.peer.port",
+         "value": {
+          "intValue": "50406"
+         }
+        },
+        {
+         "key": "user_agent.original",
+         "value": {
+          "stringValue": "Go-http-client/1.1"
+         }
+        },
+        {
+         "key": "client.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "url.path",
+         "value": {
+          "stringValue": "/panic"
+         }
+        },
+        {
+         "key": "network.protocol.version",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "http.response.body.size",
+         "value": {
+          "intValue": "6"
+         }
+        },
+        {
+         "key": "http.response.status_code",
+         "value": {
+          "intValue": "500"
+         }
+        }
+       ],
+       "events": [
+        {
+         "timeUnixNano": "1798634203085004000",
+         "name": "exception",
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "*errors.errorString"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "panic: assignment to entry in nil map"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "goroutine 33 [running]:\ngo.opentelemetry.io/otel/sdk/trace.recordStackTrace(...)\n\t/home/dev/go/pkg/mod/go.opentelemetry.io/otel/sdk@v1.48.0/trace/span.go:527\ngo.opentelemetry.io/otel/sdk/trace.(*recordingSpan).RecordError(0x4e4ce14ff680, {0x101a33e38, 0x4e4ce152e190}, {0x4e4ce152e1a0, 0x1, 0x1})\n\t/home/dev/go/pkg/mod/go.opentelemetry.io/otel/sdk@v1.48.0/trace/span.go:509 +0x358\nmain.main.func2.1()\n\t/srv/worker/main.go:59 +0x1ac\npanic({0x101962948?, 0x101a9d6e0?})\n\t/usr/local/go/src/runtime/panic.go:859 +0x120\nmain.main.func2({0x101a3f7f0?, 0x4e4ce15c8000?}, 0x4e4ce1600008?)\n\t/srv/worker/main.go:65 +0x6c\nnet/http.HandlerFunc.ServeHTTP(0x4e4ce16d6600?, {0x101a3f7f0?, 0x4e4ce15c8000?}, 0x1019c3720?)\n\t/usr/local/go/src/net/http/server.go:2338 +0x38\nnet/http.(*ServeMux).ServeHTTP(0x101a40518?, {0x101a3f7f0, 0x4e4ce15c8000}, 0x4e4ce14fa280)\n\t/usr/local/go/src/net/http/server.go:2903 +0x194\ngo.opentelemetry.io/contrib/instrumentation/net/http/otelhttp.(*middleware).serveHTTP(0x4e4ce17d7860, {0x101a394c0, 0x4e4ce15c2000}, 0x4e4ce14fa140, {0x101a33df8, 0x4e4ce16d6600})\n\t/home/dev/go/pkg/mod/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.73.0/handler.go:226 +0xfbc\ngo.opentelemetry.io/contrib/instrumentation/net/http/otelhttp.NewMiddleware.func2.1({0x101a394c0?, 0x4e4ce15c2000?}, 0x4e4ce1855af8?)\n\t/home/dev/go/pkg/mod/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.73.0/handler.go:70 +0x3c\nnet/http.HandlerFunc.ServeHTTP(0x0?, {0x101a394c0?, 0x4e4ce15c2000?}, 0x4e4ce1855ae0?)\n\t/usr/local/go/src/net/http/server.go:2338 +0x38\nnet/http.serverHandler.Serv"
+           }
+          }
+         ]
+        }
+       ],
+       "status": {
+        "code": "STATUS_CODE_ERROR"
+       },
+       "flags": 769
+      },
+      {
+       "traceId": "17679f491672066dc326a9566d1cd29a",
+       "spanId": "5eb0b3d4a527705e",
+       "parentSpanId": "2d5ff76eee366543",
+       "name": "GET",
+       "kind": "SPAN_KIND_CLIENT",
+       "startTimeUnixNano": "1798634203084851000",
+       "endTimeUnixNano": "1798634203085089209",
+       "attributes": [
+        {
+         "key": "http.request.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        },
+        {
+         "key": "url.full",
+         "value": {
+          "stringValue": "http://127.0.0.1:50405/panic"
+         }
+        },
+        {
+         "key": "server.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "server.port",
+         "value": {
+          "intValue": "50405"
+         }
+        },
+        {
+         "key": "network.protocol.version",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "http.response.status_code",
+         "value": {
+          "intValue": "500"
+         }
+        },
+        {
+         "key": "error.type",
+         "value": {
+          "stringValue": "500"
+         }
+        }
+       ],
+       "status": {
+        "code": "STATUS_CODE_ERROR"
+       },
+       "flags": 257
+      }
+     ]
+    }
+   ],
+   "schemaUrl": "https://opentelemetry.io/schemas/1.45.0"
+  }
+ ]
+}

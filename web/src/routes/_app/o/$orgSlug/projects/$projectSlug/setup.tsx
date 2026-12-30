@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CheckCircle2, ExternalLink, KeyRound } from 'lucide-react'
 import { useState } from 'react'
@@ -6,6 +6,8 @@ import { CodeBlock } from '@/components/code-block'
 import { CopyField } from '@/components/copy-field'
 import { FormError } from '@/components/form'
 import { PlatformIcon } from '@/components/platform-icon'
+import { SetupGuides } from '@/components/setup-guides'
+import { TabNav } from '@/components/tab-nav'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,15 +15,62 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { type Platform, platforms, projectKeysQuery, projectQuery } from '@/lib/projects'
 import { guide } from '@/lib/snippets'
 import { timeAgo } from '@/lib/time'
+import { otelSetupQuery, parseTraceFilters, tracesQuery } from '@/lib/traces'
 import { cn } from '@/lib/utils'
 import { useProject } from '../$projectSlug'
 
 export const Route = createFileRoute('/_app/o/$orgSlug/projects/$projectSlug/setup')({
+  validateSearch: (search: Record<string, unknown>): { via?: 'otel' } =>
+    search.via === 'otel' ? { via: 'otel' } : {},
   component: Setup,
 })
 
+type Method = 'sentry' | 'otel'
+
+const methods: [Method, string][] = [
+  ['sentry', 'Sentry SDK'],
+  ['otel', 'OpenTelemetry'],
+]
+
 function Setup() {
   const { orgSlug, projectSlug } = Route.useParams()
+  const method: Method = Route.useSearch().via ?? 'sentry'
+  const navigate = Route.useNavigate()
+  const setMethod = (m: Method) =>
+    navigate({ search: m === 'otel' ? { via: 'otel' } : {}, replace: true })
+  return (
+    <div className="grid w-full max-w-4xl gap-6">
+      <TabNav>
+        {methods.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={method === value}
+            onClick={() => setMethod(value)}
+            className={cn(
+              'inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+              method === value && 'bg-background text-foreground shadow-sm',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </TabNav>
+      {method === 'sentry' ? (
+        <SentrySetup orgSlug={orgSlug} projectSlug={projectSlug} />
+      ) : (
+        <OtelSetup orgSlug={orgSlug} projectSlug={projectSlug} />
+      )}
+      {method === 'sentry' ? (
+        <EventStatus orgSlug={orgSlug} projectSlug={projectSlug} />
+      ) : (
+        <TraceStatus orgSlug={orgSlug} projectSlug={projectSlug} />
+      )}
+    </div>
+  )
+}
+
+function SentrySetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
   const project = useProject()
   const keys = useQuery(projectKeysQuery(orgSlug, projectSlug))
   const [platform, setPlatform] = useState<Platform>(project.platform)
@@ -53,21 +102,13 @@ function Setup() {
 
   const g = guide(platform, key.dsn)
   return (
-    <div className="grid w-full max-w-4xl gap-6">
+    <>
       <Card>
         <CardHeader>
           <CardTitle>DSN</CardTitle>
           <CardDescription>
-            Your SDK sends events to this address. It comes from the{' '}
-            <strong className="font-medium text-foreground">{key.label}</strong> key; manage keys in{' '}
-            <Link
-              to="/o/$orgSlug/projects/$projectSlug/settings"
-              params={{ orgSlug, projectSlug }}
-              className="text-foreground underline underline-offset-4"
-            >
-              settings
-            </Link>
-            .
+            Point the SDK to the address below.{' '}
+            <ManageKeys orgSlug={orgSlug} projectSlug={projectSlug} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -131,9 +172,76 @@ function Setup() {
           </div>
         </CardContent>
       </Card>
+    </>
+  )
+}
 
-      <EventStatus orgSlug={orgSlug} projectSlug={projectSlug} />
-    </div>
+function ManageKeys({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
+  return (
+    <>
+      Manage keys in{' '}
+      <Link
+        to="/o/$orgSlug/projects/$projectSlug/settings"
+        params={{ orgSlug, projectSlug }}
+        className="text-foreground underline underline-offset-4"
+      >
+        settings
+      </Link>
+      .
+    </>
+  )
+}
+
+// OtelSetup shows where OpenTelemetry exporters send traces, over either OTLP transport.
+function OtelSetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
+  const setup = useQuery(otelSetupQuery(orgSlug, projectSlug))
+  const [picked, setPicked] = useState<string | null>(null)
+  if (setup.isPending) return <Skeleton className="h-64" />
+  if (setup.error) return <FormError error={setup.error} />
+  const { transports, guides } = setup.data
+  const transport = transports.find((t) => t.id === picked) ?? transports[0]
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>OTLP endpoint</CardTitle>
+          <CardDescription>
+            Point the exporter to the address below.{' '}
+            <ManageKeys orgSlug={orgSlug} projectSlug={projectSlug} />
+          </CardDescription>
+        </CardHeader>
+        {transport && (
+          <CardContent className="grid gap-3">
+            <TabNav>
+              {transports.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={t.id === transport.id}
+                  onClick={() => setPicked(t.id)}
+                  className={cn(
+                    'inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+                    t.id === transport.id && 'bg-background text-foreground shadow-sm',
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </TabNav>
+            <CodeBlock code={transport.code} language="shell" />
+          </CardContent>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Set up OpenTelemetry</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-6">
+          <SetupGuides guides={guides} label="Language" />
+        </CardContent>
+      </Card>
+    </>
   )
 }
 
@@ -182,6 +290,56 @@ function EventStatus({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: s
         <Button asChild size="sm" className="ml-auto">
           <Link to="/o/$orgSlug/projects/$projectSlug" params={{ orgSlug, projectSlug }}>
             Open overview
+          </Link>
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+// TraceStatus checks for the project's first trace, which OpenTelemetry sends whether or not
+// anything fails.
+function TraceStatus({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
+  const filters = { ...parseTraceFilters({}), projects: [projectSlug], period: '30d' as const }
+  const { data } = useInfiniteQuery({
+    ...tracesQuery(orgSlug, filters),
+    refetchInterval: (q) => (q.state.data?.pages[0]?.traces.length ? false : waitingPollMs),
+  })
+  if (!data) return null
+  const latest = data.pages[0]?.traces[0]
+
+  if (!latest) {
+    return (
+      <Card>
+        <CardContent className="flex items-center gap-4">
+          <span className="relative flex size-3 shrink-0" aria-hidden>
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand/60" />
+            <span className="relative inline-flex size-3 rounded-full bg-brand" />
+          </span>
+          <div className="grid gap-0.5" role="status">
+            <p className="text-sm font-medium">Waiting for your first trace…</p>
+            <p className="text-sm text-muted-foreground">
+              Send a request to your app with the setup above. This page updates when it arrives.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <Card>
+      <CardContent className="flex items-center gap-4">
+        <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-500" />
+        <div className="grid gap-0.5" role="status">
+          <p className="text-sm font-medium">Trace received</p>
+          <p className="text-sm text-muted-foreground">
+            The last one started {timeAgo(latest.start)}.
+          </p>
+        </div>
+        <Button asChild size="sm" className="ml-auto">
+          <Link to="/o/$orgSlug/traces" params={{ orgSlug }} search={{ project: projectSlug }}>
+            Open traces
           </Link>
         </Button>
       </CardContent>

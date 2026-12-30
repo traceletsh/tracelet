@@ -38,6 +38,7 @@ type Config struct {
 	WeeklySummary WeeklySummary
 	Retention     Retention
 	Traces        Traces
+	OTLP          OTLP
 	Logs          Logs
 	Monitors      Monitors
 	Health        Health
@@ -222,6 +223,24 @@ type Traces struct {
 	RetentionDays int
 	// MaxSpans bounds the spans kept of one transaction, or of one batch of spans, from an SDK.
 	MaxSpans int
+	// MaxExportSpans bounds the spans kept of one OTLP export, which a collector may fill with
+	// many services' spans.
+	MaxExportSpans int
+}
+
+// OTLP tunes the OpenTelemetry endpoint. OTLP/HTTP shares the HTTP port; OTLP/gRPC has a port
+// of its own.
+type OTLP struct {
+	GRPCEnabled bool
+	GRPCHost    string
+	GRPCPort    int
+	// GRPCURL is the gRPC address setup guides show, which differs from the port's when a proxy
+	// is in front.
+	GRPCURL *url.URL
+}
+
+func (o OTLP) GRPCAddr() string {
+	return net.JoinHostPort(o.GRPCHost, strconv.Itoa(o.GRPCPort))
 }
 
 // Logs tunes how log records are kept.
@@ -381,8 +400,20 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 
 	cfg.Traces = Traces{
-		RetentionDays: l.positiveInt("TRACELET_TRACES_RETENTION_DAYS", 30),
-		MaxSpans:      l.positiveInt("TRACELET_TRACES_MAX_SPANS", 1000),
+		RetentionDays:  l.positiveInt("TRACELET_TRACES_RETENTION_DAYS", 30),
+		MaxSpans:       l.positiveInt("TRACELET_TRACES_MAX_SPANS", 1000),
+		MaxExportSpans: l.positiveInt("TRACELET_TRACES_MAX_EXPORT_SPANS", 10000),
+	}
+
+	cfg.OTLP = OTLP{
+		GRPCEnabled: l.bool("TRACELET_OTLP_GRPC_ENABLED", true),
+		GRPCHost:    l.string("TRACELET_OTLP_GRPC_HOST", cfg.HTTP.Host),
+		GRPCPort:    l.port("TRACELET_OTLP_GRPC_PORT", 4317),
+	}
+	if cfg.IngestURL != nil {
+		// The port serves gRPC without TLS; a proxy that adds it is set with the URL.
+		def := url.URL{Scheme: "http", Host: net.JoinHostPort(cfg.IngestURL.Hostname(), strconv.Itoa(cfg.OTLP.GRPCPort))}
+		cfg.OTLP.GRPCURL = l.publicURL("TRACELET_OTLP_GRPC_URL", def.String())
 	}
 
 	cfg.Logs = Logs{

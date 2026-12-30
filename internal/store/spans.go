@@ -63,8 +63,50 @@ func (s *Store) InsertSpans(ctx context.Context, spans []Span) error {
 				return err
 			}
 		}
-		return nil
+		return q.fillSegments(ctx, kept)
 	})
+}
+
+// maxSegmentDepth bounds how many levels of a trace one batch fills in segments for.
+const maxSegmentDepth = 32
+
+// fillSegments gives spans that arrived without their segment the segment of their parent,
+// once the parent is stored. OTLP exporters send a service's spans in batches as they end, so
+// a span can come before the parent that leads to its segment, or after it.
+func (q *queries) fillSegments(ctx context.Context, spans []Span) error {
+	traces := []string{}
+	for _, sp := range spans {
+		if sp.Source == span.SourceOTLP && !slices.Contains(traces, sp.TraceID) {
+			traces = append(traces, sp.TraceID)
+		}
+	}
+	for chunk := range slices.Chunk(traces, spanChunk) {
+		args := make([]any, len(chunk))
+		for i, t := range chunk {
+			args[i] = t
+		}
+		for range maxSegmentDepth {
+			res, err := q.exec(ctx, `
+				UPDATE spans SET segment_id = (
+					SELECT p.segment_id FROM spans p
+					WHERE p.trace_id = spans.trace_id AND p.span_id = spans.parent_span_id AND p.project_id = spans.project_id)
+				WHERE segment_id IS NULL AND trace_id IN (`+placeholders(len(chunk))+`) AND EXISTS (
+					SELECT 1 FROM spans p
+					WHERE p.trace_id = spans.trace_id AND p.span_id = spans.parent_span_id AND p.project_id = spans.project_id
+						AND p.segment_id IS NOT NULL)`, args...)
+			if err != nil {
+				return err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				break
+			}
+		}
+	}
+	return nil
 }
 
 func (q *queries) insertSpans(ctx context.Context, spans []Span) error {

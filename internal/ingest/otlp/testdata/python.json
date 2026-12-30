@@ -1,0 +1,406 @@
+{
+ "resourceSpans": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "telemetry.sdk.language",
+      "value": {
+       "stringValue": "python"
+      }
+     },
+     {
+      "key": "telemetry.sdk.name",
+      "value": {
+       "stringValue": "opentelemetry"
+      }
+     },
+     {
+      "key": "telemetry.sdk.version",
+      "value": {
+       "stringValue": "1.46.2"
+      }
+     },
+     {
+      "key": "service.instance.id",
+      "value": {
+       "stringValue": "0b6d4c2e-5f3a-4e1b-9c8d-7a6f5e4d3c2b"
+      }
+     },
+     {
+      "key": "service.version",
+      "value": {
+       "stringValue": "2.0.0"
+      }
+     },
+     {
+      "key": "deployment.environment.name",
+      "value": {
+       "stringValue": "production"
+      }
+     },
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "shop"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "scope": {
+      "name": "shop.checkout",
+      "version": "1.0"
+     },
+     "spans": [
+      {
+       "traceId": "1b8e24f9f04da79c38610bb73249f10b",
+       "spanId": "70dd5d0c8282c5c9",
+       "parentSpanId": "a294a69eff8de4e4",
+       "name": "load cart",
+       "kind": "SPAN_KIND_INTERNAL",
+       "startTimeUnixNano": "1798634099247812000",
+       "endTimeUnixNano": "1798634099247821000",
+       "attributes": [
+        {
+         "key": "cart.items",
+         "value": {
+          "intValue": "4"
+         }
+        }
+       ],
+       "status": {},
+       "flags": 256
+      },
+      {
+       "traceId": "1b8e24f9f04da79c38610bb73249f10b",
+       "spanId": "ecbf66b44b269e22",
+       "parentSpanId": "a294a69eff8de4e4",
+       "name": "charge card",
+       "kind": "SPAN_KIND_CLIENT",
+       "startTimeUnixNano": "1798634099247842000",
+       "endTimeUnixNano": "1798634099248286000",
+       "attributes": [
+        {
+         "key": "order.id",
+         "value": {
+          "intValue": "1007"
+         }
+        }
+       ],
+       "events": [
+        {
+         "timeUnixNano": "1798634099248274000",
+         "name": "exception",
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "ValueError"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "card declined for order 1007"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "Traceback (most recent call last):\n  File \"/srv/venv/lib/python3.12/site-packages/opentelemetry/trace/__init__.py\", line 634, in use_span\n    yield span\n  File \"/srv/venv/lib/python3.12/site-packages/opentelemetry/sdk/trace/__init__.py\", line 1252, in start_as_current_span\n    yield span\n  File \"/srv/shop/app.py\", line 34, in charge\n    raise ValueError(f\"card declined for order {order_id}\")\nValueError: card declined for order 1007\n"
+           }
+          },
+          {
+           "key": "exception.escaped",
+           "value": {
+            "stringValue": "False"
+           }
+          }
+         ]
+        }
+       ],
+       "status": {
+        "message": "ValueError: card declined for order 1007",
+        "code": "STATUS_CODE_ERROR"
+       },
+       "flags": 256
+      },
+      {
+       "traceId": "484f1c40c65d0b327ca0c96aec6d02bc",
+       "spanId": "d3f98fb0856502c7",
+       "name": "nightly-report",
+       "kind": "SPAN_KIND_INTERNAL",
+       "startTimeUnixNano": "1798634099249470000",
+       "endTimeUnixNano": "1798634099249477000",
+       "attributes": [
+        {
+         "key": "tracelet.monitor.slug",
+         "value": {
+          "stringValue": "nightly-report"
+         }
+        }
+       ],
+       "status": {
+        "message": "report timed out",
+        "code": "STATUS_CODE_ERROR"
+       },
+       "flags": 256
+      }
+     ]
+    },
+    {
+     "scope": {
+      "name": "opentelemetry.instrumentation.flask",
+      "version": "0.67b2"
+     },
+     "spans": [
+      {
+       "traceId": "1b8e24f9f04da79c38610bb73249f10b",
+       "spanId": "a294a69eff8de4e4",
+       "name": "GET /checkout/<int:order_id>",
+       "kind": "SPAN_KIND_SERVER",
+       "startTimeUnixNano": "1798634099247358000",
+       "endTimeUnixNano": "1798634099249014000",
+       "attributes": [
+        {
+         "key": "http.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        },
+        {
+         "key": "http.server_name",
+         "value": {
+          "stringValue": "localhost"
+         }
+        },
+        {
+         "key": "http.scheme",
+         "value": {
+          "stringValue": "http"
+         }
+        },
+        {
+         "key": "net.host.name",
+         "value": {
+          "stringValue": "localhost"
+         }
+        },
+        {
+         "key": "http.host",
+         "value": {
+          "stringValue": "localhost"
+         }
+        },
+        {
+         "key": "net.host.port",
+         "value": {
+          "intValue": "80"
+         }
+        },
+        {
+         "key": "http.target",
+         "value": {
+          "stringValue": "/checkout/1007"
+         }
+        },
+        {
+         "key": "net.peer.ip",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "http.user_agent",
+         "value": {
+          "stringValue": "Werkzeug/3.1.9"
+         }
+        },
+        {
+         "key": "http.flavor",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "http.route",
+         "value": {
+          "stringValue": "/checkout/<int:order_id>"
+         }
+        },
+        {
+         "key": "http.status_code",
+         "value": {
+          "intValue": "500"
+         }
+        }
+       ],
+       "events": [
+        {
+         "timeUnixNano": "1798634099249008000",
+         "name": "exception",
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "RuntimeError"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "checkout failed"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "Traceback (most recent call last):\n  File \"/srv/shop/app.py\", line 42, in checkout\n    charge(order_id)\n  File \"/srv/shop/app.py\", line 34, in charge\n    raise ValueError(f\"card declined for order {order_id}\")\nValueError: card declined for order 1007\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/srv/venv/lib/python3.12/site-packages/opentelemetry/trace/__init__.py\", line 634, in use_span\n    yield span\n  File \"/srv/venv/lib/python3.12/site-packages/flask/app.py\", line 1511, in wsgi_app\n    response = self.full_dispatch_request()\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/srv/venv/lib/python3.12/site-packages/flask/app.py\", line 919, in full_dispatch_request\n    rv = self.handle_user_exception(e)\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/srv/venv/lib/python3.12/site-packages/flask/app.py\", line 917, in full_dispatch_request\n    rv = self.dispatch_request()\n         ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/srv/venv/lib/python3.12/site-packages/flask/app.py\", line 902, in dispatch_request\n    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/srv/shop/app.py\", line 44, in checkout\n    raise RuntimeError(\"checkout failed\") from e\nRuntimeError: checkout failed\n"
+           }
+          },
+          {
+           "key": "exception.escaped",
+           "value": {
+            "stringValue": "False"
+           }
+          }
+         ]
+        }
+       ],
+       "status": {
+        "message": "RuntimeError: checkout failed",
+        "code": "STATUS_CODE_ERROR"
+       },
+       "flags": 256
+      },
+      {
+       "traceId": "ce3af12a216df00b072ca9cf8de97aa4",
+       "spanId": "028ae688b1c69da0",
+       "name": "GET /handled",
+       "kind": "SPAN_KIND_SERVER",
+       "startTimeUnixNano": "1798634099249155000",
+       "endTimeUnixNano": "1798634099249418000",
+       "attributes": [
+        {
+         "key": "http.method",
+         "value": {
+          "stringValue": "GET"
+         }
+        },
+        {
+         "key": "http.server_name",
+         "value": {
+          "stringValue": "localhost"
+         }
+        },
+        {
+         "key": "http.scheme",
+         "value": {
+          "stringValue": "http"
+         }
+        },
+        {
+         "key": "net.host.name",
+         "value": {
+          "stringValue": "localhost"
+         }
+        },
+        {
+         "key": "http.host",
+         "value": {
+          "stringValue": "localhost"
+         }
+        },
+        {
+         "key": "net.host.port",
+         "value": {
+          "intValue": "80"
+         }
+        },
+        {
+         "key": "http.target",
+         "value": {
+          "stringValue": "/handled"
+         }
+        },
+        {
+         "key": "net.peer.ip",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "http.user_agent",
+         "value": {
+          "stringValue": "Werkzeug/3.1.9"
+         }
+        },
+        {
+         "key": "http.flavor",
+         "value": {
+          "stringValue": "1.1"
+         }
+        },
+        {
+         "key": "http.route",
+         "value": {
+          "stringValue": "/handled"
+         }
+        },
+        {
+         "key": "http.status_code",
+         "value": {
+          "intValue": "200"
+         }
+        }
+       ],
+       "events": [
+        {
+         "timeUnixNano": "1798634099249309000",
+         "name": "exception",
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "KeyError"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "'sku'"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "Traceback (most recent call last):\n  File \"/srv/shop/app.py\", line 51, in handled\n    {}[\"sku\"]\n    ~~^^^^^^^\nKeyError: 'sku'\n"
+           }
+          },
+          {
+           "key": "exception.escaped",
+           "value": {
+            "stringValue": "False"
+           }
+          },
+          {
+           "key": "retry",
+           "value": {
+            "boolValue": true
+           }
+          }
+         ]
+        }
+       ],
+       "status": {},
+       "flags": 256
+      }
+     ],
+     "schemaUrl": "https://opentelemetry.io/schemas/1.11.0"
+    }
+   ]
+  }
+ ]
+}

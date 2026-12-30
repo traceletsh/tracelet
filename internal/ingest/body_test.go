@@ -1,4 +1,4 @@
-package sentry
+package ingest
 
 import (
 	"bytes"
@@ -65,7 +65,7 @@ func TestReadBody(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			got, err := readBody(bodyRequest(tc.body, tc.header), 1<<20, 1<<20)
+			got, err := ReadBody(bodyRequest(tc.body, tc.header), 1<<20, 1<<20)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -86,15 +86,15 @@ func TestReadBodyLimits(t *testing.T) {
 		wantErr            error
 	}{
 		"exactly at both limits":     {bodyRequest(data, ""), 1000, 1000, nil},
-		"over compressed limit":      {bodyRequest(data, ""), 999, 5000, errTooLarge},
-		"plain over decompressed":    {bodyRequest(data, ""), 5000, 999, errTooLarge},
-		"gzip bomb":                  {bodyRequest(zipped, "gzip"), 5000, 999, errTooLarge},
+		"over compressed limit":      {bodyRequest(data, ""), 999, 5000, ErrTooLarge},
+		"plain over decompressed":    {bodyRequest(data, ""), 5000, 999, ErrTooLarge},
+		"gzip bomb":                  {bodyRequest(zipped, "gzip"), 5000, 999, ErrTooLarge},
 		"gzip at decompressed limit": {bodyRequest(zipped, "gzip"), 5000, 1000, nil},
-		"unsupported encoding":       {bodyRequest(data, "zstd"), 5000, 5000, errUnsupportedEncoding},
+		"unsupported encoding":       {bodyRequest(data, "zstd"), 5000, 5000, ErrUnsupportedEncoding},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := readBody(tc.r, tc.maxComp, tc.maxDecomp)
+			_, err := ReadBody(tc.r, tc.maxComp, tc.maxDecomp)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
@@ -104,7 +104,7 @@ func TestReadBodyLimits(t *testing.T) {
 	t.Run("declared length over limit", func(t *testing.T) {
 		r := bodyRequest(data, "")
 		r.ContentLength = 1 << 30
-		if _, err := readBody(r, 5000, 5000); !errors.Is(err, errTooLarge) {
+		if _, err := ReadBody(r, 5000, 5000); !errors.Is(err, ErrTooLarge) {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -119,8 +119,8 @@ func TestReadBodyCorrupt(t *testing.T) {
 		"not deflate": bodyRequest([]byte{0xff, 0xff, 0xff}, "deflate"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := readBody(r, 1<<20, 1<<20)
-			if err == nil || errors.Is(err, errTooLarge) || errors.Is(err, errUnsupportedEncoding) {
+			_, err := ReadBody(r, 1<<20, 1<<20)
+			if err == nil || errors.Is(err, ErrTooLarge) || errors.Is(err, ErrUnsupportedEncoding) {
 				t.Fatalf("err = %v, want a read error", err)
 			}
 		})

@@ -38,6 +38,8 @@ func (q *queries) IngestKey(ctx context.Context, publicKey string) (IngestKey, e
 const (
 	// KindSentryEvent is an error or message event from a Sentry SDK, as JSON.
 	KindSentryEvent = "sentry.event"
+	// KindEvent is an event an intake already put in Tracelet's own model, as JSON.
+	KindEvent = "event"
 )
 
 // QueuedEvent is one item waiting to be processed. Payload is the raw data the client sent.

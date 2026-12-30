@@ -116,8 +116,11 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
 	}
-	if want := (Traces{RetentionDays: 30, MaxSpans: 1000}); cfg.Traces != want {
+	if want := (Traces{RetentionDays: 30, MaxSpans: 1000, MaxExportSpans: 10000}); cfg.Traces != want {
 		t.Errorf("Traces = %+v, want %+v", cfg.Traces, want)
+	}
+	if o := cfg.OTLP; !o.GRPCEnabled || o.GRPCAddr() != ":4317" || o.GRPCURL.String() != "http://localhost:4317" {
+		t.Errorf("OTLP = %+v", o)
 	}
 	if want := (Logs{RetentionDays: 14, MaxBodySize: 8 << 10, MaxAttributes: 128}); cfg.Logs != want {
 		t.Errorf("Logs = %+v, want %+v", cfg.Logs, want)
@@ -205,6 +208,10 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_RETENTION_INTERVAL":             "15m",
 		"TRACELET_TRACES_RETENTION_DAYS":          "7",
 		"TRACELET_TRACES_MAX_SPANS":               "200",
+		"TRACELET_TRACES_MAX_EXPORT_SPANS":        "300",
+		"TRACELET_OTLP_GRPC_ENABLED":              "false",
+		"TRACELET_OTLP_GRPC_HOST":                 "127.0.0.1",
+		"TRACELET_OTLP_GRPC_PORT":                 "14317",
 		"TRACELET_LOGS_RETENTION_DAYS":            "3",
 		"TRACELET_LOGS_MAX_BODY_SIZE":             "2KiB",
 		"TRACELET_LOGS_MAX_ATTRIBUTES":            "16",
@@ -344,8 +351,11 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.Retention != wantRetention {
 		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
 	}
-	if want := (Traces{RetentionDays: 7, MaxSpans: 200}); cfg.Traces != want {
+	if want := (Traces{RetentionDays: 7, MaxSpans: 200, MaxExportSpans: 300}); cfg.Traces != want {
 		t.Errorf("Traces = %+v, want %+v", cfg.Traces, want)
+	}
+	if o := cfg.OTLP; o.GRPCEnabled || o.GRPCAddr() != "127.0.0.1:14317" || o.GRPCURL.String() != "http://ingest.example.com:14317" {
+		t.Errorf("OTLP = %+v", o)
 	}
 	if want := (Logs{RetentionDays: 3, MaxBodySize: 2 << 10, MaxAttributes: 16}); cfg.Logs != want {
 		t.Errorf("Logs = %+v, want %+v", cfg.Logs, want)
