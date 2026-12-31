@@ -1,10 +1,10 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CheckCircle2, KeyRound } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
-import { CodeBlock } from '@/components/code-block'
+import type { ReactNode } from 'react'
 import { CopyField } from '@/components/copy-field'
 import { FormError } from '@/components/form'
+import { OtelGuides } from '@/components/otel-guides'
 import { PlatformIcon } from '@/components/platform-icon'
 import { Segmented } from '@/components/segmented'
 import { SetupGuides } from '@/components/setup-guides'
@@ -152,11 +152,10 @@ function NoActiveKey({
   )
 }
 
-// OtelSetup shows where OpenTelemetry exporters send traces, over either OTLP transport.
+// OtelSetup shows how to set up OpenTelemetry, over either OTLP transport.
 function OtelSetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
   const setup = useQuery(otelSetupQuery(orgSlug, projectSlug))
   const keys = useQuery(projectKeysQuery(orgSlug, projectSlug))
-  const [picked, setPicked] = useState<string | null>(null)
   if (setup.isPending || keys.isPending) return <Skeleton className="h-64" />
   if (setup.error || keys.error) return <FormError error={setup.error ?? keys.error} />
   if (!keys.data.some((k) => k.is_active)) {
@@ -166,40 +165,19 @@ function OtelSetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: str
       </NoActiveKey>
     )
   }
-  const { transports, guides } = setup.data
-  const transport = transports.find((t) => t.id === picked) ?? transports[0]
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle>OTLP endpoint</CardTitle>
-          <CardDescription>
-            Point the exporter to the address below.{' '}
-            <ManageKeys orgSlug={orgSlug} projectSlug={projectSlug} />
-          </CardDescription>
-        </CardHeader>
-        {transport && (
-          <CardContent className="grid gap-3">
-            <Segmented
-              label="Transport"
-              value={transport.id}
-              onValueChange={setPicked}
-              options={transports.map((t) => ({ value: t.id, label: t.label }))}
-            />
-            <CodeBlock code={transport.code} language="shell" />
-          </CardContent>
-        )}
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Set up OpenTelemetry</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-6">
-          <SetupGuides guides={guides} label="Language" />
-        </CardContent>
-      </Card>
-    </>
+    <Card>
+      <CardHeader>
+        <CardTitle>Set up OpenTelemetry</CardTitle>
+        <CardDescription>
+          The guides carry this project's client key.{' '}
+          <ManageKeys orgSlug={orgSlug} projectSlug={projectSlug} />
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <OtelGuides transports={setup.data.transports} />
+      </CardContent>
+    </Card>
   )
 }
 

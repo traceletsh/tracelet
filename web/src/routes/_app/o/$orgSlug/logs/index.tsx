@@ -9,6 +9,7 @@ import { LogList } from '@/components/logs/log-list'
 import { PatternList, PatternText } from '@/components/logs/pattern-list'
 import { VolumeChart } from '@/components/logs/volume-chart'
 import { useOrganization } from '@/components/organization-context'
+import { OtelGuides } from '@/components/otel-guides'
 import { PeriodFilter, ScopeFilters } from '@/components/scope-filters'
 import { SearchBox } from '@/components/search-box'
 import { Segmented } from '@/components/segmented'
@@ -438,14 +439,12 @@ function NoLogs() {
           { value: 'otel', label: 'OpenTelemetry' },
         ]}
       />
-      {guides.data ? (
-        <SetupGuides
-          key={`${picked}-${method}`}
-          guides={guides.data[method]}
-          label={method === 'sentry' ? 'SDK' : 'Language'}
-        />
-      ) : (
+      {!guides.data ? (
         <Skeleton className="h-48" />
+      ) : method === 'sentry' ? (
+        <SetupGuides key={picked} guides={guides.data.sentry} label="SDK" />
+      ) : (
+        <OtelGuides key={picked} transports={guides.data.otel} />
       )}
     </div>
   )

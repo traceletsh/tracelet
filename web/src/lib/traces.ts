@@ -293,15 +293,15 @@ export function projectColor(projects: TraceProject[], projectId: number): strin
   return projectColors[Math.max(i, 0) % projectColors.length]
 }
 
+// OtelTransport is how to send over one OTLP transport, with a guide for each language.
 export interface OtelTransport {
   id: string
   label: string
-  code: string
+  guides: SetupGuide[]
 }
 
 export interface OtelSetup {
   transports: OtelTransport[]
-  guides: SetupGuide[]
 }
 
 export function otelSetupQuery(orgSlug: string, projectSlug: string) {

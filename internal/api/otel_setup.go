@@ -9,44 +9,66 @@ import (
 
 type otelSetupJSON struct {
 	Transports []otelTransportJSON `json:"transports"`
-	Guides     []setupGuideJSON    `json:"guides"`
 }
 
-// otelTransportJSON is how exporters reach the server over one OTLP transport.
+// otelTransportJSON is how to send over one OTLP transport: the guides for each language set it
+// up, as exporters need different settings, and in Python and Go different packages, for each.
 type otelTransportJSON struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	Code  string `json:"code"`
+	ID     string           `json:"id"`
+	Label  string           `json:"label"`
+	Guides []setupGuideJSON `json:"guides"`
 }
 
-// otelSetup returns how to send a project's traces with OpenTelemetry, with this server's
-// address and the project's client key filled in, its platform's guide first.
+// otlpTransport is where exporters send over one transport.
+type otlpTransport struct {
+	grpc     bool
+	endpoint string
+}
+
+func (t otlpTransport) protocol() string {
+	if t.grpc {
+		return "grpc"
+	}
+	return "http/protobuf"
+}
+
+// pick is the transport's choice of two.
+func (t otlpTransport) pick(http, grpc string) string {
+	if t.grpc {
+		return grpc
+	}
+	return http
+}
+
+// otelSetup returns how to send a project's traces and logs with OpenTelemetry, with this
+// server's address and the project's client key filled in, its platform's guide first.
 func (a *API) otelSetup(w http.ResponseWriter, r *http.Request, _ store.Membership, p store.Project) error {
 	keys, err := a.store.ProjectKeys(r.Context(), p.ID)
 	if err != nil {
 		return err
 	}
-	key := clientKey(keys)
-	endpoint := a.otlpEndpoint()
-	transports := []otelTransportJSON{{
-		ID:    "http",
-		Label: "HTTP",
-		Code:  otelExporterEnv("http/protobuf", endpoint, key),
-	}}
-	if a.otlpGRPCURL != nil {
-		transports = append(transports, otelTransportJSON{
-			ID:    "grpc",
-			Label: "gRPC",
-			Code:  otelExporterEnv("grpc", a.otlpGRPCURL.String(), key),
-		})
-	}
-	writeJSON(w, http.StatusOK, otelSetupJSON{Transports: transports, Guides: firstGuide(otelGuides(endpoint, key, p.Slug), otelGuideFor(p))})
+	writeJSON(w, http.StatusOK, otelSetupJSON{Transports: a.otelTransports(clientKey(keys), p)})
 	return nil
 }
 
-// otlpEndpoint is the OTLP/HTTP endpoint; exporters add /v1/traces and /v1/logs themselves.
-func (a *API) otlpEndpoint() string {
-	return strings.TrimRight(a.ingestURL.Scheme+"://"+a.ingestURL.Host+a.ingestURL.Path, "/")
+// otelTransports are the guides for each transport the server takes, HTTP first: it passes any
+// proxy, and browsers can use it.
+func (a *API) otelTransports(key string, p store.Project) []otelTransportJSON {
+	// Exporters add /v1/traces and /v1/logs to the HTTP endpoint themselves.
+	httpEndpoint := strings.TrimRight(a.ingestURL.Scheme+"://"+a.ingestURL.Host+a.ingestURL.Path, "/")
+	first := map[string]string{"python": "python", "node": "node", "javascript": "node", "go": "go"}[p.Platform]
+	pick := func(guides []setupGuideJSON) []setupGuideJSON { return firstGuide(guides, first) }
+	out := []otelTransportJSON{{
+		ID: "http", Label: "HTTP",
+		Guides: pick(otelGuides(otlpTransport{endpoint: httpEndpoint}, key, p.Slug)),
+	}}
+	if a.otlpGRPCURL != nil {
+		out = append(out, otelTransportJSON{
+			ID: "grpc", Label: "gRPC",
+			Guides: pick(otelGuides(otlpTransport{grpc: true, endpoint: a.otlpGRPCURL.String()}, key, p.Slug)),
+		})
+	}
+	return out
 }
 
 // clientKey is the first active key, which setup guides fill in.
@@ -59,27 +81,18 @@ func clientKey(keys []store.ProjectKey) string {
 	return "<your client key>"
 }
 
-func otelGuideFor(p store.Project) string {
-	return map[string]string{"python": "python", "node": "node", "javascript": "node", "go": "go"}[p.Platform]
-}
-
-func otelExporterEnv(protocol, endpoint, key string) string {
-	return "OTEL_EXPORTER_OTLP_PROTOCOL=" + protocol + "\n" +
-		"OTEL_EXPORTER_OTLP_ENDPOINT=" + endpoint + "\n" +
-		"OTEL_EXPORTER_OTLP_HEADERS=x-tracelet-key=" + key
-}
-
-func otelGuides(endpoint, key, service string) []setupGuideJSON {
+func otelGuides(t otlpTransport, key, service string) []setupGuideJSON {
 	configure := setupStepJSON{
 		Title:       "Point the exporter at Tracelet",
 		Description: "Release and environment come from service.version and deployment.environment.name.",
 		Language:    "shell",
 		Code: "export OTEL_SERVICE_NAME=" + service + "\n" +
-			"export OTEL_EXPORTER_OTLP_ENDPOINT=" + endpoint + "\n" +
-			"export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\n" +
+			"export OTEL_EXPORTER_OTLP_ENDPOINT=" + t.endpoint + "\n" +
+			"export OTEL_EXPORTER_OTLP_PROTOCOL=" + t.protocol() + "\n" +
 			"export OTEL_EXPORTER_OTLP_HEADERS=x-tracelet-key=" + key + "\n" +
 			"export OTEL_RESOURCE_ATTRIBUTES=service.version=1.0.0,deployment.environment.name=production",
 	}
+	goTrace, goLog := t.pick("otlptracehttp", "otlptracegrpc"), t.pick("otlploghttp", "otlploggrpc")
 	return []setupGuideJSON{
 		{
 			ID:    "python",
@@ -89,7 +102,7 @@ func otelGuides(endpoint, key, service string) []setupGuideJSON {
 					Title:       "Install the OpenTelemetry distro",
 					Description: "The bootstrap step adds instrumentation for the libraries the app uses, such as Flask, Django or requests.",
 					Language:    "shell",
-					Code:        "pip install opentelemetry-distro opentelemetry-exporter-otlp-proto-http\nopentelemetry-bootstrap -a install",
+					Code:        "pip install opentelemetry-distro opentelemetry-exporter-otlp-proto-" + t.pick("http", "grpc") + "\nopentelemetry-bootstrap -a install",
 				},
 				configure,
 				{
@@ -157,7 +170,7 @@ logger.error({ err }, "charge failed");
 					Title:    "Add the OpenTelemetry SDK",
 					Language: "shell",
 					Code: "go get go.opentelemetry.io/otel go.opentelemetry.io/otel/sdk \\\n" +
-						"  go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp \\\n" +
+						"  go.opentelemetry.io/otel/exporters/otlp/otlptrace/" + goTrace + " \\\n" +
 						"  go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp",
 				},
 				configure,
@@ -165,7 +178,7 @@ logger.error({ err }, "charge failed");
 					Title:       "Set up tracing in main",
 					Description: "The exporter reads the variables above.",
 					Language:    "go",
-					Code: `exporter, err := otlptracehttp.New(ctx)
+					Code: `exporter, err := ` + goTrace + `.New(ctx)
 if err != nil {
 	log.Fatal(err)
 }
@@ -190,14 +203,14 @@ span.SetStatus(codes.Error, err.Error())
 					Title:    "Add the slog bridge",
 					Language: "shell",
 					Code: "go get go.opentelemetry.io/otel/sdk/log go.opentelemetry.io/otel/log/global \\\n" +
-						"  go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp \\\n" +
+						"  go.opentelemetry.io/otel/exporters/otlp/otlplog/" + goLog + " \\\n" +
 						"  go.opentelemetry.io/contrib/bridges/otelslog",
 				},
 				{
 					Title:       "Send logs with slog",
 					Description: "Pass the request's context, so each record links to its trace. An error-level record with an error under the error key becomes an issue.",
 					Language:    "go",
-					Code: `logExporter, err := otlploghttp.New(ctx)
+					Code: `logExporter, err := ` + goLog + `.New(ctx)
 if err != nil {
 	log.Fatal(err)
 }
