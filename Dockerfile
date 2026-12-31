@@ -32,7 +32,7 @@ COPY --from=go --chown=nonroot:nonroot /out/data /data
 ENV TRACELET_DATA_DIR=/data \
     TRACELET_LOG_FORMAT=json
 VOLUME /data
-EXPOSE 8080
+EXPOSE 8080 4317
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/tracelet", "healthcheck"]
 ENTRYPOINT ["/tracelet"]
 CMD ["serve"]
