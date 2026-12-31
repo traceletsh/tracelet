@@ -32,14 +32,6 @@ func (t otlpTransport) protocol() string {
 	return "http/protobuf"
 }
 
-// pick is the transport's choice of two.
-func (t otlpTransport) pick(http, grpc string) string {
-	if t.grpc {
-		return grpc
-	}
-	return http
-}
-
 // otelSetup returns how to send a project's traces and logs with OpenTelemetry, with this
 // server's address and the project's client key filled in.
 func (a *API) otelSetup(w http.ResponseWriter, r *http.Request, _ store.Membership, p store.Project) error {
@@ -91,7 +83,12 @@ func otelGuides(t otlpTransport, key, service string) []setupGuideJSON {
 			"export OTEL_EXPORTER_OTLP_HEADERS=x-tracelet-key=" + key + "\n" +
 			"export OTEL_RESOURCE_ATTRIBUTES=service.version=1.0.0,deployment.environment.name=production",
 	}
-	goTrace, goLog := t.pick("otlptracehttp", "otlptracegrpc"), t.pick("otlploghttp", "otlploggrpc")
+	customSpan := func(description, language, code string) setupStepJSON {
+		if description == "" {
+			description = "Wrap work that requests are not timed by, such as a slow function or a background job, in a span."
+		}
+		return setupStepJSON{Title: "Trace your own code", Description: description, Language: language, Code: code}
+	}
 	return []setupGuideJSON{
 		{
 			ID:    "python",
@@ -101,7 +98,7 @@ func otelGuides(t otlpTransport, key, service string) []setupGuideJSON {
 					Title:       "Install the OpenTelemetry distro",
 					Description: "The bootstrap step adds instrumentation for the libraries the app uses, such as Flask, Django or requests.",
 					Language:    "shell",
-					Code:        "pip install opentelemetry-distro opentelemetry-exporter-otlp-proto-" + t.pick("http", "grpc") + "\nopentelemetry-bootstrap -a install",
+					Code:        "pip install opentelemetry-distro opentelemetry-exporter-otlp\nopentelemetry-bootstrap -a install",
 				},
 				configure,
 				{
@@ -110,6 +107,13 @@ func otelGuides(t otlpTransport, key, service string) []setupGuideJSON {
 					Language:    "shell",
 					Code:        "opentelemetry-instrument python app.py",
 				},
+				customSpan("", "python", `from opentelemetry import trace
+
+tracer = trace.get_tracer(__name__)
+
+with tracer.start_as_current_span("send invoices"):
+    send_invoices()
+`),
 				{
 					Title: "Send logs",
 					Description: "Records from the logging module are sent with no other change; log.exception and error records with exc_info become issues. " +
@@ -126,7 +130,7 @@ func otelGuides(t otlpTransport, key, service string) []setupGuideJSON {
 				{
 					Title:    "Install the OpenTelemetry SDK",
 					Language: "shell",
-					Code:     "npm install @opentelemetry/sdk-node @opentelemetry/auto-instrumentations-node",
+					Code:     "npm install @opentelemetry/api @opentelemetry/sdk-node @opentelemetry/auto-instrumentations-node",
 				},
 				configure,
 				{
@@ -135,6 +139,18 @@ func otelGuides(t otlpTransport, key, service string) []setupGuideJSON {
 					Language:    "shell",
 					Code:        "node --require @opentelemetry/auto-instrumentations-node/register app.js",
 				},
+				customSpan("", "javascript", `const { trace } = require("@opentelemetry/api");
+
+const tracer = trace.getTracer("app");
+
+await tracer.startActiveSpan("send invoices", async (span) => {
+  try {
+    await sendInvoices();
+  } finally {
+    span.end();
+  }
+});
+`),
 				{
 					Title: "Send logs",
 					Description: "Records from pino are sent, linked to the request's trace; an error logged as err becomes an issue. " +
@@ -164,6 +180,15 @@ logger.error({ err }, "charge failed");
 					Language:    "shell",
 					Code:        "java -javaagent:opentelemetry-javaagent.jar -jar app.jar",
 				},
+				customSpan(
+					"Add io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations to the build, then annotate methods that requests are not timed by, such as a slow function or a background job.",
+					"java", `import io.opentelemetry.instrumentation.annotations.WithSpan;
+
+@WithSpan
+void sendInvoices() {
+    // ...
+}
+`),
 			},
 		},
 		{
@@ -174,15 +199,16 @@ logger.error({ err }, "charge failed");
 					Title:    "Add the OpenTelemetry SDK",
 					Language: "shell",
 					Code: "go get go.opentelemetry.io/otel go.opentelemetry.io/otel/sdk \\\n" +
-						"  go.opentelemetry.io/otel/exporters/otlp/otlptrace/" + goTrace + " \\\n" +
-						"  go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp",
+						"  go.opentelemetry.io/contrib/exporters/autoexport \\\n" +
+						"  go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp \\\n" +
+						"  github.com/XSAM/otelsql",
 				},
 				configure,
 				{
 					Title:       "Set up tracing in main",
 					Description: "The exporter reads the variables above.",
 					Language:    "go",
-					Code: `exporter, err := ` + goTrace + `.New(ctx)
+					Code: `exporter, err := autoexport.NewSpanExporter(ctx)
 if err != nil {
 	log.Fatal(err)
 }
@@ -194,6 +220,22 @@ otel.SetTextMapPropagator(propagation.TraceContext{})
 http.ListenAndServe(":8080", otelhttp.NewHandler(mux, "server"))
 `,
 				},
+				{
+					Title:       "Trace outgoing calls and database queries",
+					Description: "Pass the request's context to each call, so it joins the request's trace.",
+					Language:    "go",
+					Code: `client := &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}
+req, err := http.NewRequestWithContext(ctx, "GET", "https://api.example.com/rates", nil)
+resp, err := client.Do(req)
+
+db, err := otelsql.Open("postgres", databaseURL)
+rows, err := db.QueryContext(ctx, "SELECT id FROM orders")
+`,
+				},
+				customSpan("", "go", `ctx, span := otel.Tracer("app").Start(ctx, "send invoices")
+defer span.End()
+sendInvoices(ctx)
+`),
 				{
 					Title:       "Record errors with their stack",
 					Description: "Go records no stack by default; with one, errors group by where they happened.",
@@ -207,14 +249,13 @@ span.SetStatus(codes.Error, err.Error())
 					Title:    "Add the slog bridge",
 					Language: "shell",
 					Code: "go get go.opentelemetry.io/otel/sdk/log go.opentelemetry.io/otel/log/global \\\n" +
-						"  go.opentelemetry.io/otel/exporters/otlp/otlplog/" + goLog + " \\\n" +
 						"  go.opentelemetry.io/contrib/bridges/otelslog",
 				},
 				{
 					Title:       "Send logs with slog",
 					Description: "Pass the request's context, so each record links to its trace. An error-level record with an error under the error key becomes an issue.",
 					Language:    "go",
-					Code: `logExporter, err := ` + goLog + `.New(ctx)
+					Code: `logExporter, err := autoexport.NewLogExporter(ctx)
 if err != nil {
 	log.Fatal(err)
 }

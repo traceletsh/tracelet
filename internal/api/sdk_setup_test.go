@@ -26,6 +26,12 @@ func TestSDKSetup(t *testing.T) {
 			if !slices.ContainsFunc(g.Steps, func(s setupStepJSON) bool { return strings.Contains(s.Code, keys[0].DSN) }) {
 				t.Errorf("%s does not use the DSN %s", g.ID, keys[0].DSN)
 			}
+			if !slices.ContainsFunc(g.Steps, func(s setupStepJSON) bool {
+				return strings.Contains(s.Code, "races_sample_rate") || strings.Contains(s.Code, "racesSampleRate") ||
+					strings.Contains(s.Code, "TracesSampleRate") || strings.Contains(s.Description, "traces sample rate")
+			}) {
+				t.Errorf("%s does not turn on tracing", g.ID)
+			}
 		}
 		return ids
 	}

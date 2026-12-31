@@ -7,14 +7,6 @@ import (
 	"testing"
 )
 
-func codeOf(steps []setupStepJSON) string {
-	var b strings.Builder
-	for _, s := range steps {
-		b.WriteString(s.Code + "\n")
-	}
-	return b.String()
-}
-
 func TestOtelSetup(t *testing.T) {
 	c := newCLI(t)
 	var setup otelSetupJSON
@@ -56,33 +48,19 @@ func TestOtelSetup(t *testing.T) {
 			}) {
 				t.Errorf("the %s guide does not say what is traced", g.ID)
 			}
+			if !slices.ContainsFunc(g.Steps, func(s setupStepJSON) bool { return s.Title == "Trace your own code" }) {
+				t.Errorf("the %s guide does not show a span of its own", g.ID)
+			}
 		}
 	}
 
-	// Python and Go install, and Go builds, the exporter of the transport.
-	guide := func(transport int, id string) string {
-		i := slices.IndexFunc(setup.Transports[transport].Guides, func(g setupGuideJSON) bool { return g.ID == id })
-		return codeOf(setup.Transports[transport].Guides[i].Steps)
-	}
-	for _, c := range []struct {
-		transport int
-		id        string
-		want, not []string
-	}{
-		{0, "python", []string{"opentelemetry-exporter-otlp-proto-http"}, []string{"proto-grpc"}},
-		{1, "python", []string{"opentelemetry-exporter-otlp-proto-grpc"}, []string{"proto-http"}},
-		{0, "go", []string{"otlptracehttp.New", "otlploghttp.New", "otlptrace/otlptracehttp", "otlplog/otlploghttp"}, []string{"grpc"}},
-		{1, "go", []string{"otlptracegrpc.New", "otlploggrpc.New", "otlptrace/otlptracegrpc", "otlplog/otlploggrpc"}, []string{"otlptracehttp", "otlploghttp"}},
-	} {
-		code := guide(c.transport, c.id)
-		for _, want := range c.want {
-			if !strings.Contains(code, want) {
-				t.Errorf("%s over %s lacks %q", c.id, setup.Transports[c.transport].ID, want)
-			}
-		}
-		for _, not := range c.not {
-			if strings.Contains(code, not) {
-				t.Errorf("%s over %s names %q", c.id, setup.Transports[c.transport].ID, not)
+	// Exporters pick the transport from OTEL_EXPORTER_OTLP_PROTOCOL, so only the environment
+	// differs, and the docs can show one set of guides.
+	for i, g := range setup.Transports[0].Guides {
+		grpc := setup.Transports[1].Guides[i]
+		for j, s := range g.Steps {
+			if s.Title != "Point the exporter at Tracelet" && s != grpc.Steps[j] {
+				t.Errorf("%s step %q differs between transports", g.ID, s.Title)
 			}
 		}
 	}

@@ -59,6 +59,15 @@ func sdkGuides(dsnValue string) []setupGuideJSON {
 	testError := func(language, code string) setupStepJSON {
 		return setupStepJSON{Title: "Send a test error", Language: language, Code: code}
 	}
+	customSpan := func(language, code string) setupStepJSON {
+		return setupStepJSON{
+			Title:       "Trace your own code",
+			Description: "Wrap work that requests are not timed by, such as a slow function or a background job, in a span.",
+			Language:    language,
+			Code:        code,
+		}
+	}
+	const sampleRate = "A sample rate of 1.0 traces every request; lower it to trace a share of them."
 	return []setupGuideJSON{
 		{
 			ID:      event.PlatformJavaScript,
@@ -68,15 +77,20 @@ func sdkGuides(dsnValue string) []setupGuideJSON {
 				{Title: "Install the SDK", Language: "shell", Code: "npm install @sentry/browser"},
 				{
 					Title:       "Initialize it",
-					Description: "Do this as early as possible when your app starts.",
+					Description: "Do this as early as possible when your app starts. Page loads, navigations and fetch calls are traced. " + sampleRate,
 					Language:    "javascript",
 					Code: `import * as Sentry from "@sentry/browser";
 
 Sentry.init({
   dsn: "` + dsnValue + `",
+  integrations: [Sentry.browserTracingIntegration()],
+  tracesSampleRate: 1.0,
 });`,
 				},
 				testError("javascript", `Sentry.captureException(new Error("Hello from Tracelet"));`),
+				customSpan("javascript", `await Sentry.startSpan({ name: "render chart" }, async () => {
+  await renderChart();
+});`),
 			},
 		},
 		{
@@ -86,12 +100,14 @@ Sentry.init({
 			Steps: []setupStepJSON{
 				{Title: "Install the SDK", Language: "shell", Code: "npm install @sentry/node"},
 				{
-					Title:    "Create instrument.js",
-					Language: "javascript",
+					Title:       "Create instrument.js",
+					Description: "Incoming requests, outgoing HTTP calls and database queries are traced. " + sampleRate,
+					Language:    "javascript",
 					Code: `const Sentry = require("@sentry/node");
 
 Sentry.init({
   dsn: "` + dsnValue + `",
+  tracesSampleRate: 1.0,
 });`,
 				},
 				{
@@ -101,6 +117,9 @@ Sentry.init({
 					Code:        `require("./instrument.js");`,
 				},
 				testError("javascript", `Sentry.captureException(new Error("Hello from Tracelet"));`),
+				customSpan("javascript", `await Sentry.startSpan({ name: "send invoices" }, async () => {
+  await sendInvoices();
+});`),
 			},
 		},
 		{
@@ -111,15 +130,18 @@ Sentry.init({
 				{Title: "Install the SDK", Language: "shell", Code: "pip install sentry-sdk"},
 				{
 					Title:       "Initialize it",
-					Description: "Do this as early as possible when your app starts.",
+					Description: "Do this as early as possible when your app starts. Requests to Django, Flask, FastAPI and other frameworks are traced, with their database queries and outgoing HTTP calls. " + sampleRate,
 					Language:    "python",
 					Code: `import sentry_sdk
 
 sentry_sdk.init(
     dsn="` + dsnValue + `",
+    traces_sample_rate=1.0,
 )`,
 				},
 				testError("python", "division_by_zero = 1 / 0"),
+				customSpan("python", `with sentry_sdk.start_span(name="send invoices"):
+    send_invoices()`),
 			},
 		},
 		{
@@ -130,7 +152,7 @@ sentry_sdk.init(
 				{Title: "Install the SDK", Language: "shell", Code: "go get github.com/getsentry/sentry-go"},
 				{
 					Title:       "Initialize it",
-					Description: "Flush before the program exits so buffered events are sent.",
+					Description: "Flush before the program exits so buffered events are sent. " + sampleRate,
 					Language:    "go",
 					Code: `import (
 	"errors"
@@ -142,7 +164,9 @@ sentry_sdk.init(
 
 func main() {
 	err := sentry.Init(sentry.ClientOptions{
-		Dsn: "` + dsnValue + `",
+		Dsn:              "` + dsnValue + `",
+		EnableTracing:    true,
+		TracesSampleRate: 1.0,
 	})
 	if err != nil {
 		log.Fatalf("sentry.Init: %s", err)
@@ -150,7 +174,17 @@ func main() {
 	defer sentry.Flush(2 * time.Second)
 }`,
 				},
+				{
+					Title:    "Trace requests",
+					Language: "go",
+					Code: `import sentryhttp "github.com/getsentry/sentry-go/http"
+
+http.ListenAndServe(":8080", sentryhttp.New(sentryhttp.Options{}).Handle(mux))`,
+				},
 				testError("go", `sentry.CaptureException(errors.New("hello from Tracelet"))`),
+				customSpan("go", `span := sentry.StartSpan(ctx, "send invoices")
+sendInvoices(span.Context())
+span.Finish()`),
 			},
 		},
 		{
@@ -159,7 +193,7 @@ func main() {
 			DocsURL: "https://docs.sentry.io/platforms/",
 			Steps: []setupStepJSON{{
 				Title:       "Use any Sentry SDK",
-				Description: "Install the SDK for your language and pass it this DSN, usually in its init call or the SENTRY_DSN environment variable.",
+				Description: "Install the SDK for your language and pass it this DSN, usually in its init call or the SENTRY_DSN environment variable. Set its traces sample rate to send traces too.",
 				Language:    "shell",
 				Code:        "SENTRY_DSN=" + dsnValue,
 			}},
