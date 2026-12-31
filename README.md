@@ -15,11 +15,16 @@ Tracelet tells you what broke, who it affects and what changed.
 ## Features
 
 - **Sentry SDK compatible.** Point an existing Sentry SDK at Tracelet by changing the DSN.
-- **OpenTelemetry native.** Send OTLP traces, logs and metrics.
+- **OpenTelemetry native.** Send OTLP traces and logs over HTTP or gRPC.
 - **Issues and triage.** The failing code and its impact on one page, ready to assign or resolve.
+- **Traces and logs.** Follow a request across services, with the logs it wrote and the errors it
+  hit.
+- **Crons.** Know when a scheduled job fails or does not run on time.
+- **Release health.** Crash-free sessions and users for each release.
 - **Source maps.** Stack traces from minified JavaScript show your original code.
 - **Alerts.** Email, Slack, Discord and webhook notifications for new issues, regressions and
   spikes, plus a weekly summary.
+- **Scrubbing.** Passwords, tokens and card numbers are removed before storage, by default.
 - **Simple to run.** A single container, backed by SQLite, Postgres or ClickHouse.
 - **Open source.** Licensed under AGPL-3.0 and free to self-host. A hosted version is available at
   [tracelet.sh](https://tracelet.sh).
@@ -38,7 +43,8 @@ Or with Docker Compose, from a clone of this repository:
 docker compose up -d
 ```
 
-Open <http://localhost:8080>, create a project and set its DSN in your Sentry SDK.
+Open <http://localhost:8080>, create a project and follow its setup guide for a Sentry SDK or
+OpenTelemetry.
 Binaries for Linux and macOS are on the [releases page](https://github.com/traceletsh/tracelet/releases).
 
 ## Development
