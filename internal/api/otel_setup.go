@@ -131,7 +131,7 @@ func otelGuides(t otlpTransport, key, service string) []setupGuideJSON {
 				configure,
 				{
 					Title:       "Run the app instrumented",
-					Description: "The register module starts the SDK before the app loads, so HTTP servers, clients and databases are traced.",
+					Description: "The register module starts the SDK before the app loads, so HTTP servers, clients and databases are traced; an error thrown in a request becomes an issue.",
 					Language:    "shell",
 					Code:        "node --require @opentelemetry/auto-instrumentations-node/register app.js",
 				},
@@ -160,7 +160,7 @@ logger.error({ err }, "charge failed");
 				configure,
 				{
 					Title:       "Run the app with the agent",
-					Description: "Requests, database queries and outgoing HTTP calls are traced, and records from java.util.logging, Logback and Log4j are sent; an error logged with an exception becomes an issue.",
+					Description: "Requests, database queries and outgoing HTTP calls are traced, and records from java.util.logging, Logback and Log4j are sent. An exception thrown in a request, or logged as an error, becomes an issue.",
 					Language:    "shell",
 					Code:        "java -javaagent:opentelemetry-javaagent.jar -jar app.jar",
 				},
