@@ -85,8 +85,8 @@ func TestOtelSetup(t *testing.T) {
 	c.owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects", map[string]string{"name": "API", "platform": "go"})
 	c.owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/projects/api/otel/setup", nil).decode(t, &setup)
 	for _, tr := range setup.Transports {
-		if tr.Guides[0].ID != "go" {
-			t.Errorf("a Go project's %s guides start with %s", tr.ID, tr.Guides[0].ID)
+		if len(tr.Guides) != 1 || tr.Guides[0].ID != "go" {
+			t.Errorf("a Go project's %s guides = %+v", tr.ID, tr.Guides)
 		}
 	}
 }

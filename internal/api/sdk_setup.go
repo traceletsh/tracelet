@@ -23,8 +23,26 @@ func (a *API) sdkSetup(w http.ResponseWriter, r *http.Request, _ store.Membershi
 			break
 		}
 	}
-	writeJSON(w, http.StatusOK, firstGuide(sdkGuides(dsnValue), p.Platform))
+	guides := sdkGuides(dsnValue)
+	if p.Platform == event.PlatformOther {
+		guides = firstGuide(guides, event.PlatformOther)
+	} else {
+		// Java's Sentry SDK is set up as any other: with the DSN.
+		guides = guidesFor(guides, map[string]string{event.PlatformJava: event.PlatformOther}[p.Platform], p.Platform)
+	}
+	writeJSON(w, http.StatusOK, guides)
 	return nil
+}
+
+// guidesFor is the guide of a project's platform alone, the first of ids that names one, as the
+// project was made for that language. Without one, all of them are offered.
+func guidesFor(guides []setupGuideJSON, ids ...string) []setupGuideJSON {
+	for _, id := range ids {
+		if i := slices.IndexFunc(guides, func(g setupGuideJSON) bool { return g.ID == id }); i >= 0 {
+			return guides[i : i+1]
+		}
+	}
+	return guides
 }
 
 // firstGuide moves the guide with the given ID to the front, keeping the others in order.

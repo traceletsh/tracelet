@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { SetupGuide } from '@/lib/sourcemaps'
 
-// SetupGuides shows one guide at a time, with tabs to switch to the others.
+// SetupGuides shows one guide at a time, with tabs to switch to the others when there are any.
 export function SetupGuides({
   guides,
   label,
@@ -21,17 +21,19 @@ export function SetupGuides({
   if (!guide) return null
   return (
     <Tabs value={guide.id} onValueChange={setPicked} className="gap-6">
-      <TabsList
-        aria-label={label}
-        className="h-auto max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
-      >
-        {guides.map((g) => (
-          <TabsTrigger key={g.id} value={g.id} className="h-8 flex-none px-3">
-            {icon?.(g.id)}
-            {g.label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
+      {guides.length > 1 && (
+        <TabsList
+          aria-label={label}
+          className="h-auto max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
+        >
+          {guides.map((g) => (
+            <TabsTrigger key={g.id} value={g.id} className="h-8 flex-none px-3">
+              {icon?.(g.id)}
+              {g.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      )}
       {guides.map((g) => (
         <TabsContent key={g.id} value={g.id} className="grid gap-6">
           <ol className="grid gap-6">

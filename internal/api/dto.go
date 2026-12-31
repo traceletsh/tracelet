@@ -256,7 +256,7 @@ func (n *nullable[T]) UnmarshalJSON(b []byte) error {
 // platforms are the setup guides the UI offers. A project's platform only picks the guide;
 // ingestion accepts events from any Sentry SDK.
 var platforms = []string{
-	event.PlatformJavaScript, event.PlatformNode, event.PlatformPython, event.PlatformGo, event.PlatformOther,
+	event.PlatformJavaScript, event.PlatformNode, event.PlatformPython, event.PlatformGo, event.PlatformJava, event.PlatformOther,
 }
 
 func (f fieldErrors) platform(field, value string) {

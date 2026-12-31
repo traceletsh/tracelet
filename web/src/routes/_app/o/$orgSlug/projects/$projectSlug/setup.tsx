@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { CopyField } from '@/components/copy-field'
 import { FormError } from '@/components/form'
 import { OtelGuides } from '@/components/otel-guides'
+import { BrowserOtelNote, PlatformHint } from '@/components/platform-hint'
 import { PlatformIcon } from '@/components/platform-icon'
 import { Segmented } from '@/components/segmented'
 import { SetupGuides } from '@/components/setup-guides'
@@ -44,7 +45,11 @@ function Setup() {
       {method === 'sentry' ? (
         <SentrySetup orgSlug={orgSlug} projectSlug={projectSlug} />
       ) : (
-        <OtelSetup orgSlug={orgSlug} projectSlug={projectSlug} />
+        <OtelSetup
+          orgSlug={orgSlug}
+          projectSlug={projectSlug}
+          onUseSentry={() => setMethod('sentry')}
+        />
       )}
       {method === 'sentry' ? (
         <EventStatus orgSlug={orgSlug} projectSlug={projectSlug} />
@@ -58,10 +63,13 @@ function Setup() {
 function SentrySetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
   const keys = useQuery(projectKeysQuery(orgSlug, projectSlug))
   const guides = useQuery(sdkSetupQuery(orgSlug, projectSlug))
+  const project = useQuery(projectQuery(orgSlug, projectSlug))
   const key = keys.data?.find((k) => k.is_active)
 
-  if (keys.isPending || guides.isPending) return <Skeleton className="h-64" />
-  if (keys.error || guides.error) return <FormError error={keys.error ?? guides.error} />
+  if (keys.isPending || guides.isPending || project.isPending) return <Skeleton className="h-64" />
+  if (keys.error || guides.error || project.error) {
+    return <FormError error={keys.error ?? guides.error ?? project.error} />
+  }
   if (!key) {
     return (
       <NoActiveKey orgSlug={orgSlug} projectSlug={projectSlug}>
@@ -100,6 +108,13 @@ function SentrySetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: s
               />
             )}
           />
+          {guides.data.length === 1 && (
+            <PlatformHint
+              orgSlug={orgSlug}
+              projectSlug={projectSlug}
+              platform={project.data.platform}
+            />
+          )}
         </CardContent>
       </Card>
     </>
@@ -153,11 +168,31 @@ function NoActiveKey({
 }
 
 // OtelSetup shows how to set up OpenTelemetry, over either OTLP transport.
-function OtelSetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: string }) {
+function OtelSetup({
+  orgSlug,
+  projectSlug,
+  onUseSentry,
+}: {
+  orgSlug: string
+  projectSlug: string
+  onUseSentry: () => void
+}) {
   const setup = useQuery(otelSetupQuery(orgSlug, projectSlug))
   const keys = useQuery(projectKeysQuery(orgSlug, projectSlug))
-  if (setup.isPending || keys.isPending) return <Skeleton className="h-64" />
-  if (setup.error || keys.error) return <FormError error={setup.error ?? keys.error} />
+  const project = useQuery(projectQuery(orgSlug, projectSlug))
+  if (setup.isPending || keys.isPending || project.isPending) return <Skeleton className="h-64" />
+  if (setup.error || keys.error || project.error) {
+    return <FormError error={setup.error ?? keys.error ?? project.error} />
+  }
+  const platform = project.data.platform
+  if (platform === 'javascript') {
+    return (
+      <div className="grid gap-3">
+        <BrowserOtelNote onUseSentry={onUseSentry} />
+        <PlatformHint orgSlug={orgSlug} projectSlug={projectSlug} platform={platform} />
+      </div>
+    )
+  }
   if (!keys.data.some((k) => k.is_active)) {
     return (
       <NoActiveKey orgSlug={orgSlug} projectSlug={projectSlug}>
@@ -174,8 +209,11 @@ function OtelSetup({ orgSlug, projectSlug }: { orgSlug: string; projectSlug: str
           <ManageKeys orgSlug={orgSlug} projectSlug={projectSlug} />
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="grid gap-6">
         <OtelGuides transports={setup.data.transports} />
+        {setup.data.transports[0]?.guides.length === 1 && (
+          <PlatformHint orgSlug={orgSlug} projectSlug={projectSlug} platform={platform} />
+        )}
       </CardContent>
     </Card>
   )

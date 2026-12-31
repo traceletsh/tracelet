@@ -1,5 +1,6 @@
 import { Boxes } from 'lucide-react'
 import go from '@/assets/platforms/go.svg'
+import java from '@/assets/platforms/java.svg'
 import javascript from '@/assets/platforms/javascript.svg'
 import node from '@/assets/platforms/node.svg'
 import python from '@/assets/platforms/python.svg'
@@ -7,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 // Logos come from Devicon (MIT, see assets/platforms/LICENSE). They load as images rather
 // than inline SVG so their gradient ids cannot clash when several are on one page.
-const logos: Record<string, string> = { javascript, node, python, go }
+const logos: Record<string, string> = { javascript, node, python, go, java }
 
 export function PlatformIcon({ platform, className }: { platform: string; className?: string }) {
   const logo = logos[platform]

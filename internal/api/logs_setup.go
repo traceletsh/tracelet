@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/traceletsh/tracelet/internal/dsn"
+	"github.com/traceletsh/tracelet/internal/event"
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
@@ -42,9 +43,8 @@ func (a *API) logSetup(w http.ResponseWriter, r *http.Request, _ store.User, m s
 			break
 		}
 	}
-	first := map[string]string{"python": "python", "node": "node", "javascript": "browser", "go": "go"}[p.Platform]
 	writeJSON(w, http.StatusOK, logSetupJSON{
-		Sentry: firstGuide(logGuides(dsnValue), first),
+		Sentry: guidesFor(logGuides(dsnValue), map[string]string{event.PlatformJavaScript: "browser"}[p.Platform], p.Platform),
 		OTel:   a.otelTransports(clientKey(keys), p),
 	})
 	return nil

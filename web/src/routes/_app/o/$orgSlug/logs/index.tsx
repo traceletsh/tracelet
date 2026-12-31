@@ -10,6 +10,7 @@ import { PatternList, PatternText } from '@/components/logs/pattern-list'
 import { VolumeChart } from '@/components/logs/volume-chart'
 import { useOrganization } from '@/components/organization-context'
 import { OtelGuides } from '@/components/otel-guides'
+import { BrowserOtelNote, PlatformHint } from '@/components/platform-hint'
 import { PeriodFilter, ScopeFilters } from '@/components/scope-filters'
 import { SearchBox } from '@/components/search-box'
 import { Segmented } from '@/components/segmented'
@@ -404,6 +405,8 @@ function NoLogs() {
   const [project, setProject] = useState<string>()
   const [method, setMethod] = useState<'sentry' | 'otel'>('sentry')
   const picked = project ?? projects.data?.[0]?.slug
+  const platform = projects.data?.find((p) => p.slug === picked)?.platform
+  const browserOtel = method === 'otel' && platform === 'javascript'
   const guides = useQuery({ ...logSetupQuery(org.slug, picked), enabled: !!picked })
   if (!projects.data?.length) return <NoMatches filtered={false} hasProjects={false} />
   return (
@@ -439,12 +442,23 @@ function NoLogs() {
           { value: 'otel', label: 'OpenTelemetry' },
         ]}
       />
-      {!guides.data ? (
+      {!guides.data || !picked || !platform ? (
         <Skeleton className="h-48" />
-      ) : method === 'sentry' ? (
-        <SetupGuides key={picked} guides={guides.data.sentry} label="SDK" />
       ) : (
-        <OtelGuides key={picked} transports={guides.data.otel} />
+        <>
+          {browserOtel ? (
+            <BrowserOtelNote onUseSentry={() => setMethod('sentry')} />
+          ) : method === 'sentry' ? (
+            <SetupGuides key={picked} guides={guides.data.sentry} label="SDK" />
+          ) : (
+            <OtelGuides key={picked} transports={guides.data.otel} />
+          )}
+          {(browserOtel ||
+            (method === 'sentry' ? guides.data.sentry : (guides.data.otel[0]?.guides ?? []))
+              .length === 1) && (
+            <PlatformHint orgSlug={org.slug} projectSlug={picked} platform={platform} />
+          )}
+        </>
       )}
     </div>
   )

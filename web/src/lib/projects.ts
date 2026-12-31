@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { api } from './api'
 import type { SetupGuide } from './sourcemaps'
 
-export type Platform = 'javascript' | 'node' | 'python' | 'go' | 'other'
+export type Platform = 'javascript' | 'node' | 'python' | 'go' | 'java' | 'other'
 
 export interface Project {
   id: number
@@ -72,6 +72,7 @@ export const platforms: { value: Platform; label: string; description: string }[
   { value: 'node', label: 'Node.js', description: 'Servers and scripts' },
   { value: 'python', label: 'Python', description: 'Any Python app' },
   { value: 'go', label: 'Go', description: 'Services and CLIs' },
+  { value: 'java', label: 'Java', description: 'JVM services' },
   { value: 'other', label: 'Other', description: 'Any Sentry SDK' },
 ]
 

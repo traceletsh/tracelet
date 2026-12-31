@@ -41,7 +41,7 @@ func (t otlpTransport) pick(http, grpc string) string {
 }
 
 // otelSetup returns how to send a project's traces and logs with OpenTelemetry, with this
-// server's address and the project's client key filled in, its platform's guide first.
+// server's address and the project's client key filled in.
 func (a *API) otelSetup(w http.ResponseWriter, r *http.Request, _ store.Membership, p store.Project) error {
 	keys, err := a.store.ProjectKeys(r.Context(), p.ID)
 	if err != nil {
@@ -56,8 +56,7 @@ func (a *API) otelSetup(w http.ResponseWriter, r *http.Request, _ store.Membersh
 func (a *API) otelTransports(key string, p store.Project) []otelTransportJSON {
 	// Exporters add /v1/traces and /v1/logs to the HTTP endpoint themselves.
 	httpEndpoint := strings.TrimRight(a.ingestURL.Scheme+"://"+a.ingestURL.Host+a.ingestURL.Path, "/")
-	first := map[string]string{"python": "python", "node": "node", "javascript": "node", "go": "go"}[p.Platform]
-	pick := func(guides []setupGuideJSON) []setupGuideJSON { return firstGuide(guides, first) }
+	pick := func(guides []setupGuideJSON) []setupGuideJSON { return guidesFor(guides, p.Platform) }
 	out := []otelTransportJSON{{
 		ID: "http", Label: "HTTP",
 		Guides: pick(otelGuides(otlpTransport{endpoint: httpEndpoint}, key, p.Slug)),

@@ -176,19 +176,21 @@ func TestLogs(t *testing.T) {
 
 	var setup logSetupJSON
 	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/logs/setup?project="+worker.Slug, nil).decode(t, &setup)
-	if g := setup.Sentry; len(g) != 4 || g[0].ID != "go" || !strings.Contains(g[0].Steps[1].Code, fmt.Sprintf("/%d", worker.ID)) {
+	if g := setup.Sentry; len(g) != 1 || g[0].ID != "go" || !strings.Contains(g[0].Steps[1].Code, fmt.Sprintf("/%d", worker.ID)) {
 		t.Errorf("sentry guides = %+v", g)
 	}
 	if len(setup.OTel) == 0 {
 		t.Fatal("no OpenTelemetry guides")
 	}
-	if g := setup.OTel[0].Guides; len(g) != 4 || g[0].ID != "go" || !strings.Contains(g[0].Steps[1].Code, "OTEL_SERVICE_NAME="+worker.Slug+"\n") ||
+	if g := setup.OTel[0].Guides; len(g) != 1 || g[0].ID != "go" || !strings.Contains(g[0].Steps[1].Code, "OTEL_SERVICE_NAME="+worker.Slug+"\n") ||
 		!slices.ContainsFunc(g[0].Steps, func(s setupStepJSON) bool { return strings.Contains(s.Code, "otelslog") }) {
 		t.Errorf("otel guides = %+v", g)
 	}
+	// A browser project gets the browser's Sentry guide; OpenTelemetry has none for it, so all
+	// are listed.
 	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/logs/setup", nil).decode(t, &setup)
-	if setup.Sentry[0].ID != "browser" || setup.OTel[0].Guides[0].ID != "node" {
-		t.Errorf("default project's guides start with %s and %s", setup.Sentry[0].ID, setup.OTel[0].Guides[0].ID)
+	if len(setup.Sentry) != 1 || setup.Sentry[0].ID != "browser" || len(setup.OTel[0].Guides) != 4 {
+		t.Errorf("browser project: sentry %+v, otel %d guides", setup.Sentry, len(setup.OTel[0].Guides))
 	}
 	owner.expect(http.StatusNotFound, "GET", "/api/v1/organizations/default/logs/setup?project=nope", nil)
 	e.client().expect(http.StatusUnauthorized, "GET", "/api/v1/organizations/default/logs", nil)

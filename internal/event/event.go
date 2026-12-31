@@ -29,6 +29,7 @@ const (
 	PlatformNode       = "node"
 	PlatformPython     = "python"
 	PlatformGo         = "go"
+	PlatformJava       = "java"
 	PlatformOther      = "other"
 )
 
