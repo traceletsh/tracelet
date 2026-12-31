@@ -105,13 +105,18 @@ func otelGuides(t otlpTransport, key, service string) []setupGuideJSON {
 				},
 				configure,
 				{
+					Title:       "Run the app instrumented",
+					Description: "Requests, database queries and outgoing HTTP calls are traced; an exception raised in a request becomes an issue.",
+					Language:    "shell",
+					Code:        "opentelemetry-instrument python app.py",
+				},
+				{
 					Title: "Send logs",
 					Description: "Records from the logging module are sent with no other change; log.exception and error records with exc_info become issues. " +
 						"Python only logs WARNING and up unless the app sets a level.",
 					Language: "python",
 					Code:     "logging.basicConfig(level=logging.INFO)",
 				},
-				{Title: "Run the app instrumented", Language: "shell", Code: "opentelemetry-instrument python app.py"},
 			},
 		},
 		{
@@ -155,7 +160,7 @@ logger.error({ err }, "charge failed");
 				configure,
 				{
 					Title:       "Run the app with the agent",
-					Description: "Records from java.util.logging, Logback and Log4j are sent too; an error logged with an exception becomes an issue.",
+					Description: "Requests, database queries and outgoing HTTP calls are traced, and records from java.util.logging, Logback and Log4j are sent; an error logged with an exception becomes an issue.",
 					Language:    "shell",
 					Code:        "java -javaagent:opentelemetry-javaagent.jar -jar app.jar",
 				},

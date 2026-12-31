@@ -51,6 +51,11 @@ func TestOtelSetup(t *testing.T) {
 			}) {
 				t.Errorf("the %s guide does not say how logs are sent", g.ID)
 			}
+			if !slices.ContainsFunc(g.Steps, func(s setupStepJSON) bool {
+				return strings.Contains(s.Title+s.Description, "trac")
+			}) {
+				t.Errorf("the %s guide does not say what is traced", g.ID)
+			}
 		}
 	}
 
