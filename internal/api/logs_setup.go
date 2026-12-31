@@ -8,8 +8,13 @@ import (
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
-// logSetup returns how to send logs, with a client key of the chosen project, or else the
-// first, filled in, the guide for its platform first.
+type logSetupJSON struct {
+	Sentry []setupGuideJSON `json:"sentry"`
+	OTel   []setupGuideJSON `json:"otel"`
+}
+
+// logSetup returns how to send logs with a Sentry SDK or with OpenTelemetry, with a client key
+// of the chosen project, or else the first, filled in, the guide for its platform first.
 func (a *API) logSetup(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {
 	projects, err := a.store.Projects(r.Context(), m.ID)
 	if err != nil {
@@ -37,9 +42,11 @@ func (a *API) logSetup(w http.ResponseWriter, r *http.Request, _ store.User, m s
 			break
 		}
 	}
-	guides := logGuides(dsnValue)
 	first := map[string]string{"python": "python", "node": "node", "javascript": "browser", "go": "go"}[p.Platform]
-	writeJSON(w, http.StatusOK, firstGuide(guides, first))
+	writeJSON(w, http.StatusOK, logSetupJSON{
+		Sentry: firstGuide(logGuides(dsnValue), first),
+		OTel:   firstGuide(otelGuides(a.otlpEndpoint(), clientKey(keys), p.Slug), otelGuideFor(p)),
+	})
 	return nil
 }
 

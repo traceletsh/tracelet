@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,14 +174,18 @@ func TestLogs(t *testing.T) {
 		t.Errorf("error patterns = %+v", patterns)
 	}
 
-	var guides []setupGuideJSON
-	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/logs/setup?project="+worker.Slug, nil).decode(t, &guides)
-	if len(guides) != 4 || guides[0].ID != "go" || !strings.Contains(guides[0].Steps[1].Code, fmt.Sprintf("/%d", worker.ID)) {
-		t.Errorf("guides = %+v", guides)
+	var setup logSetupJSON
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/logs/setup?project="+worker.Slug, nil).decode(t, &setup)
+	if g := setup.Sentry; len(g) != 4 || g[0].ID != "go" || !strings.Contains(g[0].Steps[1].Code, fmt.Sprintf("/%d", worker.ID)) {
+		t.Errorf("sentry guides = %+v", g)
 	}
-	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/logs/setup", nil).decode(t, &guides)
-	if guides[0].ID != "browser" {
-		t.Errorf("default project's guides start with %s", guides[0].ID)
+	if g := setup.OTel; len(g) != 4 || g[0].ID != "go" || !strings.Contains(g[0].Steps[1].Code, "OTEL_SERVICE_NAME="+worker.Slug+"\n") ||
+		!slices.ContainsFunc(g[0].Steps, func(s setupStepJSON) bool { return strings.Contains(s.Code, "otelslog") }) {
+		t.Errorf("otel guides = %+v", g)
+	}
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/default/logs/setup", nil).decode(t, &setup)
+	if setup.Sentry[0].ID != "browser" || setup.OTel[0].ID != "node" {
+		t.Errorf("default project's guides start with %s and %s", setup.Sentry[0].ID, setup.OTel[0].ID)
 	}
 	owner.expect(http.StatusNotFound, "GET", "/api/v1/organizations/default/logs/setup?project=nope", nil)
 	e.client().expect(http.StatusUnauthorized, "GET", "/api/v1/organizations/default/logs", nil)

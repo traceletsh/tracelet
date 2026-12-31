@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,6 +26,14 @@ func TestOtelSetup(t *testing.T) {
 	for _, want := range []string{"OTEL_SERVICE_NAME=web\n", "OTEL_EXPORTER_OTLP_ENDPOINT=https://ingest.tracelet.test\n", "OTEL_EXPORTER_OTLP_HEADERS=x-tracelet-key="} {
 		if !strings.Contains(env, want) {
 			t.Errorf("environment lacks %q:\n%s", want, env)
+		}
+	}
+
+	for _, g := range setup.Guides {
+		if !slices.ContainsFunc(g.Steps, func(s setupStepJSON) bool {
+			return strings.Contains(s.Title+s.Description, "logs") || strings.Contains(s.Description, "logging")
+		}) {
+			t.Errorf("the %s guide does not say how logs are sent", g.ID)
 		}
 	}
 

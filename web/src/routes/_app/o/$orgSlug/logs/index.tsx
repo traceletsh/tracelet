@@ -401,6 +401,7 @@ function NoLogs() {
   const org = useOrganization()
   const projects = useQuery(projectsQuery(org.slug))
   const [project, setProject] = useState<string>()
+  const [method, setMethod] = useState<'sentry' | 'otel'>('sentry')
   const picked = project ?? projects.data?.[0]?.slug
   const guides = useQuery({ ...logSetupQuery(org.slug, picked), enabled: !!picked })
   if (!projects.data?.length) return <NoMatches filtered={false} hasProjects={false} />
@@ -410,8 +411,7 @@ function NoLogs() {
         <div className="grid gap-1">
           <h2 className="font-semibold">No logs yet</h2>
           <p className="max-w-xl text-sm text-muted-foreground">
-            Sentry SDKs send logs once they are turned on. Records link to the trace and errors they
-            happened in.
+            Records link to the trace and errors they happened in.
           </p>
         </div>
         {projects.data.length > 1 && (
@@ -429,8 +429,21 @@ function NoLogs() {
           </Select>
         )}
       </div>
+      <Segmented
+        label="Send with"
+        value={method}
+        onValueChange={setMethod}
+        options={[
+          { value: 'sentry', label: 'Sentry SDK' },
+          { value: 'otel', label: 'OpenTelemetry' },
+        ]}
+      />
       {guides.data ? (
-        <SetupGuides key={picked} guides={guides.data} label="SDK" />
+        <SetupGuides
+          key={`${picked}-${method}`}
+          guides={guides.data[method]}
+          label={method === 'sentry' ? 'SDK' : 'Language'}
+        />
       ) : (
         <Skeleton className="h-48" />
       )}

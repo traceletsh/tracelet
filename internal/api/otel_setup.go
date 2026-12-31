@@ -26,15 +26,8 @@ func (a *API) otelSetup(w http.ResponseWriter, r *http.Request, _ store.Membersh
 	if err != nil {
 		return err
 	}
-	key := "<your client key>"
-	for _, k := range keys {
-		if k.Active {
-			key = k.PublicKey
-			break
-		}
-	}
-	// Exporters add /v1/traces to the HTTP endpoint themselves.
-	endpoint := strings.TrimRight(a.ingestURL.Scheme+"://"+a.ingestURL.Host+a.ingestURL.Path, "/")
+	key := clientKey(keys)
+	endpoint := a.otlpEndpoint()
 	transports := []otelTransportJSON{{
 		ID:    "http",
 		Label: "HTTP",
@@ -47,10 +40,27 @@ func (a *API) otelSetup(w http.ResponseWriter, r *http.Request, _ store.Membersh
 			Code:  otelExporterEnv("grpc", a.otlpGRPCURL.String(), key),
 		})
 	}
-	guides := otelGuides(endpoint, key, p.Slug)
-	first := map[string]string{"python": "python", "node": "node", "javascript": "node", "go": "go"}[p.Platform]
-	writeJSON(w, http.StatusOK, otelSetupJSON{Transports: transports, Guides: firstGuide(guides, first)})
+	writeJSON(w, http.StatusOK, otelSetupJSON{Transports: transports, Guides: firstGuide(otelGuides(endpoint, key, p.Slug), otelGuideFor(p))})
 	return nil
+}
+
+// otlpEndpoint is the OTLP/HTTP endpoint; exporters add /v1/traces and /v1/logs themselves.
+func (a *API) otlpEndpoint() string {
+	return strings.TrimRight(a.ingestURL.Scheme+"://"+a.ingestURL.Host+a.ingestURL.Path, "/")
+}
+
+// clientKey is the first active key, which setup guides fill in.
+func clientKey(keys []store.ProjectKey) string {
+	for _, k := range keys {
+		if k.Active {
+			return k.PublicKey
+		}
+	}
+	return "<your client key>"
+}
+
+func otelGuideFor(p store.Project) string {
+	return map[string]string{"python": "python", "node": "node", "javascript": "node", "go": "go"}[p.Platform]
 }
 
 func otelExporterEnv(protocol, endpoint, key string) string {
@@ -82,6 +92,13 @@ func otelGuides(endpoint, key, service string) []setupGuideJSON {
 					Code:        "pip install opentelemetry-distro opentelemetry-exporter-otlp-proto-http\nopentelemetry-bootstrap -a install",
 				},
 				configure,
+				{
+					Title: "Send logs",
+					Description: "Records from the logging module are sent with no other change; log.exception and error records with exc_info become issues. " +
+						"Python only logs WARNING and up unless the app sets a level.",
+					Language: "python",
+					Code:     "logging.basicConfig(level=logging.INFO)",
+				},
 				{Title: "Run the app instrumented", Language: "shell", Code: "opentelemetry-instrument python app.py"},
 			},
 		},
@@ -101,6 +118,17 @@ func otelGuides(endpoint, key, service string) []setupGuideJSON {
 					Language:    "shell",
 					Code:        "node --require @opentelemetry/auto-instrumentations-node/register app.js",
 				},
+				{
+					Title: "Send logs",
+					Description: "Records from pino are sent, linked to the request's trace; an error logged as err becomes an issue. " +
+						"Winston needs @opentelemetry/winston-transport installed; console output is not sent.",
+					Language: "javascript",
+					Code: `const logger = require("pino")();
+
+logger.info({ orderId: 1007 }, "order placed");
+logger.error({ err }, "charge failed");
+`,
+				},
 			},
 		},
 		{
@@ -113,7 +141,12 @@ func otelGuides(endpoint, key, service string) []setupGuideJSON {
 					Code:     "curl -LO https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/latest/download/opentelemetry-javaagent.jar",
 				},
 				configure,
-				{Title: "Run the app with the agent", Language: "shell", Code: "java -javaagent:opentelemetry-javaagent.jar -jar app.jar"},
+				{
+					Title:       "Run the app with the agent",
+					Description: "Records from java.util.logging, Logback and Log4j are sent too; an error logged with an exception becomes an issue.",
+					Language:    "shell",
+					Code:        "java -javaagent:opentelemetry-javaagent.jar -jar app.jar",
+				},
 			},
 		},
 		{
@@ -151,6 +184,30 @@ http.ListenAndServe(":8080", otelhttp.NewHandler(mux, "server"))
 					Code: `span := trace.SpanFromContext(ctx)
 span.RecordError(err, trace.WithStackTrace(true))
 span.SetStatus(codes.Error, err.Error())
+`,
+				},
+				{
+					Title:    "Add the slog bridge",
+					Language: "shell",
+					Code: "go get go.opentelemetry.io/otel/sdk/log go.opentelemetry.io/otel/log/global \\\n" +
+						"  go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp \\\n" +
+						"  go.opentelemetry.io/contrib/bridges/otelslog",
+				},
+				{
+					Title:       "Send logs with slog",
+					Description: "Pass the request's context, so each record links to its trace. An error-level record with an error under the error key becomes an issue.",
+					Language:    "go",
+					Code: `logExporter, err := otlploghttp.New(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+lp := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewBatchProcessor(logExporter)))
+defer lp.Shutdown(ctx)
+global.SetLoggerProvider(lp)
+slog.SetDefault(otelslog.NewLogger("app"))
+
+slog.InfoContext(ctx, "order placed", "order", 1007)
+slog.ErrorContext(ctx, "charge failed", "error", err)
 `,
 				},
 			},

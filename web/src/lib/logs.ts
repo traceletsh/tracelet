@@ -190,11 +190,17 @@ export function traceLogsQuery(orgSlug: string, traceId: string, spanId?: string
   })
 }
 
+// LogSetup is how to send logs, with a Sentry SDK or with OpenTelemetry.
+export interface LogSetup {
+  sentry: SetupGuide[]
+  otel: SetupGuide[]
+}
+
 export function logSetupQuery(orgSlug: string, project?: string) {
   return queryOptions({
     queryKey: ['organizations', orgSlug, 'logs', 'setup', project ?? null],
     queryFn: () =>
-      api<SetupGuide[]>(
+      api<LogSetup>(
         'GET',
         `/organizations/${orgSlug}/logs/setup${project ? `?project=${encodeURIComponent(project)}` : ''}`,
       ),
