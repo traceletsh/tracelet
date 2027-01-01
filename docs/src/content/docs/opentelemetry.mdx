@@ -17,6 +17,35 @@ Exporters send a project's client key in the `x-tracelet-key` header.
 
 <Guides />
 
+## OpenTelemetry Collector
+
+A Collector can forward what your services send it. Add Tracelet as an exporter, and use it in
+the traces and logs pipelines:
+
+```yaml
+exporters:
+  otlphttp/tracelet:
+    endpoint: https://tracelet.sh
+    headers:
+      x-tracelet-key: <client key>
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/tracelet]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/tracelet]
+```
+
+For gRPC, use the `otlp` exporter with `endpoint: tracelet.sh:4317` instead.
+
+Everything one exporter sends goes to the project of its key. To send services to different
+projects, add an exporter for each.
+
 ## Services, releases and environments
 
 Tracelet reads these resource attributes:
