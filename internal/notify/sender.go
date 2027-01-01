@@ -10,13 +10,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
-	"syscall"
 	"time"
 
 	"github.com/traceletsh/tracelet/internal/config"
+	"github.com/traceletsh/tracelet/internal/netguard"
 	"github.com/traceletsh/tracelet/internal/store"
 	"github.com/traceletsh/tracelet/internal/version"
 )
@@ -210,19 +209,7 @@ func newClient(timeout time.Duration, allowPrivate bool) *http.Client {
 	if allowPrivate {
 		transport.Proxy = http.ProxyFromEnvironment
 	} else {
-		// The address is checked as it is dialled, after DNS, so a name that resolves to a
-		// private address is refused too. A proxy would hide the real address, so none is used.
-		dialer.Control = func(_, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			ip, err := netip.ParseAddr(host)
-			if err != nil || !isPublic(ip) {
-				return errBlockedAddress
-			}
-			return nil
-		}
+		dialer.Control = netguard.Control(errBlockedAddress)
 	}
 	return &http.Client{
 		Transport: transport,
@@ -231,11 +218,4 @@ func newClient(timeout time.Duration, allowPrivate bool) *http.Client {
 			return http.ErrUseLastResponse
 		},
 	}
-}
-
-var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
-
-func isPublic(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !sharedAddressSpace.Contains(ip)
 }
