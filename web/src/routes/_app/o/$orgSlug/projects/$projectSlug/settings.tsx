@@ -241,7 +241,7 @@ function ScrubbingCard({
             disabled={!editable || update.isPending}
             onCheckedChange={(v) => update.mutate(v === true)}
           />
-          <Label htmlFor="scrub-data" className="grid min-w-0 gap-0.5 font-normal">
+          <Label htmlFor="scrub-data" className="grid min-w-0 gap-1 leading-normal font-normal">
             <span className="font-medium">Scrub secrets before storing</span>
             <span className="text-muted-foreground">
               Replaces passwords, tokens, cookies, authorization headers and card numbers with

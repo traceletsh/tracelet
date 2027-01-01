@@ -79,7 +79,7 @@ function NotificationSettings() {
             disabled={!available || !settings.isSuccess || update.isPending}
             onCheckedChange={(v) => update.mutate(v === true)}
           />
-          <Label htmlFor="weekly-summary" className="grid min-w-0 gap-0.5 font-normal">
+          <Label htmlFor="weekly-summary" className="grid min-w-0 gap-1 leading-normal font-normal">
             <span className="font-medium">Email me a weekly summary</span>
             {available && summary && (
               <span className="text-muted-foreground">

@@ -833,7 +833,10 @@ function CheckOption({
       <div className="flex items-center gap-3">
         <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} />
         {icon}
-        <Label htmlFor={id} className="grid min-w-0 flex-1 cursor-pointer gap-0.5 font-normal">
+        <Label
+          htmlFor={id}
+          className="grid min-w-0 flex-1 cursor-pointer gap-1 leading-normal font-normal"
+        >
           <span className="truncate font-medium">{label}</span>
           <span className={cn('text-muted-foreground', icon && 'truncate')}>{description}</span>
         </Label>
