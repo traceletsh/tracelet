@@ -1,0 +1,36 @@
+---
+title: API tokens
+description: Let your builds upload source maps.
+---
+
+import Screenshot from '../../components/Screenshot.astro'
+import tokensLight from '../../assets/screenshots/tokens-light.png'
+import tokensDark from '../../assets/screenshots/tokens-dark.png'
+
+Use an API token so your build or CI can upload [source maps](/source-maps/) with Sentry's tools,
+such as the Vite plugin and `sentry-cli`, without using anyone's login.
+
+## Create a token
+
+<Screenshot light={tokensLight} dark={tokensDark} alt="The API tokens settings, listing two tokens with when they were last used and when they expire" />
+
+Owners and admins create tokens in the organization's **Settings**, under **API tokens**. Give it
+a name that says where it is used, such as the pipeline's name, and pick how long it stays valid.
+
+The token is shown once, with the variables to add to your CI:
+
+```sh
+SENTRY_URL=https://tracelet.sh
+SENTRY_ORG=<organization>
+SENTRY_AUTH_TOKEN=tracelet_…
+```
+
+Keep it in your CI's secrets.
+
+## Keep tokens safe
+
+A token can only upload source maps and read the organization's projects. It cannot read issues
+or change settings, so a leaked one cannot reveal your errors.
+
+The list shows when each token was last used. Revoke one you no longer need, or one that may have
+leaked, and create a new one.

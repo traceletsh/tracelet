@@ -18,6 +18,7 @@ export default defineConfig({
           label: 'Send data',
           items: ['sentry-sdks', 'opentelemetry', 'traces', 'logs', 'crons', 'source-maps'],
         },
+        { label: 'Usage', items: ['alerts', 'accounts', 'api-tokens'] },
         {
           label: 'Self-hosting',
           items: [

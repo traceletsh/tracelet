@@ -1,0 +1,96 @@
+---
+title: Alerts
+description: Hear about new, returning and spiking issues in Slack, Discord, email or your own tools.
+---
+
+import Verify from '../../generated/webhook-verify.mdx'
+import Screenshot from '../../components/Screenshot.astro'
+import alertsLight from '../../assets/screenshots/alerts-light.png'
+import alertsDark from '../../assets/screenshots/alerts-dark.png'
+
+Use alerts so a new problem reaches your team where they already look, instead of waiting for
+someone to open Tracelet. A broken deploy, a bug you fixed coming back, or a flood of errors
+from one issue: each can post to a Slack channel, email the on-call or call your own tools.
+
+## Set up alerts
+
+<Screenshot light={alertsLight} dark={alertsDark} alt="The Alerts settings, with channels for Slack, a webhook and email, and two rules" />
+
+Owners and admins set up alerts in the organization's **Settings**, under **Alerts**:
+
+1. **Add a channel** for where alerts go: a Slack or Discord channel through its webhook URL,
+   email addresses, or a [webhook](#connect-your-own-tools) to your own service. Send a test to
+   check it arrives.
+2. **Add a rule** for when to alert: which projects, what should trigger it, and the channels to
+   send to.
+
+A rule can alert on:
+
+| Trigger | Use it to |
+| --- | --- |
+| **New issue** | Catch something that has never happened before, such as a bug in today's release. |
+| **Regression** | Know when an issue you resolved comes back. |
+| **Spike** | Notice when one issue suddenly gets many events, such as 50 in 10 minutes. |
+
+For example, send new issues and regressions from every project to the on-call's email, and
+spikes in your storefront to the team's Slack channel. A failing [cron job](/crons/) becomes an
+issue too, so the same rules tell you about it.
+
+On a self-hosted server, email needs a [mail server](/self-hosting/configuration/#email), and
+webhooks to private addresses must be [allowed](/self-hosting/configuration/#alerts).
+
+## Weekly summary
+
+Everyone can get a weekly email about last week: how many events came in, which new issues and
+regressions are still open, the busiest issues, and what is assigned to them. Turn it on or off
+in **Settings**, under **Notifications**.
+
+## Connect your own tools
+
+A webhook channel sends each alert to your URL as a JSON `POST`, so you can open a ticket, page
+someone or post to a chat tool Tracelet has no channel for.
+
+```json
+{
+  "type": "issue.created",
+  "sent_at": "2026-12-31T09:41:07Z",
+  "organization": { "slug": "acme", "name": "Acme" },
+  "project": { "slug": "web", "name": "Web", "platform": "javascript" },
+  "issue": {
+    "id": 42,
+    "short_id": "WEB-3",
+    "title": "Error: Payment provider returned 502",
+    "culprit": "src/checkout/pay.ts in submitPayment",
+    "level": "error",
+    "priority": "high",
+    "status": "unresolved",
+    "events": 17,
+    "users": 14,
+    "first_seen_at": "2026-12-24T10:02:11Z",
+    "last_seen_at": "2026-12-31T09:40:58Z",
+    "release": "web@2.8.0"
+  },
+  "url": "https://tracelet.sh/o/acme/issues/42"
+}
+```
+
+| `type` | Sent when |
+| --- | --- |
+| `issue.created` | A new issue appears. |
+| `issue.regressed` | A resolved issue comes back. |
+| `issue.spiked` | An issue spikes. The body also has `"spike": { "events": 120, "minutes": 10 }`. |
+| `test` | You send a test. The body has only `type`, `sent_at`, `organization` and `url`. |
+
+Each request has two headers:
+
+| Header | Use it to |
+| --- | --- |
+| `Tracelet-Delivery` | Skip an alert you already handled: it stays the same when an alert is sent again. |
+| `Tracelet-Signature` | Check the alert came from your Tracelet: `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, keyed with the channel's secret. |
+
+### Check the signature
+
+The channel's secret is in its settings. Compute the HMAC over the raw body before parsing it,
+and reject requests more than a few minutes old, so a captured request cannot be replayed.
+
+<Verify />

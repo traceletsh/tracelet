@@ -1,0 +1,34 @@
+---
+title: Your team
+description: Invite your team and choose what each person can change.
+---
+
+import Screenshot from '../../components/Screenshot.astro'
+import membersLight from '../../assets/screenshots/members-light.png'
+import membersDark from '../../assets/screenshots/members-dark.png'
+
+Bring your team into Tracelet so everyone who fixes bugs sees the same issues, traces and logs,
+and can assign and resolve issues together.
+
+## Invite people
+
+<Screenshot light={membersLight} dark={membersDark} alt="The Members settings, listing members with their roles and a pending invite" />
+
+Owners and admins invite people in the organization's **Settings**, under **Members**:
+
+1. Click **Invite member**, enter their email and pick a role.
+2. Copy the invite link and send it to them. It works once, only for that email, and expires
+   after a week.
+
+Lost a link, or it expired? Invite the same email again for a new one. Pending invites can be
+revoked, and you can change a member's role or remove them at any time.
+
+## Roles
+
+Give most people **Member**, and keep **Admin** for the few who set up projects and alerts.
+
+| Role | Can |
+| --- | --- |
+| **Member** | See everything in the organization, triage issues and choose their own notifications. |
+| **Admin** | Also manage projects, client keys, members, invites, alerts, API tokens and cron monitors. Admins cannot change owners or make anyone an owner. |
+| **Owner** | Everything, including managing other owners. An organization always has at least one owner. |
