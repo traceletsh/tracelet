@@ -14,18 +14,18 @@ import (
 	"github.com/traceletsh/tracelet/internal/config"
 )
 
-// S3 keeps bytes in a bucket of any S3-compatible store, each key under the configured prefix.
+// S3 keeps bytes in a bucket of any S3-compatible store. Keys start with a folder per kind,
+// so the bucket can hold other data in other folders.
 type S3 struct {
 	client *minio.Client
 	bucket string
-	prefix string
 }
 
 func NewS3(cfg config.S3) (*S3, error) {
 	endpoint, secure := "s3.amazonaws.com", true
 	if u := cfg.Endpoint; u != nil {
 		if u.Path != "" {
-			return nil, fmt.Errorf("s3 endpoint %s: must not have a path; set the bucket and prefix instead", u)
+			return nil, fmt.Errorf("s3 endpoint %s: must not have a path; set the bucket instead", u)
 		}
 		endpoint, secure = u.Host, u.Scheme == "https"
 	}
@@ -45,21 +45,17 @@ func NewS3(cfg config.S3) (*S3, error) {
 	if err != nil {
 		return nil, err
 	}
-	prefix := cfg.Prefix
-	if prefix != "" {
-		prefix += "/"
-	}
-	return &S3{client: client, bucket: cfg.Bucket, prefix: prefix}, nil
+	return &S3{client: client, bucket: cfg.Bucket}, nil
 }
 
 func (s *S3) Put(ctx context.Context, key string, data []byte) error {
-	_, err := s.client.PutObject(ctx, s.bucket, s.prefix+key, bytes.NewReader(data), int64(len(data)),
+	_, err := s.client.PutObject(ctx, s.bucket, key, bytes.NewReader(data), int64(len(data)),
 		minio.PutObjectOptions{ContentType: "application/octet-stream"})
 	return err
 }
 
 func (s *S3) Get(ctx context.Context, key string) ([]byte, error) {
-	obj, err := s.client.GetObject(ctx, s.bucket, s.prefix+key, minio.GetObjectOptions{})
+	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
 		return nil, s3Error(err)
 	}
@@ -71,7 +67,7 @@ func (s *S3) Get(ctx context.Context, key string) ([]byte, error) {
 func (s *S3) Delete(ctx context.Context, keys ...string) error {
 	objects := make(chan minio.ObjectInfo, len(keys))
 	for _, k := range keys {
-		objects <- minio.ObjectInfo{Key: s.prefix + k}
+		objects <- minio.ObjectInfo{Key: k}
 	}
 	close(objects)
 	for res := range s.client.RemoveObjects(ctx, s.bucket, objects, minio.RemoveObjectsOptions{}) {

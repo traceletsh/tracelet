@@ -55,7 +55,7 @@ func TestCleanupDeletesUnusedBundles(t *testing.T) {
 		t.Fatalf("%d bundles, want the one used 11 days ago", n)
 	}
 	// The other bundle's own file waits a day before it is deleted.
-	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE '%/files/%'`); n != 3 {
+	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE 'sourcemaps/%'`); n != 3 {
 		t.Fatalf("%d stored files right after the bundle went", n)
 	}
 	now = now.Add(day + time.Minute)
@@ -63,7 +63,7 @@ func TestCleanupDeletesUnusedBundles(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM blobs`); n != 2 {
 		t.Fatalf("%d blobs, want vendor.js and the used app.js", n)
 	}
-	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE '%/files/%'`); n != 2 {
+	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE 'sourcemaps/%'`); n != 2 {
 		t.Fatalf("%d stored files", n)
 	}
 }
@@ -107,7 +107,7 @@ func TestCleanupDeletesUnfinishedUploads(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM upload_chunks`); n != 0 {
 		t.Fatalf("%d chunks left", n)
 	}
-	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE '%/chunks/%'`); n != 0 {
+	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE 'uploads/%'`); n != 0 {
 		t.Fatalf("%d chunk bytes left", n)
 	}
 	if res := e.upload(archive, e.web.ID); res.State != artifact.StateOK {
@@ -159,7 +159,7 @@ func TestUploadKeepsFilesFromCleanup(t *testing.T) {
 	e.upload(build(t, "var app=1;"), e.web.ID)
 	now = now.Add(day)
 	e.clean(c)
-	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE '%/files/%'`); n != 2 {
+	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE 'sourcemaps/%'`); n != 2 {
 		t.Fatalf("%d stored files, want both kept by the new upload", n)
 	}
 }
@@ -205,7 +205,7 @@ func TestUploadWaitsForDeletion(t *testing.T) {
 	if res.State != artifact.StateOK {
 		t.Fatalf("upload = %+v", res)
 	}
-	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE '%/files/%'`); n != 2 {
+	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE 'sourcemaps/%'`); n != 2 {
 		t.Fatalf("%d stored files after the upload", n)
 	}
 	if n := e.count(`SELECT count(*) FROM blobs WHERE NOT deleting AND unused_since IS NULL`); n != 2 {

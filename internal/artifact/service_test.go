@@ -186,7 +186,7 @@ func TestAssembleRealBundles(t *testing.T) {
 			if n := e.count(`SELECT count(*) FROM upload_chunks`); n != 0 {
 				t.Errorf("%d chunks left after assembly", n)
 			}
-			if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE '%/chunks/%'`); n != 0 {
+			if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE 'uploads/%'`); n != 0 {
 				t.Errorf("%d chunk bytes left after assembly", n)
 			}
 		})
@@ -225,7 +225,7 @@ func TestAssembleSharesFiles(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM blobs`); n != 3 {
 		t.Fatalf("%d blobs, want 3: one vendor.js and two app.js", n)
 	}
-	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE '%/files/%'`); n != 3 {
+	if n := e.count(`SELECT count(*) FROM blob_data WHERE key LIKE 'sourcemaps/%'`); n != 3 {
 		t.Fatalf("%d stored files, want 3", n)
 	}
 	if n := e.count(`SELECT count(*) FROM artifact_files`); n != 4 {

@@ -27,13 +27,13 @@ type Store interface {
 
 // FileKey is where a file of an organization is kept, by the SHA-256 of its content.
 func FileKey(orgID int64, sha256 string) string {
-	return fmt.Sprintf("orgs/%d/files/%s", orgID, sha256)
+	return fmt.Sprintf("sourcemaps/%d/%s", orgID, sha256)
 }
 
 // ChunkKey is where a part of an upload waits to be assembled, by its SHA-1, which is how
 // sentry-cli names chunks.
 func ChunkKey(orgID int64, sha1 string) string {
-	return fmt.Sprintf("orgs/%d/chunks/%s", orgID, sha1)
+	return fmt.Sprintf("uploads/%d/%s", orgID, sha1)
 }
 
 // Open returns the store the configuration asks for.

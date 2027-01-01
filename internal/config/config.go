@@ -218,8 +218,6 @@ type S3 struct {
 	Region          string
 	AccessKeyID     string
 	SecretAccessKey string
-	// Prefix is put before every key, to share a bucket with other data.
-	Prefix string
 	// PathStyle addresses the bucket in the path rather than the hostname, as MinIO and most
 	// self-hosted stores need.
 	PathStyle bool
@@ -424,7 +422,6 @@ func Load(getenv func(string) string) (*Config, error) {
 			Region:          l.string("TRACELET_STORAGE_S3_REGION", ""),
 			AccessKeyID:     l.string("TRACELET_STORAGE_S3_ACCESS_KEY_ID", ""),
 			SecretAccessKey: l.string("TRACELET_STORAGE_S3_SECRET_ACCESS_KEY", ""),
-			Prefix:          strings.Trim(l.string("TRACELET_STORAGE_S3_PREFIX", ""), "/"),
 			PathStyle:       l.bool("TRACELET_STORAGE_S3_PATH_STYLE", false),
 		},
 		CheckTimeout: l.duration("TRACELET_STORAGE_CHECK_TIMEOUT", 30*time.Second),

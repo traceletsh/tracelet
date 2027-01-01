@@ -3,9 +3,8 @@ package blob_test
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
+	"math/rand/v2"
 	"net/url"
 	"os"
 	"testing"
@@ -38,15 +37,12 @@ func TestS3(t *testing.T) {
 	secret, _ := u.User.Password()
 	bucket := u.Path[1:]
 	ensureBucket(t, u, secret, bucket)
-	prefix := make([]byte, 6)
-	_, _ = rand.Read(prefix)
 	s, err := blob.NewS3(config.S3{
 		Endpoint:        &url.URL{Scheme: u.Scheme, Host: u.Host},
 		Bucket:          bucket,
 		Region:          "us-east-1",
 		AccessKeyID:     u.User.Username(),
 		SecretAccessKey: secret,
-		Prefix:          "test-" + hex.EncodeToString(prefix),
 		PathStyle:       true,
 	})
 	if err != nil {
@@ -99,7 +95,9 @@ func testStore(t *testing.T, s blob.Store) {
 	if err := s.Check(ctx); err != nil {
 		t.Fatalf("Check: %v", err)
 	}
-	a, b := blob.FileKey(1, "aa"), blob.ChunkKey(1, "bb")
+	// A random organization keeps runs against a shared bucket apart.
+	org := rand.Int64N(1 << 40)
+	a, b := blob.FileKey(org, "aa"), blob.ChunkKey(org, "bb")
 	if _, err := s.Get(ctx, a); !errors.Is(err, blob.ErrNotFound) {
 		t.Fatalf("Get before Put = %v, want ErrNotFound", err)
 	}
@@ -122,7 +120,7 @@ func testStore(t *testing.T, s blob.Store) {
 	if got, _ := s.Get(ctx, a); string(got) != "replaced" {
 		t.Fatalf("after replacing, Get = %q", got)
 	}
-	if err := s.Delete(ctx, a, b, blob.FileKey(2, "never-stored")); err != nil {
+	if err := s.Delete(ctx, a, b, blob.FileKey(org+1, "never-stored")); err != nil {
 		t.Fatal(err)
 	}
 	for _, k := range []string{a, b} {

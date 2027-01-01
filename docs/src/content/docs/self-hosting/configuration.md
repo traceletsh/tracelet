@@ -179,6 +179,7 @@ Email alerts and the weekly summary need a mail server. Email is off while
 
 Uploaded files, such as source maps, are kept in the database by default, so a database backup
 holds everything. S3, or any store that speaks its API, suits large uploads.
+In a bucket, Tracelet uses only the `sourcemaps/` and `uploads/` folders.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -188,7 +189,6 @@ holds everything. S3, or any store that speaks its API, suits large uploads.
 | `TRACELET_STORAGE_S3_ENDPOINT` | AWS | Address of an S3-compatible store, such as MinIO or Cloudflare R2. |
 | `TRACELET_STORAGE_S3_ACCESS_KEY_ID` | AWS defaults | Access key. When empty, the usual `AWS_*` variables, credentials file or instance role are used. |
 | `TRACELET_STORAGE_S3_SECRET_ACCESS_KEY` | AWS defaults | Secret key. |
-| `TRACELET_STORAGE_S3_PREFIX` | none | Put before every key, to share a bucket. |
 | `TRACELET_STORAGE_S3_PATH_STYLE` | `false` | Address the bucket in the path, as MinIO and most self-hosted stores need. |
 | `TRACELET_STORAGE_CHECK_TIMEOUT` | `30s` | How long the check at startup that the store can be reached may take. |
 

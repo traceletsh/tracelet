@@ -173,7 +173,6 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_STORAGE_S3_REGION":              "eu-west-1",
 		"TRACELET_STORAGE_S3_ACCESS_KEY_ID":       "key",
 		"TRACELET_STORAGE_S3_SECRET_ACCESS_KEY":   "secret",
-		"TRACELET_STORAGE_S3_PREFIX":              "/uploads/",
 		"TRACELET_STORAGE_S3_PATH_STYLE":          "true",
 		"TRACELET_STORAGE_CHECK_TIMEOUT":          "5s",
 		"TRACELET_SOURCEMAPS_MAX_BUNDLE_SIZE":     "64MiB",
@@ -359,7 +358,7 @@ func TestLoadOverrides(t *testing.T) {
 	s3 := cfg.Storage.S3
 	if cfg.Storage.Backend != StorageS3 || s3.Endpoint == nil || s3.Endpoint.String() != "http://minio:9000" ||
 		s3.Bucket != "tracelet" || s3.Region != "eu-west-1" || s3.AccessKeyID != "key" ||
-		s3.SecretAccessKey != "secret" || s3.Prefix != "uploads" || !s3.PathStyle ||
+		s3.SecretAccessKey != "secret" || !s3.PathStyle ||
 		cfg.Storage.CheckTimeout != 5*time.Second {
 		t.Errorf("Storage = %+v", cfg.Storage)
 	}
