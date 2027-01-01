@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import { queryOptions } from '@tanstack/react-query'
 import { api } from './api'
 
 export type IssueStatus = 'unresolved' | 'resolved' | 'ignored'
@@ -53,10 +53,14 @@ export interface Assignee {
 
 export interface IssuePage {
   issues: Issue[]
-  next_cursor: string | null
-  // Only on the first page: how many issues each status tab holds under the other filters.
-  counts?: Record<IssueStatus, number>
+  page: number
+  pages: number
+  total: number
+  // How many issues each status tab holds under the other filters.
+  counts: Record<IssueStatus, number>
 }
+
+export const issuesPageSize = 25
 
 export type Period = '24h' | '7d' | '14d' | '30d' | '90d' | 'all'
 
@@ -172,11 +176,15 @@ function parseAssignee(value: unknown): string | undefined {
   return typeof v === 'string' && /^[1-9]\d*$/.test(v) ? v : undefined
 }
 
-export function issuesQuery(orgSlug: string, filters: IssueFilters) {
-  return infiniteQueryOptions({
-    queryKey: ['organizations', orgSlug, 'issues', 'list', filters],
-    queryFn: ({ pageParam }) => {
-      const params = new URLSearchParams({ status: filters.status, sort: filters.sort })
+export function issuesQuery(orgSlug: string, filters: IssueFilters, page: number) {
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'issues', 'list', filters, page],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        status: filters.status,
+        sort: filters.sort,
+        page: String(page),
+      })
       for (const [name, values] of [
         ['project', filters.projects],
         ['environment', filters.environments],
@@ -188,11 +196,8 @@ export function issuesQuery(orgSlug: string, filters: IssueFilters) {
       if (filters.period !== 'all') params.set('period', filters.period)
       if (filters.assignee) params.set('assignee', filters.assignee)
       if (filters.query) params.set('query', filters.query)
-      if (pageParam) params.set('cursor', pageParam)
       return api<IssuePage>('GET', `/organizations/${orgSlug}/issues?${params}`)
     },
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next_cursor,
   })
 }
 

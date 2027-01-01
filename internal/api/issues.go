@@ -201,11 +201,12 @@ func (a *API) addStats(r *http.Request, issues []issueJSON, month bool) error {
 }
 
 type issuePageJSON struct {
-	Issues     []issueJSON `json:"issues"`
-	NextCursor *string     `json:"next_cursor"`
-	// Counts are how many issues match the other filters in each status; only on the first
-	// page.
-	Counts map[store.IssueStatus]int64 `json:"counts,omitempty"`
+	Issues []issueJSON `json:"issues"`
+	Page   int         `json:"page"`
+	Pages  int         `json:"pages"`
+	Total  int64       `json:"total"`
+	// Counts are how many issues match the other filters in each status.
+	Counts map[store.IssueStatus]int64 `json:"counts"`
 }
 
 // issuePeriods are the time ranges a list can cover, in hours.
@@ -233,7 +234,7 @@ func validStatus(s string) bool { return slices.Contains(issueStatuses, store.Is
 // status (unresolved by default, or resolved, ignored or all), priority (high,
 // medium or low, repeatable; any by default), level (fatal, error, warning, info or debug,
 // repeatable; any by default), assignee (me, none or a member's user ID), query (text in the
-// title or culprit), sort (last_seen, first_seen, events or users), cursor and limit.
+// title or culprit), sort (last_seen, first_seen, events or users), page and limit.
 func (a *API) listIssues(w http.ResponseWriter, r *http.Request, u store.User, m store.Membership) error {
 	params := r.URL.Query()
 	f := fieldErrors{}
@@ -242,7 +243,6 @@ func (a *API) listIssues(w http.ResponseWriter, r *http.Request, u store.User, m
 		Status:         store.IssueUnresolved,
 		Query:          params.Get("query"),
 		Sort:           store.IssueSort(params.Get("sort")),
-		Cursor:         params.Get("cursor"),
 		Limit:          defaultIssuePageSize,
 	}
 	switch status := params.Get("status"); {
@@ -310,6 +310,10 @@ func (a *API) listIssues(w http.ResponseWriter, r *http.Request, u store.User, m
 		}
 		filter.Limit = n
 	}
+	number, err := pageParam(r)
+	if err != nil {
+		return err
+	}
 	projects, ids, err := a.projectsNamed(r, m, params["project"], f)
 	if err != nil {
 		return err
@@ -323,24 +327,24 @@ func (a *API) listIssues(w http.ResponseWriter, r *http.Request, u store.User, m
 		byID[p.ID] = p
 	}
 
-	page, err := a.store.ListIssues(r.Context(), filter)
-	if errors.Is(err, store.ErrBadCursor) {
-		return invalid(fieldErrors{"cursor": "This page no longer exists; start from the first page."})
-	}
+	counts, err := a.store.CountIssues(r.Context(), filter)
 	if err != nil {
 		return err
 	}
-	out := issuePageJSON{Issues: make([]issueJSON, 0, len(page.Issues)), NextCursor: optional(page.NextCursor)}
-	if filter.Cursor == "" {
-		counts, err := a.store.CountIssues(r.Context(), filter)
-		if err != nil {
-			return err
-		}
-		out.Counts = map[store.IssueStatus]int64{}
-		for _, s := range issueStatuses {
-			out.Counts[s] = counts[s]
+	out := issuePageJSON{Counts: map[store.IssueStatus]int64{}}
+	for _, s := range issueStatuses {
+		out.Counts[s] = counts[s]
+		if filter.Status == "" || filter.Status == s {
+			out.Total += counts[s]
 		}
 	}
+	out.Page, out.Pages = pageOf(number, out.Total, filter.Limit)
+	filter.Offset = (out.Page - 1) * filter.Limit
+	page, err := a.store.ListIssues(r.Context(), filter)
+	if err != nil {
+		return err
+	}
+	out.Issues = make([]issueJSON, 0, len(page.Issues))
 	assignees := make([]int64, 0, len(page.Issues))
 	for _, i := range page.Issues {
 		issue := toIssue(i, byID[i.ProjectID])

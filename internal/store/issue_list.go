@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -31,7 +30,7 @@ var issueSortColumns = map[IssueSort]string{
 
 func (s IssueSort) Valid() bool { _, ok := issueSortColumns[s]; return ok }
 
-// ErrBadCursor is returned for a cursor that no earlier page handed out for the same sort.
+// ErrBadCursor is returned for a cursor that no earlier page handed out.
 var ErrBadCursor = errors.New("invalid cursor")
 
 // IssueFilter selects an organization's issues for one page of a list.
@@ -59,15 +58,13 @@ type IssueFilter struct {
 	// Query matches title or culprit, ignoring case.
 	Query string
 	Sort  IssueSort
-	// Cursor is the NextCursor of the previous page; empty for the first.
-	Cursor string
+	// Offset skips this many issues, for the pages after the first.
+	Offset int
 	Limit  int
 }
 
 type IssuePage struct {
 	Issues []Issue
-	// NextCursor fetches the following page; empty on the last.
-	NextCursor string
 }
 
 // ListIssues returns a page of issues, highest first by the filter's sort.
@@ -92,22 +89,14 @@ func (q *queries) ListIssues(ctx context.Context, f IssueFilter) (IssuePage, err
 		where = append(where, "i.status = ?")
 		whereArgs = append(whereArgs, f.Status)
 	}
-	if f.Cursor != "" {
-		value, id, err := decodeCursor(f.Sort, f.Cursor)
-		if err != nil {
-			return IssuePage{}, err
-		}
-		where = append(where, "("+sortExpr+" < ? OR ("+sortExpr+" = ? AND i.id < ?))")
-		whereArgs = slices.Concat(whereArgs, sortArgs, []any{value}, sortArgs, []any{value, id})
-	}
 	// Arguments follow the placeholders: the counted columns, the conditions, the order.
-	args := slices.Concat(countArgs, whereArgs, sortArgs, []any{f.Limit + 1})
+	args := slices.Concat(countArgs, whereArgs, sortArgs, []any{f.Limit, f.Offset})
 	rows, err := q.query(ctx, `
 		SELECT `+prefixColumns("i.", issueColumns)+`, `+events+`, `+users+`
 		FROM issues i JOIN projects p ON p.id = i.project_id
 		WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY `+sortExpr+` DESC, i.id DESC
-		LIMIT ?`, args...)
+		LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return IssuePage{}, err
 	}
@@ -122,15 +111,7 @@ func (q *queries) ListIssues(ctx context.Context, f IssueFilter) (IssuePage, err
 		i.PeriodEvents, i.PeriodUsers = periodEvents, periodUsers
 		page.Issues = append(page.Issues, i)
 	}
-	if err := rows.Err(); err != nil {
-		return IssuePage{}, err
-	}
-	if len(page.Issues) > f.Limit {
-		page.Issues = page.Issues[:f.Limit]
-		last := page.Issues[f.Limit-1]
-		page.NextCursor = encodeCursor(f.Sort, sortValue(last, f.Sort), last.ID)
-	}
-	return page, nil
+	return page, rows.Err()
 }
 
 // periodCounts are expressions counting an issue's events and users from since on, with their
@@ -252,36 +233,6 @@ func prefixColumns(prefix, columns string) string {
 		parts[i] = prefix + strings.TrimSpace(c)
 	}
 	return strings.Join(parts, ", ")
-}
-
-func sortValue(i Issue, s IssueSort) int64 {
-	switch s {
-	case SortFirstSeen:
-		return db.Millis(i.FirstSeenAt)
-	case SortEvents:
-		return i.PeriodEvents
-	case SortUsers:
-		return i.PeriodUsers
-	}
-	return db.Millis(i.LastSeenAt)
-}
-
-// Cursors name the sort they belong to, so one from another sort is refused rather than
-// silently skipping issues.
-func encodeCursor(s IssueSort, value, id int64) string {
-	return base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s:%d:%d", s, value, id))
-}
-
-func decodeCursor(s IssueSort, cursor string) (value, id int64, err error) {
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return 0, 0, ErrBadCursor
-	}
-	var sort string
-	if _, err := fmt.Sscanf(strings.ReplaceAll(string(raw), ":", " "), "%s %d %d", &sort, &value, &id); err != nil || IssueSort(sort) != s {
-		return 0, 0, ErrBadCursor
-	}
-	return value, id, nil
 }
 
 // IssueInOrganization returns an issue if it belongs to one of the organization's projects.

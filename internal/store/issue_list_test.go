@@ -89,30 +89,15 @@ func TestListIssues(t *testing.T) {
 	// Paging visits every issue once, even when the sort value ties.
 	for _, sort := range []store.IssueSort{store.SortLastSeen, store.SortEvents, store.SortUsers} {
 		var seen []string
-		cursor := ""
-		for range 10 {
-			page, err := e.s.ListIssues(ctx, store.IssueFilter{OrganizationID: e.org.ID, Sort: sort, Cursor: cursor, Limit: 1})
+		for offset := range 5 {
+			page, err := e.s.ListIssues(ctx, store.IssueFilter{OrganizationID: e.org.ID, Sort: sort, Offset: offset, Limit: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
 			seen = append(seen, titles(page.Issues)...)
-			if cursor = page.NextCursor; cursor == "" {
-				break
-			}
 		}
 		if len(seen) != 4 || fmt.Sprint(seen) != fmt.Sprint(list(store.IssueFilter{Sort: sort})) {
 			t.Errorf("paging by %s: %q", sort, seen)
-		}
-	}
-
-	page, _ := e.s.ListIssues(ctx, store.IssueFilter{OrganizationID: e.org.ID, Limit: 1})
-	for _, bad := range []store.IssueFilter{
-		{Sort: store.SortEvents, Cursor: page.NextCursor},
-		{Cursor: "not a cursor"},
-	} {
-		bad.OrganizationID, bad.Limit = e.org.ID, 1
-		if _, err := e.s.ListIssues(ctx, bad); !errors.Is(err, store.ErrBadCursor) {
-			t.Errorf("cursor %q: %v", bad.Cursor, err)
 		}
 	}
 

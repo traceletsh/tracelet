@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { ArrowUpDown, ChevronDown, CircleCheck, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
@@ -22,6 +22,7 @@ import {
 import { MultiSelect } from '@/components/multi-select'
 import { NameAvatar } from '@/components/name-avatar'
 import { useOrganization } from '@/components/organization-context'
+import { Pagination, pageSearch } from '@/components/pagination'
 import { PlatformIcon } from '@/components/platform-icon'
 import { PeriodFilter, ScopeFilters } from '@/components/scope-filters'
 import { SearchBox } from '@/components/search-box'
@@ -42,6 +43,7 @@ import {
   formatCount,
   type Issue,
   type IssueFilters,
+  issuesPageSize,
   issuesQuery,
   listParam,
   localDays,
@@ -74,6 +76,7 @@ type IssueSearch = {
   assignee?: string
   sort?: IssueFilters['sort']
   query?: string
+  page?: number
 }
 
 function toSearch(f: IssueFilters): IssueSearch {
@@ -94,7 +97,10 @@ export const Route = createFileRoute('/_app/o/$orgSlug/issues/')({
   staticData: {
     crumbs: () => [{ label: 'Issues' }],
   },
-  validateSearch: (search): IssueSearch => toSearch(parseIssueFilters(search)),
+  validateSearch: (search): IssueSearch => ({
+    ...toSearch(parseIssueFilters(search)),
+    page: pageSearch(search.page),
+  }),
   beforeLoad: async ({ context, params, search }) => {
     const scope = rememberedScope(params.orgSlug, search)
     if (!scope) return
@@ -109,13 +115,18 @@ export const Route = createFileRoute('/_app/o/$orgSlug/issues/')({
     const withScope = toSearch(parseIssueFilters({ ...search, ...scope }))
     rememberScope(params.orgSlug, withScope)
     if (scopeKeys.some((k) => withScope[k] !== undefined)) {
-      throw redirect({ to: '.', params, search: withScope, replace: true })
+      throw redirect({
+        to: '.',
+        params,
+        search: { ...withScope, page: search.page },
+        replace: true,
+      })
     }
   },
-  loaderDeps: ({ search }) => parseIssueFilters(search),
+  loaderDeps: ({ search }) => ({ filters: parseIssueFilters(search), page: search.page ?? 1 }),
   loader: ({ context, params, deps }) =>
     Promise.all([
-      context.queryClient.prefetchInfiniteQuery(issuesQuery(params.orgSlug, deps)),
+      context.queryClient.prefetchQuery(issuesQuery(params.orgSlug, deps.filters, deps.page)),
       preload(context.queryClient, projectsQuery(params.orgSlug)),
     ]),
   component: Issues,
@@ -126,11 +137,12 @@ const refreshMs = 30_000
 
 function Issues() {
   const org = useOrganization()
-  const filters = parseIssueFilters(Route.useSearch())
+  const search = Route.useSearch()
+  const filters = parseIssueFilters(search)
   const navigate = useNavigate({ from: Route.fullPath })
   // While other filters load, the current rows stay, dimmed, rather than flashing placeholders.
-  const issues = useInfiniteQuery({
-    ...issuesQuery(org.slug, filters),
+  const issues = useQuery({
+    ...issuesQuery(org.slug, filters, search.page ?? 1),
     refetchInterval: refreshMs,
     placeholderData: keepPreviousData,
   })
@@ -141,19 +153,23 @@ function Issues() {
     setSelected(new Set())
     void navigate({
       search: (prev) => {
-        const search = { ...prev, ...next }
+        const search = { ...prev, ...next, page: undefined }
         rememberScope(org.slug, search)
         return search
       },
       replace: true,
     })
   }
+  const setPage = (page: number) => {
+    setSelected(new Set())
+    void navigate({ search: (prev) => ({ ...prev, page: page > 1 ? page : undefined }) })
+  }
   const period = periods.find((p) => p.value === filters.period) ?? periods[2]
 
-  const rows = issues.data?.pages.flatMap((p) => p.issues) ?? []
+  const rows = issues.data?.issues ?? []
   const visibleIds = rows.map((i) => i.id)
   const chosen = visibleIds.filter((id) => selected.has(id))
-  const counts = issues.data?.pages[0]?.counts
+  const counts = issues.data?.counts
   const tabCount = (status: IssueFilters['status']) =>
     counts &&
     (status === 'all' ? counts.unresolved + counts.resolved + counts.ignored : counts[status])
@@ -319,16 +335,14 @@ function Issues() {
         </div>
       </div>
 
-      {issues.hasNextPage && (
-        <div className="flex justify-center">
-          <Button
-            variant="outline"
-            loading={issues.isFetchingNextPage}
-            onClick={() => issues.fetchNextPage()}
-          >
-            Load more
-          </Button>
-        </div>
+      {issues.data && (
+        <Pagination
+          page={issues.data.page}
+          pages={issues.data.pages}
+          total={issues.data.total}
+          size={issuesPageSize}
+          onPage={setPage}
+        />
       )}
     </div>
   )

@@ -76,7 +76,7 @@ func TestIssues(t *testing.T) {
 		return page
 	}
 	page := list("")
-	if len(page.Issues) != 2 || page.NextCursor != nil || page.Counts[store.IssueUnresolved] != 2 || page.Counts[store.IssueIgnored] != 0 {
+	if len(page.Issues) != 2 || page.Pages != 1 || page.Total != 2 || page.Counts[store.IssueUnresolved] != 2 || page.Counts[store.IssueIgnored] != 0 {
 		t.Fatalf("issues = %+v", page)
 	}
 	cart := page.Issues[0]
@@ -94,13 +94,20 @@ func TestIssues(t *testing.T) {
 		t.Errorf("query = %+v", p.Issues)
 	}
 	first := list("?limit=1&sort=events")
-	if len(first.Issues) != 1 || first.Issues[0].ID != cart.ID || first.NextCursor == nil {
+	if len(first.Issues) != 1 || first.Issues[0].ID != cart.ID || first.Page != 1 || first.Pages != 2 || first.Total != 2 {
 		t.Fatalf("first page = %+v", first)
 	}
-	if next := list("?limit=1&sort=events&cursor=" + *first.NextCursor); len(next.Issues) != 1 || next.Issues[0].ShortID != "WORKER-1" || next.NextCursor != nil || next.Counts != nil {
+	if next := list("?limit=1&sort=events&page=2"); len(next.Issues) != 1 || next.Issues[0].ShortID != "WORKER-1" || next.Page != 2 ||
+		next.Counts[store.IssueUnresolved] != 2 {
 		t.Errorf("second page = %+v", next)
 	}
-	for _, bad := range []string{"?status=open", "?sort=title", "?limit=0", "?limit=101", "?project=nope", "?cursor=zzz"} {
+	if past := list("?limit=1&sort=events&page=9"); past.Page != 2 || len(past.Issues) != 1 || past.Issues[0].ShortID != "WORKER-1" {
+		t.Errorf("past the last page = %+v", past)
+	}
+	if all := list("?status=all"); all.Total != all.Counts[store.IssueUnresolved]+all.Counts[store.IssueResolved]+all.Counts[store.IssueIgnored] {
+		t.Errorf("all statuses = %+v", all)
+	}
+	for _, bad := range []string{"?status=open", "?sort=title", "?limit=0", "?limit=101", "?project=nope", "?page=0"} {
 		if code := owner.do("GET", base+bad, nil).errorCode(t); code != "invalid" {
 			t.Errorf("%s: %s", bad, code)
 		}

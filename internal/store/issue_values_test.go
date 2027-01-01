@@ -192,13 +192,9 @@ func TestListIssuesInScope(t *testing.T) {
 
 	// Paging follows the counts within the period.
 	var seen []string
-	cursor := ""
-	for range 5 {
-		p := list(store.IssueFilter{Since: since, Sort: store.SortEvents, Cursor: cursor, Limit: 1})
+	for offset := range 3 {
+		p := list(store.IssueFilter{Since: since, Sort: store.SortEvents, Offset: offset, Limit: 1})
 		seen = append(seen, titles(p.Issues)...)
-		if cursor = p.NextCursor; cursor == "" {
-			break
-		}
 	}
 	if fmt.Sprint(seen) != "[fresh old-and-new]" {
 		t.Errorf("paged %q", seen)
