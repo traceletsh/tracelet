@@ -284,3 +284,61 @@ func (q *queries) UpdateProjectKey(ctx context.Context, k ProjectKey) error {
 func (q *queries) DeleteProjectKey(ctx context.Context, projectID, keyID int64) error {
 	return affectedOne(q.exec(ctx, `DELETE FROM project_keys WHERE project_id = ? AND id = ?`, projectID, keyID))
 }
+
+// ProjectActivity is how much a project sent over a period.
+type ProjectActivity struct {
+	Errors int64
+	Traces int64
+	Logs   int64
+}
+
+// ProjectsActivity counts each project's errors, traces and logs from since on, the way the
+// issue, trace and log lists count them. Projects that sent nothing are left out.
+func (s *Store) ProjectsActivity(ctx context.Context, projectIDs []int64, since time.Time) (map[int64]ProjectActivity, error) {
+	out := map[int64]ProjectActivity{}
+	if len(projectIDs) == 0 {
+		return out, nil
+	}
+	in := placeholders(len(projectIDs))
+	for _, c := range []struct {
+		query string
+		since int64
+		field func(*ProjectActivity) *int64
+	}{
+		{`SELECT project_id, count(*) FROM events WHERE project_id IN (` + in + `) AND received_at >= ? GROUP BY project_id`,
+			db.Millis(since), func(a *ProjectActivity) *int64 { return &a.Errors }},
+		{`SELECT project_id, count(*) FROM spans WHERE is_segment AND project_id IN (` + in + `) AND start_ns >= ? GROUP BY project_id`,
+			since.UnixNano(), func(a *ProjectActivity) *int64 { return &a.Traces }},
+		{`SELECT project_id, count(*) FROM logs WHERE project_id IN (` + in + `) AND time_ns >= ? GROUP BY project_id`,
+			since.UnixNano(), func(a *ProjectActivity) *int64 { return &a.Logs }},
+	} {
+		args := make([]any, 0, len(projectIDs)+1)
+		for _, id := range projectIDs {
+			args = append(args, id)
+		}
+		if err := s.countByProject(ctx, c.query, append(args, c.since), func(id, n int64) {
+			a := out[id]
+			*c.field(&a) = n
+			out[id] = a
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) countByProject(ctx context.Context, query string, args []any, add func(id, n int64)) error {
+	rows, err := s.query(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id, n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			return err
+		}
+		add(id, n)
+	}
+	return rows.Err()
+}

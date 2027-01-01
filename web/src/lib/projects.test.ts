@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeEventCount, describeRateLimit, platformLabel } from './projects'
+import { describeActivity, describeRateLimit, platformLabel } from './projects'
 
 describe('platformLabel', () => {
   it('names known platforms and passes unknown ones through', () => {
@@ -24,10 +24,12 @@ describe('describeRateLimit', () => {
   })
 })
 
-describe('describeEventCount', () => {
-  it('counts events', () => {
-    expect(describeEventCount(0)).toBe('No events yet')
-    expect(describeEventCount(1)).toBe('1 event')
-    expect(describeEventCount(12345)).toBe('12,345 events')
+describe('describeActivity', () => {
+  it('names what a project sent', () => {
+    expect(describeActivity({ errors: 0, traces: 0, logs: 0 })).toBe('Nothing in 24h')
+    expect(describeActivity({ errors: 1, traces: 44, logs: 0 })).toBe('1 error · 44 traces in 24h')
+    expect(describeActivity({ errors: 0, traces: 1, logs: 12345 })).toBe(
+      '1 trace · 12,345 logs in 24h',
+    )
   })
 })

@@ -62,9 +62,24 @@ export function describeRateLimit(
   return `${limit.count.toLocaleString()} ${limit.count === 1 ? one : many} per ${window}`
 }
 
-export function describeEventCount(n: number): string {
-  if (n === 0) return 'No events yet'
-  return `${n.toLocaleString()} ${n === 1 ? 'event' : 'events'}`
+export interface Activity {
+  errors: number
+  traces: number
+  logs: number
+}
+
+// describeActivity reads like "2 errors · 44 traces in 24h", leaving out what wasn't sent.
+export function describeActivity(a: Activity): string {
+  const parts = (
+    [
+      [a.errors, 'error', 'errors'],
+      [a.traces, 'trace', 'traces'],
+      [a.logs, 'log', 'logs'],
+    ] as const
+  )
+    .filter(([n]) => n > 0)
+    .map(([n, one, many]) => `${n.toLocaleString()} ${n === 1 ? one : many}`)
+  return parts.length ? `${parts.join(' · ')} in 24h` : 'Nothing in 24h'
 }
 
 export const platforms: { value: Platform; label: string; description: string }[] = [
@@ -84,6 +99,19 @@ export function projectsQuery(orgSlug: string) {
   return queryOptions({
     queryKey: ['organizations', orgSlug, 'projects'],
     queryFn: () => api<Project[]>('GET', `/organizations/${orgSlug}/projects`),
+  })
+}
+
+// projectsActivityQuery lists the projects with what each sent in the last 24 hours.
+export function projectsActivityQuery(orgSlug: string) {
+  return queryOptions({
+    queryKey: ['organizations', orgSlug, 'projects', 'activity'],
+    queryFn: () =>
+      api<(Project & { activity_24h: Activity })[]>(
+        'GET',
+        `/organizations/${orgSlug}/projects?activity=true`,
+      ),
+    refetchInterval: 60_000,
   })
 }
 

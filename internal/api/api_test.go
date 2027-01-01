@@ -652,6 +652,11 @@ func TestProjects(t *testing.T) {
 	if len(list) != 1 || list[0].ID != p.ID {
 		t.Fatalf("projects = %+v", list)
 	}
+	var withActivity []projectListJSON
+	member.expect(http.StatusOK, "GET", base+"?activity=true", nil).decode(t, &withActivity)
+	if len(withActivity) != 1 || withActivity[0].Activity24h == nil || *withActivity[0].Activity24h != (activityJSON{}) {
+		t.Errorf("activity = %+v", withActivity)
+	}
 	member.expect(http.StatusOK, "GET", path, nil)
 	member.expect(http.StatusNotFound, "GET", base+"/missing", nil)
 

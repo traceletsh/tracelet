@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/traceletsh/tracelet/internal/dsn"
 	"github.com/traceletsh/tracelet/internal/store"
@@ -24,14 +25,42 @@ func (a *API) requireProject(h func(w http.ResponseWriter, r *http.Request, m st
 	})
 }
 
+type activityJSON struct {
+	Errors int64 `json:"errors"`
+	Traces int64 `json:"traces"`
+	Logs   int64 `json:"logs"`
+}
+
+type projectListJSON struct {
+	projectJSON
+	// Activity24h is what the project sent in the last 24 hours, only when asked for with
+	// activity=true.
+	Activity24h *activityJSON `json:"activity_24h,omitempty"`
+}
+
 func (a *API) listProjects(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {
 	projects, err := a.store.Projects(r.Context(), m.ID)
 	if err != nil {
 		return err
 	}
-	out := make([]projectJSON, 0, len(projects))
+	var activity map[int64]store.ProjectActivity
+	if r.URL.Query().Get("activity") == "true" {
+		ids := make([]int64, len(projects))
+		for i, p := range projects {
+			ids[i] = p.ID
+		}
+		if activity, err = a.store.ProjectsActivity(r.Context(), ids, a.now().Add(-24*time.Hour)); err != nil {
+			return err
+		}
+	}
+	out := make([]projectListJSON, 0, len(projects))
 	for _, p := range projects {
-		out = append(out, toProject(p))
+		row := projectListJSON{projectJSON: toProject(p)}
+		if activity != nil {
+			act := activity[p.ID]
+			row.Activity24h = &activityJSON{Errors: act.Errors, Traces: act.Traces, Logs: act.Logs}
+		}
+		out = append(out, row)
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil
