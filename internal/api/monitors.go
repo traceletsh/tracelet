@@ -204,8 +204,10 @@ func (a *API) getMonitor(w http.ResponseWriter, r *http.Request, _ store.User, m
 }
 
 type runPageJSON struct {
-	Runs       []runJSON `json:"runs"`
-	NextCursor *string   `json:"next_cursor"`
+	Runs  []runJSON `json:"runs"`
+	Page  int       `json:"page"`
+	Pages int       `json:"pages"`
+	Total int64     `json:"total"`
 }
 
 func (a *API) listMonitorRuns(w http.ResponseWriter, r *http.Request, _ store.User, m store.Membership) error {
@@ -213,28 +215,26 @@ func (a *API) listMonitorRuns(w http.ResponseWriter, r *http.Request, _ store.Us
 	if err != nil {
 		return err
 	}
-	params := r.URL.Query()
-	env := params.Get("environment")
-	if env == "" {
-		env = monitor.DefaultEnvironment
-	}
-	var before int64
-	if c := params.Get("cursor"); c != "" {
-		if before, err = strconv.ParseInt(c, 10, 64); err != nil || before < 1 {
-			return invalid(fieldErrors{"cursor": "This page no longer exists; start from the first page."})
-		}
-	}
-	runs, next, err := a.store.MonitorRuns(r.Context(), mon.ID, env, before, monitorRunsPage)
+	page, err := pageParam(r)
 	if err != nil {
 		return err
 	}
-	out := runPageJSON{Runs: make([]runJSON, 0, len(runs))}
+	env := r.URL.Query().Get("environment")
+	if env == "" {
+		env = monitor.DefaultEnvironment
+	}
+	total, err := a.store.CountMonitorRuns(r.Context(), mon.ID, env)
+	if err != nil {
+		return err
+	}
+	page, pages := pageOf(page, total, monitorRunsPage)
+	runs, err := a.store.MonitorRuns(r.Context(), mon.ID, env, (page-1)*monitorRunsPage, monitorRunsPage)
+	if err != nil {
+		return err
+	}
+	out := runPageJSON{Runs: make([]runJSON, 0, len(runs)), Page: page, Pages: pages, Total: total}
 	for _, run := range runs {
 		out.Runs = append(out.Runs, runOut(run))
-	}
-	if next > 0 {
-		c := strconv.FormatInt(next, 10)
-		out.NextCursor = &c
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil

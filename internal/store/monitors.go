@@ -192,7 +192,7 @@ func (s *Store) ListMonitors(ctx context.Context, f MonitorFilter) ([]MonitorRow
 		if out[i].Environment == "" {
 			continue
 		}
-		out[i].Recent, _, err = s.MonitorRuns(ctx, out[i].Monitor.ID, out[i].Environment, 0, f.Recent)
+		out[i].Recent, err = s.MonitorRuns(ctx, out[i].Monitor.ID, out[i].Environment, 0, f.Recent)
 		if err != nil {
 			return nil, err
 		}
@@ -208,34 +208,30 @@ type multiScanner struct {
 
 func (m multiScanner) Scan(dest ...any) error { return m.rows.Scan(append(dest, m.extra...)...) }
 
-// MonitorRuns returns a monitor's runs in env, newest first, before the run with id before
-// when it is set. next is the id to pass for the following page, 0 at the end.
-func (s *Store) MonitorRuns(ctx context.Context, monitorID int64, env string, before int64, limit int) (runs []Run, next int64, err error) {
-	query := `SELECT ` + runColumns + ` FROM monitor_checkins WHERE monitor_id = ? AND environment = ?`
-	args := []any{monitorID, env}
-	if before > 0 {
-		query += ` AND (started_at, id) < (SELECT started_at, id FROM monitor_checkins WHERE id = ?)`
-		args = append(args, before)
-	}
-	query += ` ORDER BY started_at DESC, id DESC LIMIT ?`
-	args = append(args, limit+1)
-	rows, err := s.query(ctx, query, args...)
+// MonitorRuns returns a monitor's runs in env, newest first, skipping the first offset.
+func (s *Store) MonitorRuns(ctx context.Context, monitorID int64, env string, offset, limit int) ([]Run, error) {
+	rows, err := s.query(ctx, `SELECT `+runColumns+` FROM monitor_checkins WHERE monitor_id = ? AND environment = ?
+		ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?`, monitorID, env, limit, offset)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
+	var runs []Run
 	for rows.Next() {
 		r, err := scanRun(rows)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		runs = append(runs, r)
 	}
-	if len(runs) > limit {
-		runs = runs[:limit]
-		next = runs[limit-1].ID
-	}
-	return runs, next, rows.Err()
+	return runs, rows.Err()
+}
+
+// CountMonitorRuns counts a monitor's kept runs in env.
+func (s *Store) CountMonitorRuns(ctx context.Context, monitorID int64, env string) (int64, error) {
+	var n int64
+	err := s.queryRow(ctx, `SELECT COUNT(*) FROM monitor_checkins WHERE monitor_id = ? AND environment = ?`, monitorID, env).Scan(&n)
+	return n, err
 }
 
 // GetMonitor returns a monitor of one of projectIDs, with its state in each environment.

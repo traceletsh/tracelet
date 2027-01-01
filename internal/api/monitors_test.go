@@ -67,10 +67,14 @@ func TestMonitors(t *testing.T) {
 	}
 	var page runPageJSON
 	member.expect(http.StatusOK, "GET", path+"/runs", nil).decode(t, &page)
-	if len(page.Runs) != 2 || page.NextCursor != nil || page.Runs[0].TraceID == nil {
+	if len(page.Runs) != 2 || page.Page != 1 || page.Pages != 1 || page.Total != 2 || page.Runs[0].TraceID == nil {
 		t.Fatalf("runs = %+v", page)
 	}
-	member.expect(http.StatusBadRequest, "GET", path+"/runs?cursor=x", nil)
+	member.expect(http.StatusOK, "GET", path+"/runs?page=5", nil).decode(t, &page)
+	if page.Page != 1 || len(page.Runs) != 2 {
+		t.Errorf("past the last page = %+v", page)
+	}
+	member.expect(http.StatusBadRequest, "GET", path+"/runs?page=x", nil)
 
 	var guides []setupGuideJSON
 	member.expect(http.StatusOK, "GET", path+"/setup", nil).decode(t, &guides)

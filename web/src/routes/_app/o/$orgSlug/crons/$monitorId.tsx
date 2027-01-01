@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Bell, BellOff, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -8,8 +8,8 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { MonitorStateBadge, RunStatusLabel, RunTimeline } from '@/components/crons/run-status'
 import { EmptyNote } from '@/components/empty-state'
 import { FormError } from '@/components/form'
-import { LoadMore } from '@/components/load-more'
 import { useOrganization } from '@/components/organization-context'
+import { Pagination, pageSearch } from '@/components/pagination'
 import { PlatformIcon } from '@/components/platform-icon'
 import { Segmented } from '@/components/segmented'
 import { SetupGuides } from '@/components/setup-guides'
@@ -22,6 +22,7 @@ import {
   describeSchedule,
   type MonitorDetail,
   monitorQuery,
+  monitorRunsPageSize,
   monitorRunsQuery,
   monitorSetupQuery,
   monitorsQueryKey,
@@ -32,7 +33,7 @@ import { ensureFound, preload } from '@/lib/preload'
 import { formatDateTime, timeAgo, timeUntil } from '@/lib/time'
 import { formatDuration } from '@/lib/traces'
 
-type MonitorSearch = { environment?: string }
+type MonitorSearch = { environment?: string; page?: number }
 
 export const Route = createFileRoute('/_app/o/$orgSlug/crons/$monitorId')({
   staticData: {
@@ -44,6 +45,7 @@ export const Route = createFileRoute('/_app/o/$orgSlug/crons/$monitorId')({
   validateSearch: (search): MonitorSearch => ({
     environment:
       typeof search.environment === 'string' && search.environment ? search.environment : undefined,
+    page: pageSearch(search.page),
   }),
   loader: ({ context, params }) =>
     Promise.all([
@@ -152,7 +154,17 @@ function MonitorPage() {
 
       <Summary monitor={m} environment={environment} />
 
-      <Runs monitorId={monitorId} environment={environment} />
+      <Runs
+        monitorId={monitorId}
+        environment={environment}
+        page={search.page ?? 1}
+        onPage={(page) =>
+          void navigate({
+            search: (prev) => ({ ...prev, page: page > 1 ? page : undefined }),
+            resetScroll: false,
+          })
+        }
+      />
 
       <SetupCard monitorId={monitorId} empty={!env} />
 
@@ -205,16 +217,28 @@ function Summary({ monitor: m, environment }: { monitor: MonitorDetail; environm
   )
 }
 
-function Runs({ monitorId, environment }: { monitorId: string; environment: string }) {
+function Runs({
+  monitorId,
+  environment,
+  page,
+  onPage,
+}: {
+  monitorId: string
+  environment: string
+  page: number
+  onPage: (page: number) => void
+}) {
   const org = useOrganization()
-  const runs = useInfiniteQuery(monitorRunsQuery(org.slug, monitorId, environment))
-  const list = runs.data?.pages.flatMap((p) => p.runs) ?? []
+  const runs = useQuery(monitorRunsQuery(org.slug, monitorId, environment, page))
+  // The timeline always shows the latest runs, whichever page the list is on.
+  const latest = useQuery(monitorRunsQuery(org.slug, monitorId, environment, 1)).data?.runs ?? []
+  const list = runs.data?.runs ?? []
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Runs</h2>
-        {list.length > 0 && (
-          <RunTimeline runs={list} slots={Math.min(60, Math.max(30, list.length))} />
+        {latest.length > 0 && (
+          <RunTimeline runs={latest} slots={Math.min(60, Math.max(30, latest.length))} />
         )}
       </div>
       <FormError error={runs.error} />
@@ -242,11 +266,15 @@ function Runs({ monitorId, environment }: { monitorId: string; environment: stri
           <EmptyNote>No runs in {environment} yet.</EmptyNote>
         )}
       </div>
-      <LoadMore
-        hasMore={!!runs.hasNextPage}
-        loading={runs.isFetchingNextPage}
-        onLoad={() => void runs.fetchNextPage()}
-      />
+      {runs.data && (
+        <Pagination
+          page={runs.data.page}
+          pages={runs.data.pages}
+          total={runs.data.total}
+          size={monitorRunsPageSize}
+          onPage={onPage}
+        />
+      )}
     </div>
   )
 }

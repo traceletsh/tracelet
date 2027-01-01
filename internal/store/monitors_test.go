@@ -151,7 +151,7 @@ func TestDetectFailures(t *testing.T) {
 	// Its late end changes nothing.
 	e.checkIn("sync", monitor.OK, runA, nil)
 	// The next run was missed too while this one kept going.
-	runs, _, _ := e.s.MonitorRuns(ctx, r.Monitor.ID, "production", 0, 10)
+	runs, _ := e.s.MonitorRuns(ctx, r.Monitor.ID, "production", 0, 10)
 	if len(runs) != 4 || runs[0].Status != monitor.Missed || runs[1].CheckInID != runA ||
 		runs[1].Status != monitor.Timeout || runs[1].DurationMS.Int64 != (30*time.Minute).Milliseconds() {
 		t.Errorf("runs = %+v", runs)
@@ -178,13 +178,16 @@ func TestMonitorRunsPaging(t *testing.T) {
 		e.clock.advance(time.Minute)
 	}
 	id := e.monitorRow("job").Monitor.ID
-	first, next, err := e.s.MonitorRuns(t.Context(), id, "production", 0, 3)
-	if err != nil || len(first) != 3 || next == 0 {
-		t.Fatalf("first page %d, next %d: %v", len(first), next, err)
+	first, err := e.s.MonitorRuns(t.Context(), id, "production", 0, 3)
+	if err != nil || len(first) != 3 {
+		t.Fatalf("first page %d: %v", len(first), err)
 	}
-	rest, next, _ := e.s.MonitorRuns(t.Context(), id, "production", next, 3)
-	if len(rest) != 2 || next != 0 || rest[0].StartedAt >= first[2].StartedAt {
-		t.Errorf("second page %+v, next %d", rest, next)
+	rest, _ := e.s.MonitorRuns(t.Context(), id, "production", 3, 3)
+	if len(rest) != 2 || rest[0].StartedAt >= first[2].StartedAt {
+		t.Errorf("second page %+v", rest)
+	}
+	if n, err := e.s.CountMonitorRuns(t.Context(), id, "production"); err != nil || n != 5 {
+		t.Errorf("count %d: %v", n, err)
 	}
 }
 

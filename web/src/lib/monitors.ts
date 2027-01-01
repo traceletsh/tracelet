@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { api } from './api'
 import { parseList } from './issues'
 import type { SetupGuide } from './sourcemaps'
@@ -61,8 +61,12 @@ export interface MonitorDetail extends Monitor {
 
 export interface RunPage {
   runs: Run[]
-  next_cursor: string | null
+  page: number
+  pages: number
+  total: number
 }
+
+export const monitorRunsPageSize = 50
 
 export interface MonitorFilters {
   projects: string[]
@@ -98,16 +102,19 @@ export function monitorQuery(orgSlug: string, id: number | string) {
   })
 }
 
-export function monitorRunsQuery(orgSlug: string, id: number | string, environment: string) {
-  return infiniteQueryOptions({
-    queryKey: [...monitorsQueryKey(orgSlug), String(id), 'runs', environment],
-    queryFn: ({ pageParam }) => {
-      const params = new URLSearchParams({ environment })
-      if (pageParam) params.set('cursor', pageParam)
+export function monitorRunsQuery(
+  orgSlug: string,
+  id: number | string,
+  environment: string,
+  page: number,
+) {
+  return queryOptions({
+    queryKey: [...monitorsQueryKey(orgSlug), String(id), 'runs', environment, page],
+    queryFn: () => {
+      const params = new URLSearchParams({ environment, page: String(page) })
       return api<RunPage>('GET', `${base(orgSlug)}/${id}/runs?${params}`)
     },
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next_cursor,
+    placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   })
 }
