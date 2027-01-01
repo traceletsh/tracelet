@@ -129,7 +129,7 @@ type accessSeed struct {
 
 func newAccessSeed(t *testing.T) *accessSeed {
 	t.Helper()
-	e := newEnv(t, func(c *config.Auth) { c.AllowSignup = true })
+	e := newEnv(t, func(c *config.Auth) { c.SignupEnabled = true })
 	s := &accessSeed{e: e, owner: e.setUp()}
 	s.adminC = e.joinViaInvite(s.owner, "default", "admin@acme.test", store.RoleAdmin)
 	s.memberC = e.joinViaInvite(s.owner, "default", "member@acme.test", store.RoleMember)

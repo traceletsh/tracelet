@@ -27,25 +27,29 @@ type Config struct {
 	// IngestURL is where SDKs send events, so it is the host in every DSN. It can differ from
 	// PublicURL when ingestion has its own hostname.
 	IngestURL *url.URL
-	DataDir   string
-	DB        DB
-	Auth      Auth
-	Ingest    Ingest
-	Digest    Digest
-	Alerts    Alerts
-	SMTP      SMTP
+	// IngestGRPCURL is where setup guides send OTLP over gRPC. It differs from the gRPC port's
+	// address when a proxy is in front.
+	IngestGRPCURL *url.URL
+	DataDir       string
+	Database      Database
+	Auth          Auth
+	Ingest        Ingest
+	Processing    Processing
+	Alerts        Alerts
+	SMTP          SMTP
 	// WeeklySummary is the email that tells each member how their projects did last week.
 	WeeklySummary WeeklySummary
+	Errors        Errors
 	Retention     Retention
+	Issues        Issues
 	Traces        Traces
 	OTLP          OTLP
 	Logs          Logs
-	Monitors      Monitors
-	Health        Health
+	Crons         Crons
+	ReleaseHealth ReleaseHealth
 	Storage       Storage
 	SourceMaps    SourceMaps
-	LogLevel      slog.Level
-	LogFormat     LogFormat
+	ServerLog     ServerLog
 	WebEnabled    bool
 }
 
@@ -61,7 +65,7 @@ type HTTP struct {
 	HealthcheckTimeout time.Duration
 }
 
-type DB struct {
+type Database struct {
 	URL             string
 	MaxOpenConns    int
 	ConnMaxLifetime time.Duration
@@ -71,15 +75,15 @@ type DB struct {
 }
 
 type Auth struct {
-	SessionTTL        time.Duration
-	AllowSignup       bool
+	LoginSessionTTL   time.Duration
+	SignupEnabled     bool
 	PasswordMinLength int
 	LoginMaxAttempts  int
 	LoginWindow       time.Duration
 	InviteTTL         time.Duration
-	// MaxConcurrentHashes bounds the password hashes computed at once, each taking the
+	// LoginMaxConcurrentHashes bounds the password hashes computed at once, each taking the
 	// memory argon2 is set to use.
-	MaxConcurrentHashes int
+	LoginMaxConcurrentHashes int
 }
 
 // Ingest tunes event intake. Accepted events are handed to a single writer that commits them in
@@ -102,8 +106,8 @@ type Ingest struct {
 	KeyCacheTTL   time.Duration
 }
 
-// Digest tunes the workers that turn queued events into issues.
-type Digest struct {
+// Processing tunes the workers that turn queued events into issues.
+type Processing struct {
 	Workers   int
 	BatchSize int
 	// PollInterval is how often idle workers look for work; new events also wake them at once.
@@ -122,9 +126,19 @@ type Digest struct {
 	MaxEventAge  time.Duration
 	// MaxTagValues bounds the distinct values each issue keeps per tag key; Unlimited lifts it.
 	MaxTagValues int
+}
+
+// Issues tunes how issues change state over time.
+type Issues struct {
 	// SnoozeInterval is how often issues ignored until a time are checked; they come back
 	// within it of that time.
 	SnoozeInterval time.Duration
+}
+
+// ServerLog is Tracelet's own log output.
+type ServerLog struct {
+	Level  slog.Level
+	Format LogFormat
 }
 
 // Alerts tunes how alerts are sent to their channels.
@@ -250,9 +264,6 @@ type OTLP struct {
 	GRPCEnabled bool
 	GRPCHost    string
 	GRPCPort    int
-	// GRPCURL is the gRPC address setup guides show, which differs from the port's when a proxy
-	// is in front.
-	GRPCURL *url.URL
 }
 
 func (o OTLP) GRPCAddr() string {
@@ -280,15 +291,15 @@ type RateLimit struct {
 	Window time.Duration
 }
 
-// Health tunes release health.
-type Health struct {
+// ReleaseHealth tunes release health.
+type ReleaseHealth struct {
 	// SessionTTL is how long a session is remembered after its last report, so its updates
 	// count once. A report after that counts as a new session.
 	SessionTTL time.Duration
 }
 
-// Monitors tunes cron monitoring.
-type Monitors struct {
+// Crons tunes cron monitoring.
+type Crons struct {
 	// CheckInterval is how often missed runs and runs past their maximum runtime are looked for.
 	CheckInterval time.Duration
 	// MaxPerProject bounds the monitors check-ins can create in one project, against a job
@@ -296,12 +307,16 @@ type Monitors struct {
 	MaxPerProject int
 }
 
-// Retention decides how long stored events are kept.
-type Retention struct {
-	// Days is the default for organizations that do not set their own.
-	Days              int
+// Errors decides how long error events are kept.
+type Errors struct {
+	// RetentionDays is the default for organizations that do not set their own.
+	RetentionDays     int
 	MaxEventsPerIssue int
-	Interval          time.Duration
+}
+
+// Retention is how often data past its retention is deleted.
+type Retention struct {
+	Interval time.Duration
 }
 
 func (h HTTP) Addr() string {
@@ -322,32 +337,34 @@ func Load(getenv func(string) string) (*Config, error) {
 			ShutdownTimeout:    l.duration("TRACELET_SHUTDOWN_TIMEOUT", 15*time.Second),
 			HealthcheckTimeout: l.duration("TRACELET_HEALTHCHECK_TIMEOUT", 5*time.Second),
 		},
-		DataDir:    l.string("TRACELET_DATA_DIR", "./data"),
-		LogLevel:   l.logLevel("TRACELET_LOG_LEVEL", slog.LevelInfo),
-		LogFormat:  l.logFormat("TRACELET_LOG_FORMAT", LogFormatText),
+		DataDir: l.string("TRACELET_DATA_DIR", "./data"),
+		ServerLog: ServerLog{
+			Level:  l.logLevel("TRACELET_SERVER_LOG_LEVEL", slog.LevelInfo),
+			Format: l.logFormat("TRACELET_SERVER_LOG_FORMAT", LogFormatText),
+		},
 		WebEnabled: l.bool("TRACELET_WEB_ENABLED", true),
 	}
 	cfg.PublicURL = l.publicURL("TRACELET_PUBLIC_URL", "http://localhost:"+strconv.Itoa(cfg.HTTP.Port))
 	if cfg.PublicURL != nil {
 		cfg.IngestURL = l.publicURL("TRACELET_INGEST_URL", cfg.PublicURL.String())
 	}
-	cfg.DB = DB{
+	cfg.Database = Database{
 		URL: l.string("TRACELET_DATABASE_URL",
 			"sqlite://"+filepath.ToSlash(filepath.Join(cfg.DataDir, "tracelet.db"))),
-		MaxOpenConns:    l.positiveInt("TRACELET_DB_MAX_OPEN_CONNS", 10),
-		ConnMaxLifetime: l.duration("TRACELET_DB_CONN_MAX_LIFETIME", 30*time.Minute),
-		ConnectTimeout:  l.duration("TRACELET_DB_CONNECT_TIMEOUT", 10*time.Second),
-		BusyTimeout:     l.duration("TRACELET_DB_BUSY_TIMEOUT", 5*time.Second),
-		AutoMigrate:     l.bool("TRACELET_DB_AUTO_MIGRATE", true),
+		MaxOpenConns:    l.positiveInt("TRACELET_DATABASE_MAX_OPEN_CONNS", 10),
+		ConnMaxLifetime: l.duration("TRACELET_DATABASE_CONN_MAX_LIFETIME", 30*time.Minute),
+		ConnectTimeout:  l.duration("TRACELET_DATABASE_CONNECT_TIMEOUT", 10*time.Second),
+		BusyTimeout:     l.duration("TRACELET_DATABASE_BUSY_TIMEOUT", 5*time.Second),
+		AutoMigrate:     l.bool("TRACELET_DATABASE_AUTO_MIGRATE", true),
 	}
 	cfg.Auth = Auth{
-		SessionTTL:          l.duration("TRACELET_SESSION_TTL", 30*24*time.Hour),
-		AllowSignup:         l.bool("TRACELET_ALLOW_SIGNUP", false),
-		PasswordMinLength:   l.positiveInt("TRACELET_PASSWORD_MIN_LENGTH", 8),
-		LoginMaxAttempts:    l.positiveInt("TRACELET_LOGIN_MAX_ATTEMPTS", 10),
-		LoginWindow:         l.duration("TRACELET_LOGIN_WINDOW", 15*time.Minute),
-		InviteTTL:           l.duration("TRACELET_INVITE_TTL", 7*24*time.Hour),
-		MaxConcurrentHashes: l.positiveInt("TRACELET_AUTH_MAX_CONCURRENT_HASHES", 4),
+		LoginSessionTTL:          l.duration("TRACELET_LOGIN_SESSION_TTL", 30*24*time.Hour),
+		SignupEnabled:            l.bool("TRACELET_SIGNUP_ENABLED", false),
+		PasswordMinLength:        l.positiveInt("TRACELET_PASSWORD_MIN_LENGTH", 8),
+		LoginMaxAttempts:         l.positiveInt("TRACELET_LOGIN_MAX_ATTEMPTS", 10),
+		LoginWindow:              l.duration("TRACELET_LOGIN_WINDOW", 15*time.Minute),
+		InviteTTL:                l.duration("TRACELET_INVITE_TTL", 7*24*time.Hour),
+		LoginMaxConcurrentHashes: l.positiveInt("TRACELET_LOGIN_MAX_CONCURRENT_HASHES", 4),
 	}
 	cfg.Ingest = Ingest{
 		MaxCompressedSize:     l.size("TRACELET_INGEST_MAX_COMPRESSED_SIZE", 20*mib),
@@ -361,19 +378,19 @@ func Load(getenv func(string) string) (*Config, error) {
 		CommitTimeout:         l.duration("TRACELET_INGEST_COMMIT_TIMEOUT", 10*time.Second),
 		KeyCacheTTL:           l.duration("TRACELET_INGEST_KEY_CACHE_TTL", 30*time.Second),
 	}
-	cfg.Digest = Digest{
-		Workers:         l.positiveInt("TRACELET_DIGEST_WORKERS", 1),
-		BatchSize:       l.positiveInt("TRACELET_DIGEST_BATCH_SIZE", 100),
-		PollInterval:    l.duration("TRACELET_DIGEST_POLL_INTERVAL", time.Second),
-		Lease:           l.duration("TRACELET_DIGEST_LEASE", 5*time.Minute),
-		MaxAttempts:     l.positiveInt("TRACELET_DIGEST_MAX_ATTEMPTS", 5),
-		RetryDelay:      l.duration("TRACELET_DIGEST_RETRY_DELAY", 10*time.Second),
-		FailedRetention: l.duration("TRACELET_DIGEST_FAILED_RETENTION", 7*day),
-		MaxClockSkew:    l.duration("TRACELET_DIGEST_MAX_CLOCK_SKEW", time.Minute),
-		MaxEventAge:     l.duration("TRACELET_DIGEST_MAX_EVENT_AGE", 30*day),
-		MaxTagValues:    l.limit("TRACELET_DIGEST_MAX_TAG_VALUES", 1000),
-		SnoozeInterval:  l.duration("TRACELET_DIGEST_SNOOZE_INTERVAL", time.Minute),
+	cfg.Processing = Processing{
+		Workers:         l.positiveInt("TRACELET_PROCESSING_WORKERS", 1),
+		BatchSize:       l.positiveInt("TRACELET_PROCESSING_BATCH_SIZE", 100),
+		PollInterval:    l.duration("TRACELET_PROCESSING_POLL_INTERVAL", time.Second),
+		Lease:           l.duration("TRACELET_PROCESSING_LEASE", 5*time.Minute),
+		MaxAttempts:     l.positiveInt("TRACELET_PROCESSING_MAX_ATTEMPTS", 5),
+		RetryDelay:      l.duration("TRACELET_PROCESSING_RETRY_DELAY", 10*time.Second),
+		FailedRetention: l.duration("TRACELET_PROCESSING_FAILED_RETENTION", 7*day),
+		MaxClockSkew:    l.duration("TRACELET_PROCESSING_MAX_CLOCK_SKEW", time.Minute),
+		MaxEventAge:     l.duration("TRACELET_PROCESSING_MAX_EVENT_AGE", 30*day),
+		MaxTagValues:    l.limit("TRACELET_PROCESSING_MAX_TAG_VALUES", 1000),
 	}
+	cfg.Issues = Issues{SnoozeInterval: l.duration("TRACELET_ISSUES_SNOOZE_INTERVAL", time.Minute)}
 	cfg.Alerts = Alerts{
 		BatchSize:            l.positiveInt("TRACELET_ALERTS_BATCH_SIZE", 20),
 		PollInterval:         l.duration("TRACELET_ALERTS_POLL_INTERVAL", 10*time.Second),
@@ -416,18 +433,20 @@ func Load(getenv func(string) string) (*Config, error) {
 		l.fail("TRACELET_STORAGE_S3_BUCKET", errors.New("is required when TRACELET_STORAGE_BACKEND is s3"))
 	}
 	cfg.SourceMaps = SourceMaps{
-		MaxBundleSize: l.size("TRACELET_SOURCEMAP_MAX_BUNDLE_SIZE", 256<<20),
-		MaxFiles:      l.positiveInt("TRACELET_SOURCEMAP_MAX_FILES", 10000),
-		MaxFileSize:   l.size("TRACELET_SOURCEMAP_MAX_FILE_SIZE", 128<<20),
-		Retention:     l.duration("TRACELET_SOURCEMAP_RETENTION", 90*day),
-		UploadExpiry:  l.duration("TRACELET_SOURCEMAP_UPLOAD_EXPIRY", day),
-		CacheSize:     l.size("TRACELET_SOURCEMAP_CACHE_SIZE", 256<<20),
-		LookupTTL:     l.duration("TRACELET_SOURCEMAP_LOOKUP_TTL", time.Minute),
+		MaxBundleSize: l.size("TRACELET_SOURCEMAPS_MAX_BUNDLE_SIZE", 256<<20),
+		MaxFiles:      l.positiveInt("TRACELET_SOURCEMAPS_MAX_FILES", 10000),
+		MaxFileSize:   l.size("TRACELET_SOURCEMAPS_MAX_FILE_SIZE", 128<<20),
+		Retention:     l.duration("TRACELET_SOURCEMAPS_RETENTION", 90*day),
+		UploadExpiry:  l.duration("TRACELET_SOURCEMAPS_UPLOAD_EXPIRY", day),
+		CacheSize:     l.size("TRACELET_SOURCEMAPS_CACHE_SIZE", 256<<20),
+		LookupTTL:     l.duration("TRACELET_SOURCEMAPS_LOOKUP_TTL", time.Minute),
+	}
+	cfg.Errors = Errors{
+		RetentionDays:     l.positiveInt("TRACELET_ERRORS_RETENTION_DAYS", 90),
+		MaxEventsPerIssue: l.positiveInt("TRACELET_ERRORS_MAX_EVENTS_PER_ISSUE", 10000),
 	}
 	cfg.Retention = Retention{
-		Days:              l.positiveInt("TRACELET_RETENTION_DAYS", 90),
-		MaxEventsPerIssue: l.positiveInt("TRACELET_RETENTION_MAX_EVENTS_PER_ISSUE", 10000),
-		Interval:          l.duration("TRACELET_RETENTION_INTERVAL", time.Hour),
+		Interval: l.duration("TRACELET_RETENTION_INTERVAL", time.Hour),
 	}
 
 	cfg.Traces = Traces{
@@ -445,7 +464,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	if cfg.IngestURL != nil {
 		// The port serves gRPC without TLS; a proxy that adds it is set with the URL.
 		def := url.URL{Scheme: "http", Host: net.JoinHostPort(cfg.IngestURL.Hostname(), strconv.Itoa(cfg.OTLP.GRPCPort))}
-		cfg.OTLP.GRPCURL = l.publicURL("TRACELET_OTLP_GRPC_URL", def.String())
+		cfg.IngestGRPCURL = l.publicURL("TRACELET_INGEST_GRPC_URL", def.String())
 	}
 
 	cfg.Logs = Logs{
@@ -456,10 +475,10 @@ func Load(getenv func(string) string) (*Config, error) {
 		RateLimit:        l.rateLimit("TRACELET_LOGS_RATE_LIMIT"),
 	}
 
-	cfg.Health = Health{SessionTTL: l.duration("TRACELET_HEALTH_SESSION_TTL", 24*time.Hour)}
-	cfg.Monitors = Monitors{
-		CheckInterval: l.duration("TRACELET_MONITORS_CHECK_INTERVAL", 30*time.Second),
-		MaxPerProject: l.positiveInt("TRACELET_MONITORS_MAX_PER_PROJECT", 100),
+	cfg.ReleaseHealth = ReleaseHealth{SessionTTL: l.duration("TRACELET_RELEASE_HEALTH_SESSION_TTL", 24*time.Hour)}
+	cfg.Crons = Crons{
+		CheckInterval: l.duration("TRACELET_CRONS_CHECK_INTERVAL", 30*time.Second),
+		MaxPerProject: l.positiveInt("TRACELET_CRONS_MAX_PER_PROJECT", 100),
 	}
 
 	if err := errors.Join(l.errs...); err != nil {

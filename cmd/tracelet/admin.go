@@ -25,12 +25,12 @@ func openStore(ctx context.Context, getenv func(string) string) (*store.Store, *
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("invalid configuration:\n%w", err)
 	}
-	database, err := db.Open(ctx, cfg.DB)
+	database, err := db.Open(ctx, cfg.Database)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	closeDB := func() { _ = database.Close() }
-	if err := prepareSchema(ctx, database, cfg.DB.AutoMigrate, slog.New(slog.DiscardHandler)); err != nil {
+	if err := prepareSchema(ctx, database, cfg.Database.AutoMigrate, slog.New(slog.DiscardHandler)); err != nil {
 		closeDB()
 		return nil, nil, nil, err
 	}

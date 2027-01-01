@@ -53,10 +53,10 @@ func (a *API) otelTransports(key string, p store.Project) []otelTransportJSON {
 		ID: "http", Label: "HTTP",
 		Guides: pick(otelGuides(otlpTransport{endpoint: httpEndpoint}, key, p.Slug)),
 	}}
-	if a.otlpGRPCURL != nil {
+	if a.ingestGRPCURL != nil {
 		out = append(out, otelTransportJSON{
 			ID: "grpc", Label: "gRPC",
-			Guides: pick(otelGuides(otlpTransport{grpc: true, endpoint: a.otlpGRPCURL.String()}, key, p.Slug)),
+			Guides: pick(otelGuides(otlpTransport{grpc: true, endpoint: a.ingestGRPCURL.String()}, key, p.Slug)),
 		})
 	}
 	return out

@@ -40,7 +40,7 @@ type env struct {
 
 func testAuthConfig() config.Auth {
 	return config.Auth{
-		SessionTTL:        time.Hour,
+		LoginSessionTTL:   time.Hour,
 		PasswordMinLength: 8,
 		LoginMaxAttempts:  5,
 		LoginWindow:       time.Minute,
@@ -58,14 +58,14 @@ func newEnv(t *testing.T, modify ...func(*config.Auth)) *env {
 	st := store.New(d)
 	keyChanges := &atomic.Int64{}
 	a, err := New(Options{
-		Store:       st,
-		Auth:        cfg,
-		PublicURL:   &url.URL{Scheme: "http", Host: "tracelet.test"},
-		IngestURL:   &url.URL{Scheme: "https", Host: "ingest.tracelet.test"},
-		OTLPGRPCURL: &url.URL{Scheme: "https", Host: "ingest.tracelet.test:4317"},
-		Logger:      slog.New(slog.DiscardHandler),
-		Passwords:   auth.PasswordParams{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
-		KeysChanged: func() { keyChanges.Add(1) },
+		Store:         st,
+		Auth:          cfg,
+		PublicURL:     &url.URL{Scheme: "http", Host: "tracelet.test"},
+		IngestURL:     &url.URL{Scheme: "https", Host: "ingest.tracelet.test"},
+		IngestGRPCURL: &url.URL{Scheme: "https", Host: "ingest.tracelet.test:4317"},
+		Logger:        slog.New(slog.DiscardHandler),
+		Passwords:     auth.PasswordParams{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
+		KeysChanged:   func() { keyChanges.Add(1) },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -321,7 +321,7 @@ func TestSignup(t *testing.T) {
 		t.Fatalf("closed signup = %s", code)
 	}
 
-	e := newEnv(t, func(c *config.Auth) { c.AllowSignup = true })
+	e := newEnv(t, func(c *config.Auth) { c.SignupEnabled = true })
 	if code := e.client().do("POST", "/api/v1/auth/signup", account("Bob", "bob@example.com")).errorCode(t); code != "needs_setup" {
 		t.Fatalf("signup before setup = %s", code)
 	}
@@ -846,7 +846,7 @@ func TestProjectEventStats(t *testing.T) {
 }
 
 func TestProjectsStayInTheirOrganization(t *testing.T) {
-	e := newEnv(t, func(c *config.Auth) { c.AllowSignup = true })
+	e := newEnv(t, func(c *config.Auth) { c.SignupEnabled = true })
 	owner := e.setUp()
 	outsider := e.client()
 	outsider.expect(http.StatusCreated, "POST", "/api/v1/auth/signup", account("Eve", "eve@example.com"))

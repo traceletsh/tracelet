@@ -11,14 +11,14 @@ import (
 	"github.com/traceletsh/tracelet/internal/db"
 )
 
-var errPendingMigrations = errors.New("database has pending migrations; run `tracelet migrate` or set TRACELET_DB_AUTO_MIGRATE=true")
+var errPendingMigrations = errors.New("database has pending migrations; run `tracelet migrate` or set TRACELET_DATABASE_AUTO_MIGRATE=true")
 
 func migrate(ctx context.Context, stdout io.Writer, getenv func(string) string) error {
 	cfg, err := config.Load(getenv)
 	if err != nil {
 		return fmt.Errorf("invalid configuration:\n%w", err)
 	}
-	database, err := db.Open(ctx, cfg.DB)
+	database, err := db.Open(ctx, cfg.Database)
 	if err != nil {
 		return err
 	}

@@ -28,7 +28,7 @@ export default defineConfig({
       TRACELET_PUBLIC_URL: baseURL,
       TRACELET_OTLP_GRPC_ENABLED: 'false',
       TRACELET_ALERTS_ALLOW_PRIVATE_NETWORKS: 'true',
-      TRACELET_LOG_LEVEL: 'warn',
+      TRACELET_SERVER_LOG_LEVEL: 'warn',
     },
   },
 })

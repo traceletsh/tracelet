@@ -71,7 +71,7 @@ Links in DSNs, setup guides, emails and alerts use this address. If SDKs send to
 than people open, set `TRACELET_INGEST_URL` to it.
 
 For OpenTelemetry over gRPC, the proxy must pass HTTP/2 to port 4317. Set
-`TRACELET_OTLP_GRPC_URL` to the address it serves gRPC at, so the setup guides show it.
+`TRACELET_INGEST_GRPC_URL` to the address it serves gRPC at, so the setup guides show it.
 
 ### Turn on email
 

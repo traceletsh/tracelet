@@ -17,7 +17,7 @@ func (a *API) instance(w http.ResponseWriter, r *http.Request) error {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"needs_setup":         needsSetup,
-		"signup_enabled":      a.cfg.AllowSignup,
+		"signup_enabled":      a.cfg.SignupEnabled,
 		"password_min_length": a.cfg.PasswordMinLength,
 		"email_enabled":       a.email,
 		"weekly_summary":      a.weeklySummary.json(),
@@ -72,7 +72,7 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) signup(w http.ResponseWriter, r *http.Request) error {
-	if !a.cfg.AllowSignup {
+	if !a.cfg.SignupEnabled {
 		return &Error{Status: http.StatusForbidden, Code: "signup_disabled", Message: "Sign-up is disabled on this instance. Ask an admin for an invite."}
 	}
 	needsSetup, err := a.store.NeedsSetup(r.Context())

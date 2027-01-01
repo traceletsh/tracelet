@@ -26,7 +26,7 @@ docker compose pull && docker compose up -d
 
 The new version updates your database when it starts, so there is nothing else to run. To run
 that update as its own step instead, for example in a deploy pipeline, set
-`TRACELET_DB_AUTO_MIGRATE=false` and run `tracelet migrate` before starting the new version.
+`TRACELET_DATABASE_AUTO_MIGRATE=false` and run `tracelet migrate` before starting the new version.
 
 `tracelet version` prints the version you run.
 

@@ -49,7 +49,7 @@ type Options struct {
 	Decoders map[string]Decoder
 	// Resolver is optional.
 	Resolver Resolver
-	Config   config.Digest
+	Config   config.Processing
 	Logger   *slog.Logger
 	// AlertsQueued is called after saved events queued alerts.
 	AlertsQueued func()

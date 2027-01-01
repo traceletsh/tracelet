@@ -98,7 +98,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		return fmt.Errorf("invalid configuration:\n%w", err)
 	}
 
-	logger := logging.New(logOut, cfg.LogFormat, cfg.LogLevel)
+	logger := logging.New(logOut, cfg.ServerLog.Format, cfg.ServerLog.Level)
 	logger.Info("starting tracelet",
 		"version", version.Version,
 		"commit", version.Commit,
@@ -106,12 +106,12 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		"ingest_url", cfg.IngestURL.String(),
 	)
 
-	database, err := db.Open(ctx, cfg.DB)
+	database, err := db.Open(ctx, cfg.Database)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = database.Close() }()
-	if err := prepareSchema(ctx, database, cfg.DB.AutoMigrate, logger); err != nil {
+	if err := prepareSchema(ctx, database, cfg.Database.AutoMigrate, logger); err != nil {
 		return err
 	}
 
@@ -134,7 +134,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		traces   store.TraceStore = st
 		logStore store.LogStore   = st
 	)
-	st.SetMaxTagValues(cfg.Digest.MaxTagValues)
+	st.SetMaxTagValues(cfg.Processing.MaxTagValues)
 	st.SetSpikeCooldown(cfg.Alerts.SpikeCooldown)
 	var mailer notify.Mailer
 	if cfg.SMTP.Enabled() {
@@ -147,7 +147,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Resolver: sourcemap.New(sourcemap.Options{
 			Store: st, Blobs: blobs, Logger: logger, CacheSize: cfg.SourceMaps.CacheSize, LookupTTL: cfg.SourceMaps.LookupTTL,
 		}),
-		Config:       cfg.Digest,
+		Config:       cfg.Processing,
 		Logger:       logger,
 		AlertsQueued: sender.Notify,
 	})
@@ -156,17 +156,18 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Traces:             traces,
 		Logs:               logStore,
 		Retention:          cfg.Retention,
+		Errors:             cfg.Errors,
 		TraceRetentionDays: cfg.Traces.RetentionDays,
 		LogRetentionDays:   cfg.Logs.RetentionDays,
-		FailedRetention:    cfg.Digest.FailedRetention,
+		FailedRetention:    cfg.Processing.FailedRetention,
 		AlertRetention:     cfg.Alerts.Retention,
-		SessionTTL:         cfg.Health.SessionTTL,
+		SessionTTL:         cfg.ReleaseHealth.SessionTTL,
 		SourceMaps: &artifact.Cleaner{
 			Store: st, Blobs: blobs, Logger: logger, Retention: cfg.SourceMaps.Retention, Expiry: cfg.SourceMaps.UploadExpiry,
 		},
 		Logger: logger,
 	}
-	waker := &digest.Waker{Store: st, Interval: cfg.Digest.SnoozeInterval, Logger: logger}
+	waker := &digest.Waker{Store: st, Interval: cfg.Issues.SnoozeInterval, Logger: logger}
 	background, stopBackground := context.WithCancel(context.WithoutCancel(ctx))
 	var workers sync.WaitGroup
 	workers.Go(func() { digester.Run(background) })
@@ -174,7 +175,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	workers.Go(func() { waker.Run(background) })
 	workers.Go(func() { sender.Run(background) })
 	monitors := &digest.Monitors{
-		Store: st, Interval: cfg.Monitors.CheckInterval, MaxPerProject: cfg.Monitors.MaxPerProject,
+		Store: st, Interval: cfg.Crons.CheckInterval, MaxPerProject: cfg.Crons.MaxPerProject,
 		Notify: digester.Notify, Logger: logger,
 	}
 	workers.Go(func() { monitors.Run(background) })
@@ -226,19 +227,19 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 	defer records.Close()
 
 	apiHandler, err := api.New(api.Options{
-		Store:       st,
-		Traces:      traces,
-		Logs:        logStore,
-		Auth:        cfg.Auth,
-		PublicURL:   cfg.PublicURL,
-		IngestURL:   cfg.IngestURL,
-		OTLPGRPCURL: otlpGRPCURL(cfg.OTLP),
-		Logger:      logger,
-		Passwords:   auth.DefaultPasswordParams,
-		KeysChanged: keys.Invalidate,
-		Alerts:      sender,
-		Email:       cfg.SMTP.Enabled(),
-		Summaries:   summaries,
+		Store:         st,
+		Traces:        traces,
+		Logs:          logStore,
+		Auth:          cfg.Auth,
+		PublicURL:     cfg.PublicURL,
+		IngestURL:     cfg.IngestURL,
+		IngestGRPCURL: ingestGRPCURL(cfg),
+		Logger:        logger,
+		Passwords:     auth.DefaultPasswordParams,
+		KeysChanged:   keys.Invalidate,
+		Alerts:        sender,
+		Email:         cfg.SMTP.Enabled(),
+		Summaries:     summaries,
 		WeeklySummary: api.WeeklySummary{
 			Enabled: weeklySummary, Day: cfg.WeeklySummary.Day, Hour: cfg.WeeklySummary.Hour,
 		},
@@ -325,12 +326,12 @@ func openStorage(ctx context.Context, cfg config.Storage, d *db.DB) (blob.Store,
 	return blobs, nil
 }
 
-// otlpGRPCURL is where setup guides send OTLP/gRPC exports, or nil when it is turned off.
-func otlpGRPCURL(o config.OTLP) *url.URL {
-	if !o.GRPCEnabled {
+// ingestGRPCURL is where setup guides send OTLP/gRPC exports, or nil when it is turned off.
+func ingestGRPCURL(cfg *config.Config) *url.URL {
+	if !cfg.OTLP.GRPCEnabled {
 		return nil
 	}
-	return o.GRPCURL
+	return cfg.IngestGRPCURL
 }
 
 func rateLimit(r *config.RateLimit) *store.RateLimit {

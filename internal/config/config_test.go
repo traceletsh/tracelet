@@ -37,7 +37,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.DataDir != "./data" {
 		t.Errorf("DataDir = %q", cfg.DataDir)
 	}
-	wantDB := DB{
+	wantDatabase := Database{
 		URL:             "sqlite://data/tracelet.db",
 		MaxOpenConns:    10,
 		ConnMaxLifetime: 30 * time.Minute,
@@ -45,16 +45,16 @@ func TestLoadDefaults(t *testing.T) {
 		BusyTimeout:     5 * time.Second,
 		AutoMigrate:     true,
 	}
-	if cfg.DB != wantDB {
-		t.Errorf("DB = %+v, want %+v", cfg.DB, wantDB)
+	if cfg.Database != wantDatabase {
+		t.Errorf("Database = %+v, want %+v", cfg.Database, wantDatabase)
 	}
 	wantAuth := Auth{
-		SessionTTL:          30 * 24 * time.Hour,
-		PasswordMinLength:   8,
-		LoginMaxAttempts:    10,
-		LoginWindow:         15 * time.Minute,
-		InviteTTL:           7 * 24 * time.Hour,
-		MaxConcurrentHashes: 4,
+		LoginSessionTTL:          30 * 24 * time.Hour,
+		PasswordMinLength:        8,
+		LoginMaxAttempts:         10,
+		LoginWindow:              15 * time.Minute,
+		InviteTTL:                7 * 24 * time.Hour,
+		LoginMaxConcurrentHashes: 4,
 	}
 	if cfg.Auth != wantAuth {
 		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)
@@ -74,7 +74,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Ingest != wantIngest {
 		t.Errorf("Ingest = %+v, want %+v", cfg.Ingest, wantIngest)
 	}
-	wantDigest := Digest{
+	wantProcessing := Processing{
 		Workers:         1,
 		BatchSize:       100,
 		PollInterval:    time.Second,
@@ -85,10 +85,12 @@ func TestLoadDefaults(t *testing.T) {
 		MaxClockSkew:    time.Minute,
 		MaxEventAge:     30 * 24 * time.Hour,
 		MaxTagValues:    1000,
-		SnoozeInterval:  time.Minute,
 	}
-	if cfg.Digest != wantDigest {
-		t.Errorf("Digest = %+v, want %+v", cfg.Digest, wantDigest)
+	if cfg.Processing != wantProcessing {
+		t.Errorf("Processing = %+v, want %+v", cfg.Processing, wantProcessing)
+	}
+	if want := (Issues{SnoozeInterval: time.Minute}); cfg.Issues != want {
+		t.Errorf("Issues = %+v, want %+v", cfg.Issues, want)
 	}
 	wantAlerts := Alerts{
 		BatchSize:            20,
@@ -117,30 +119,32 @@ func TestLoadDefaults(t *testing.T) {
 	}) {
 		t.Errorf("SourceMaps = %+v", cfg.SourceMaps)
 	}
-	wantRetention := Retention{Days: 90, MaxEventsPerIssue: 10000, Interval: time.Hour}
-	if cfg.Retention != wantRetention {
-		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
+	if want := (Errors{RetentionDays: 90, MaxEventsPerIssue: 10000}); cfg.Errors != want {
+		t.Errorf("Errors = %+v, want %+v", cfg.Errors, want)
+	}
+	if want := (Retention{Interval: time.Hour}); cfg.Retention != want {
+		t.Errorf("Retention = %+v, want %+v", cfg.Retention, want)
 	}
 	if want := (Traces{RetentionDays: 30, MaxSpans: 1000, MaxExportSpans: 10000}); cfg.Traces != want {
 		t.Errorf("Traces = %+v, want %+v", cfg.Traces, want)
 	}
-	if o := cfg.OTLP; !o.GRPCEnabled || o.GRPCAddr() != ":4317" || o.GRPCURL.String() != "http://localhost:4317" {
+	if o := cfg.OTLP; !o.GRPCEnabled || o.GRPCAddr() != ":4317" {
 		t.Errorf("OTLP = %+v", o)
+	}
+	if got := cfg.IngestGRPCURL.String(); got != "http://localhost:4317" {
+		t.Errorf("IngestGRPCURL = %q", got)
 	}
 	if want := (Logs{RetentionDays: 14, MaxBodySize: 8 << 10, MaxAttributes: 128, MaxExportRecords: 10000}); cfg.Logs != want {
 		t.Errorf("Logs = %+v, want %+v", cfg.Logs, want)
 	}
-	if want := (Health{SessionTTL: 24 * time.Hour}); cfg.Health != want {
-		t.Errorf("Health = %+v, want %+v", cfg.Health, want)
+	if want := (ReleaseHealth{SessionTTL: 24 * time.Hour}); cfg.ReleaseHealth != want {
+		t.Errorf("ReleaseHealth = %+v, want %+v", cfg.ReleaseHealth, want)
 	}
-	if want := (Monitors{CheckInterval: 30 * time.Second, MaxPerProject: 100}); cfg.Monitors != want {
-		t.Errorf("Monitors = %+v, want %+v", cfg.Monitors, want)
+	if want := (Crons{CheckInterval: 30 * time.Second, MaxPerProject: 100}); cfg.Crons != want {
+		t.Errorf("Crons = %+v, want %+v", cfg.Crons, want)
 	}
-	if cfg.LogLevel != slog.LevelInfo {
-		t.Errorf("LogLevel = %v", cfg.LogLevel)
-	}
-	if cfg.LogFormat != LogFormatText {
-		t.Errorf("LogFormat = %q", cfg.LogFormat)
+	if want := (ServerLog{Level: slog.LevelInfo, Format: LogFormatText}); cfg.ServerLog != want {
+		t.Errorf("ServerLog = %+v, want %+v", cfg.ServerLog, want)
 	}
 	if !cfg.WebEnabled {
 		t.Error("WebEnabled = false, want true")
@@ -160,8 +164,8 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_INGEST_URL":                     "https://ingest.example.com/",
 		"TRACELET_DATA_DIR":                       "/var/lib/tracelet",
 		"TRACELET_DATABASE_URL":                   "postgres://u:p@db/tracelet",
-		"TRACELET_LOG_LEVEL":                      "debug",
-		"TRACELET_LOG_FORMAT":                     "JSON",
+		"TRACELET_SERVER_LOG_LEVEL":               "debug",
+		"TRACELET_SERVER_LOG_FORMAT":              "JSON",
 		"TRACELET_WEB_ENABLED":                    "false",
 		"TRACELET_STORAGE_BACKEND":                "S3",
 		"TRACELET_STORAGE_S3_ENDPOINT":            "http://minio:9000",
@@ -172,24 +176,24 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_STORAGE_S3_PREFIX":              "/uploads/",
 		"TRACELET_STORAGE_S3_PATH_STYLE":          "true",
 		"TRACELET_STORAGE_CHECK_TIMEOUT":          "5s",
-		"TRACELET_SOURCEMAP_MAX_BUNDLE_SIZE":      "64MiB",
-		"TRACELET_SOURCEMAP_CACHE_SIZE":           "32MiB",
-		"TRACELET_SOURCEMAP_LOOKUP_TTL":           "5s",
-		"TRACELET_SOURCEMAP_MAX_FILES":            "100",
-		"TRACELET_SOURCEMAP_MAX_FILE_SIZE":        "8MiB",
-		"TRACELET_SOURCEMAP_RETENTION":            "720h",
-		"TRACELET_SOURCEMAP_UPLOAD_EXPIRY":        "2h",
-		"TRACELET_DB_MAX_OPEN_CONNS":              "3",
-		"TRACELET_DB_CONN_MAX_LIFETIME":           "1h",
-		"TRACELET_DB_CONNECT_TIMEOUT":             "3s",
-		"TRACELET_DB_BUSY_TIMEOUT":                "2s",
-		"TRACELET_DB_AUTO_MIGRATE":                "false",
-		"TRACELET_SESSION_TTL":                    "12h",
-		"TRACELET_ALLOW_SIGNUP":                   "true",
+		"TRACELET_SOURCEMAPS_MAX_BUNDLE_SIZE":     "64MiB",
+		"TRACELET_SOURCEMAPS_CACHE_SIZE":          "32MiB",
+		"TRACELET_SOURCEMAPS_LOOKUP_TTL":          "5s",
+		"TRACELET_SOURCEMAPS_MAX_FILES":           "100",
+		"TRACELET_SOURCEMAPS_MAX_FILE_SIZE":       "8MiB",
+		"TRACELET_SOURCEMAPS_RETENTION":           "720h",
+		"TRACELET_SOURCEMAPS_UPLOAD_EXPIRY":       "2h",
+		"TRACELET_DATABASE_MAX_OPEN_CONNS":        "3",
+		"TRACELET_DATABASE_CONN_MAX_LIFETIME":     "1h",
+		"TRACELET_DATABASE_CONNECT_TIMEOUT":       "3s",
+		"TRACELET_DATABASE_BUSY_TIMEOUT":          "2s",
+		"TRACELET_DATABASE_AUTO_MIGRATE":          "false",
+		"TRACELET_LOGIN_SESSION_TTL":              "12h",
+		"TRACELET_SIGNUP_ENABLED":                 "true",
 		"TRACELET_PASSWORD_MIN_LENGTH":            "12",
 		"TRACELET_LOGIN_MAX_ATTEMPTS":             "3",
 		"TRACELET_LOGIN_WINDOW":                   "1m",
-		"TRACELET_AUTH_MAX_CONCURRENT_HASHES":     "2",
+		"TRACELET_LOGIN_MAX_CONCURRENT_HASHES":    "2",
 		"TRACELET_INVITE_TTL":                     "48h",
 		"TRACELET_INGEST_MAX_COMPRESSED_SIZE":     "10MB",
 		"TRACELET_INGEST_MAX_DECOMPRESSED_SIZE":   "1GiB",
@@ -201,19 +205,19 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_INGEST_BUFFER":                  "50",
 		"TRACELET_INGEST_COMMIT_TIMEOUT":          "3s",
 		"TRACELET_INGEST_KEY_CACHE_TTL":           "1m",
-		"TRACELET_DIGEST_WORKERS":                 "4",
-		"TRACELET_DIGEST_BATCH_SIZE":              "20",
-		"TRACELET_DIGEST_POLL_INTERVAL":           "250ms",
-		"TRACELET_DIGEST_LEASE":                   "30s",
-		"TRACELET_DIGEST_MAX_ATTEMPTS":            "2",
-		"TRACELET_DIGEST_RETRY_DELAY":             "1m",
-		"TRACELET_DIGEST_FAILED_RETENTION":        "30d",
-		"TRACELET_DIGEST_MAX_CLOCK_SKEW":          "5m",
-		"TRACELET_DIGEST_MAX_EVENT_AGE":           "14d",
-		"TRACELET_DIGEST_MAX_TAG_VALUES":          "50",
-		"TRACELET_DIGEST_SNOOZE_INTERVAL":         "10s",
-		"TRACELET_RETENTION_DAYS":                 "14",
-		"TRACELET_RETENTION_MAX_EVENTS_PER_ISSUE": "500",
+		"TRACELET_PROCESSING_WORKERS":             "4",
+		"TRACELET_PROCESSING_BATCH_SIZE":          "20",
+		"TRACELET_PROCESSING_POLL_INTERVAL":       "250ms",
+		"TRACELET_PROCESSING_LEASE":               "30s",
+		"TRACELET_PROCESSING_MAX_ATTEMPTS":        "2",
+		"TRACELET_PROCESSING_RETRY_DELAY":         "1m",
+		"TRACELET_PROCESSING_FAILED_RETENTION":    "30d",
+		"TRACELET_PROCESSING_MAX_CLOCK_SKEW":      "5m",
+		"TRACELET_PROCESSING_MAX_EVENT_AGE":       "14d",
+		"TRACELET_PROCESSING_MAX_TAG_VALUES":      "50",
+		"TRACELET_ISSUES_SNOOZE_INTERVAL":         "10s",
+		"TRACELET_ERRORS_RETENTION_DAYS":          "14",
+		"TRACELET_ERRORS_MAX_EVENTS_PER_ISSUE":    "500",
 		"TRACELET_RETENTION_INTERVAL":             "15m",
 		"TRACELET_TRACES_RETENTION_DAYS":          "7",
 		"TRACELET_TRACES_MAX_SPANS":               "200",
@@ -227,9 +231,9 @@ func TestLoadOverrides(t *testing.T) {
 		"TRACELET_LOGS_MAX_ATTRIBUTES":            "16",
 		"TRACELET_LOGS_MAX_EXPORT_RECORDS":        "400",
 		"TRACELET_LOGS_RATE_LIMIT":                "500/1h",
-		"TRACELET_HEALTH_SESSION_TTL":             "6h",
-		"TRACELET_MONITORS_CHECK_INTERVAL":        "10s",
-		"TRACELET_MONITORS_MAX_PER_PROJECT":       "20",
+		"TRACELET_RELEASE_HEALTH_SESSION_TTL":     "6h",
+		"TRACELET_CRONS_CHECK_INTERVAL":           "10s",
+		"TRACELET_CRONS_MAX_PER_PROJECT":          "20",
 		"TRACELET_ALERTS_BATCH_SIZE":              "5",
 		"TRACELET_ALERTS_POLL_INTERVAL":           "1s",
 		"TRACELET_ALERTS_LEASE":                   "1m",
@@ -274,7 +278,7 @@ func TestLoadOverrides(t *testing.T) {
 	if got := cfg.IngestURL.String(); got != "https://ingest.example.com" {
 		t.Errorf("IngestURL = %q", got)
 	}
-	wantDB := DB{
+	wantDatabase := Database{
 		URL:             "postgres://u:p@db/tracelet",
 		MaxOpenConns:    3,
 		ConnMaxLifetime: time.Hour,
@@ -282,17 +286,17 @@ func TestLoadOverrides(t *testing.T) {
 		BusyTimeout:     2 * time.Second,
 		AutoMigrate:     false,
 	}
-	if cfg.DB != wantDB {
-		t.Errorf("DB = %+v, want %+v", cfg.DB, wantDB)
+	if cfg.Database != wantDatabase {
+		t.Errorf("Database = %+v, want %+v", cfg.Database, wantDatabase)
 	}
 	wantAuth := Auth{
-		SessionTTL:          12 * time.Hour,
-		AllowSignup:         true,
-		PasswordMinLength:   12,
-		LoginMaxAttempts:    3,
-		LoginWindow:         time.Minute,
-		InviteTTL:           48 * time.Hour,
-		MaxConcurrentHashes: 2,
+		LoginSessionTTL:          12 * time.Hour,
+		SignupEnabled:            true,
+		PasswordMinLength:        12,
+		LoginMaxAttempts:         3,
+		LoginWindow:              time.Minute,
+		InviteTTL:                48 * time.Hour,
+		LoginMaxConcurrentHashes: 2,
 	}
 	if cfg.Auth != wantAuth {
 		t.Errorf("Auth = %+v, want %+v", cfg.Auth, wantAuth)
@@ -312,7 +316,7 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.Ingest != wantIngest {
 		t.Errorf("Ingest = %+v, want %+v", cfg.Ingest, wantIngest)
 	}
-	wantDigest := Digest{
+	wantProcessing := Processing{
 		Workers:         4,
 		BatchSize:       20,
 		PollInterval:    250 * time.Millisecond,
@@ -323,10 +327,12 @@ func TestLoadOverrides(t *testing.T) {
 		MaxClockSkew:    5 * time.Minute,
 		MaxEventAge:     14 * 24 * time.Hour,
 		MaxTagValues:    50,
-		SnoozeInterval:  10 * time.Second,
 	}
-	if cfg.Digest != wantDigest {
-		t.Errorf("Digest = %+v, want %+v", cfg.Digest, wantDigest)
+	if cfg.Processing != wantProcessing {
+		t.Errorf("Processing = %+v, want %+v", cfg.Processing, wantProcessing)
+	}
+	if want := (Issues{SnoozeInterval: 10 * time.Second}); cfg.Issues != want {
+		t.Errorf("Issues = %+v, want %+v", cfg.Issues, want)
 	}
 	wantAlerts := Alerts{
 		BatchSize:            5,
@@ -363,30 +369,32 @@ func TestLoadOverrides(t *testing.T) {
 	}) {
 		t.Errorf("SourceMaps = %+v", cfg.SourceMaps)
 	}
-	wantRetention := Retention{Days: 14, MaxEventsPerIssue: 500, Interval: 15 * time.Minute}
-	if cfg.Retention != wantRetention {
-		t.Errorf("Retention = %+v, want %+v", cfg.Retention, wantRetention)
+	if want := (Errors{RetentionDays: 14, MaxEventsPerIssue: 500}); cfg.Errors != want {
+		t.Errorf("Errors = %+v, want %+v", cfg.Errors, want)
+	}
+	if want := (Retention{Interval: 15 * time.Minute}); cfg.Retention != want {
+		t.Errorf("Retention = %+v, want %+v", cfg.Retention, want)
 	}
 	if want := (Traces{RetentionDays: 7, MaxSpans: 200, MaxExportSpans: 300, RateLimit: &RateLimit{Count: 10000, Window: time.Minute}}); !reflect.DeepEqual(cfg.Traces, want) {
 		t.Errorf("Traces = %+v, want %+v", cfg.Traces, want)
 	}
-	if o := cfg.OTLP; o.GRPCEnabled || o.GRPCAddr() != "127.0.0.1:14317" || o.GRPCURL.String() != "http://ingest.example.com:14317" {
+	if o := cfg.OTLP; o.GRPCEnabled || o.GRPCAddr() != "127.0.0.1:14317" {
 		t.Errorf("OTLP = %+v", o)
+	}
+	if got := cfg.IngestGRPCURL.String(); got != "http://ingest.example.com:14317" {
+		t.Errorf("IngestGRPCURL = %q", got)
 	}
 	if want := (Logs{RetentionDays: 3, MaxBodySize: 2 << 10, MaxAttributes: 16, MaxExportRecords: 400, RateLimit: &RateLimit{Count: 500, Window: time.Hour}}); !reflect.DeepEqual(cfg.Logs, want) {
 		t.Errorf("Logs = %+v, want %+v", cfg.Logs, want)
 	}
-	if want := (Health{SessionTTL: 6 * time.Hour}); cfg.Health != want {
-		t.Errorf("Health = %+v, want %+v", cfg.Health, want)
+	if want := (ReleaseHealth{SessionTTL: 6 * time.Hour}); cfg.ReleaseHealth != want {
+		t.Errorf("ReleaseHealth = %+v, want %+v", cfg.ReleaseHealth, want)
 	}
-	if want := (Monitors{CheckInterval: 10 * time.Second, MaxPerProject: 20}); cfg.Monitors != want {
-		t.Errorf("Monitors = %+v, want %+v", cfg.Monitors, want)
+	if want := (Crons{CheckInterval: 10 * time.Second, MaxPerProject: 20}); cfg.Crons != want {
+		t.Errorf("Crons = %+v, want %+v", cfg.Crons, want)
 	}
-	if cfg.LogLevel != slog.LevelDebug {
-		t.Errorf("LogLevel = %v", cfg.LogLevel)
-	}
-	if cfg.LogFormat != LogFormatJSON {
-		t.Errorf("LogFormat = %q", cfg.LogFormat)
+	if want := (ServerLog{Level: slog.LevelDebug, Format: LogFormatJSON}); cfg.ServerLog != want {
+		t.Errorf("ServerLog = %+v, want %+v", cfg.ServerLog, want)
 	}
 	if cfg.WebEnabled {
 		t.Error("WebEnabled = true, want false")
@@ -398,8 +406,18 @@ func TestLoadDatabaseURLFollowsDataDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.DB.URL != "sqlite:///data/tracelet.db" {
-		t.Errorf("DB.URL = %q", cfg.DB.URL)
+	if cfg.Database.URL != "sqlite:///data/tracelet.db" {
+		t.Errorf("Database.URL = %q", cfg.Database.URL)
+	}
+}
+
+func TestLoadIngestGRPCURL(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"TRACELET_INGEST_GRPC_URL": "https://ingest.example.com"}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.IngestGRPCURL.String(); got != "https://ingest.example.com" {
+		t.Errorf("IngestGRPCURL = %q", got)
 	}
 }
 
@@ -425,17 +443,17 @@ func TestLoadInvalid(t *testing.T) {
 		"ftp public url":             {map[string]string{"TRACELET_PUBLIC_URL": "ftp://x"}, "TRACELET_PUBLIC_URL"},
 		"query in public url":        {map[string]string{"TRACELET_PUBLIC_URL": "https://x?a=b"}, "TRACELET_PUBLIC_URL"},
 		"relative ingest url":        {map[string]string{"TRACELET_INGEST_URL": "ingest.example.com"}, "TRACELET_INGEST_URL"},
-		"bad log level":              {map[string]string{"TRACELET_LOG_LEVEL": "loud"}, "TRACELET_LOG_LEVEL"},
-		"bad log format":             {map[string]string{"TRACELET_LOG_FORMAT": "xml"}, "TRACELET_LOG_FORMAT"},
+		"bad log level":              {map[string]string{"TRACELET_SERVER_LOG_LEVEL": "loud"}, "TRACELET_SERVER_LOG_LEVEL"},
+		"bad log format":             {map[string]string{"TRACELET_SERVER_LOG_FORMAT": "xml"}, "TRACELET_SERVER_LOG_FORMAT"},
 		"non-numeric port":           {map[string]string{"TRACELET_HTTP_PORT": "http"}, "TRACELET_HTTP_PORT"},
 		"port out of range":          {map[string]string{"TRACELET_HTTP_PORT": "70000"}, "TRACELET_HTTP_PORT"},
-		"zero max conns":             {map[string]string{"TRACELET_DB_MAX_OPEN_CONNS": "0"}, "TRACELET_DB_MAX_OPEN_CONNS"},
+		"zero max conns":             {map[string]string{"TRACELET_DATABASE_MAX_OPEN_CONNS": "0"}, "TRACELET_DATABASE_MAX_OPEN_CONNS"},
 		"bad smtp from":              {map[string]string{"TRACELET_SMTP_FROM": "not an address"}, "TRACELET_SMTP_FROM"},
 		"bad smtp security":          {map[string]string{"TRACELET_SMTP_SECURITY": "ssl"}, "TRACELET_SMTP_SECURITY"},
 		"bad summary day":            {map[string]string{"TRACELET_WEEKLY_SUMMARY_DAY": "mon"}, "TRACELET_WEEKLY_SUMMARY_DAY"},
 		"bad summary hour":           {map[string]string{"TRACELET_WEEKLY_SUMMARY_HOUR": "24"}, "TRACELET_WEEKLY_SUMMARY_HOUR"},
 		"zero login attempts":        {map[string]string{"TRACELET_LOGIN_MAX_ATTEMPTS": "0"}, "TRACELET_LOGIN_MAX_ATTEMPTS"},
-		"negative session ttl":       {map[string]string{"TRACELET_SESSION_TTL": "-1h"}, "TRACELET_SESSION_TTL"},
+		"negative session ttl":       {map[string]string{"TRACELET_LOGIN_SESSION_TTL": "-1h"}, "TRACELET_LOGIN_SESSION_TTL"},
 		"bad bool":                   {map[string]string{"TRACELET_WEB_ENABLED": "maybe"}, "TRACELET_WEB_ENABLED"},
 		"bad duration":               {map[string]string{"TRACELET_SHUTDOWN_TIMEOUT": "soon"}, "TRACELET_SHUTDOWN_TIMEOUT"},
 		"zero duration":              {map[string]string{"TRACELET_HTTP_IDLE_TIMEOUT": "0s"}, "TRACELET_HTTP_IDLE_TIMEOUT"},
@@ -447,12 +465,12 @@ func TestLoadInvalid(t *testing.T) {
 		"rate limit without window":  {map[string]string{"TRACELET_TRACES_RATE_LIMIT": "100"}, "TRACELET_TRACES_RATE_LIMIT"},
 		"rate limit of zero":         {map[string]string{"TRACELET_LOGS_RATE_LIMIT": "0/1m"}, "TRACELET_LOGS_RATE_LIMIT"},
 		"rate limit window too long": {map[string]string{"TRACELET_LOGS_RATE_LIMIT": "10/2d"}, "TRACELET_LOGS_RATE_LIMIT"},
-		"fractional days":            {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "1.5d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
-		"zero days":                  {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "0d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
-		"overflowing days":           {map[string]string{"TRACELET_DIGEST_FAILED_RETENTION": "999999999d"}, "TRACELET_DIGEST_FAILED_RETENTION"},
-		"zero retention days":        {map[string]string{"TRACELET_RETENTION_DAYS": "0"}, "TRACELET_RETENTION_DAYS"},
-		"zero tag values":            {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "0"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
-		"below unlimited":            {map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "-2"}, "TRACELET_DIGEST_MAX_TAG_VALUES"},
+		"fractional days":            {map[string]string{"TRACELET_PROCESSING_FAILED_RETENTION": "1.5d"}, "TRACELET_PROCESSING_FAILED_RETENTION"},
+		"zero days":                  {map[string]string{"TRACELET_PROCESSING_FAILED_RETENTION": "0d"}, "TRACELET_PROCESSING_FAILED_RETENTION"},
+		"overflowing days":           {map[string]string{"TRACELET_PROCESSING_FAILED_RETENTION": "999999999d"}, "TRACELET_PROCESSING_FAILED_RETENTION"},
+		"zero retention days":        {map[string]string{"TRACELET_ERRORS_RETENTION_DAYS": "0"}, "TRACELET_ERRORS_RETENTION_DAYS"},
+		"zero tag values":            {map[string]string{"TRACELET_PROCESSING_MAX_TAG_VALUES": "0"}, "TRACELET_PROCESSING_MAX_TAG_VALUES"},
+		"below unlimited":            {map[string]string{"TRACELET_PROCESSING_MAX_TAG_VALUES": "-2"}, "TRACELET_PROCESSING_MAX_TAG_VALUES"},
 		"bad storage backend":        {map[string]string{"TRACELET_STORAGE_BACKEND": "disk"}, "TRACELET_STORAGE_BACKEND"},
 		"s3 without bucket":          {map[string]string{"TRACELET_STORAGE_BACKEND": "s3"}, "TRACELET_STORAGE_S3_BUCKET"},
 		"relative s3 endpoint":       {map[string]string{"TRACELET_STORAGE_S3_ENDPOINT": "minio:9000"}, "TRACELET_STORAGE_S3_ENDPOINT"},
@@ -469,13 +487,13 @@ func TestLoadInvalid(t *testing.T) {
 
 func TestLoadReportsAllErrors(t *testing.T) {
 	_, err := Load(envFrom(map[string]string{
-		"TRACELET_LOG_LEVEL":  "loud",
-		"TRACELET_LOG_FORMAT": "xml",
+		"TRACELET_SERVER_LOG_LEVEL":  "loud",
+		"TRACELET_SERVER_LOG_FORMAT": "xml",
 	}))
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	for _, key := range []string{"TRACELET_LOG_LEVEL", "TRACELET_LOG_FORMAT"} {
+	for _, key := range []string{"TRACELET_SERVER_LOG_LEVEL", "TRACELET_SERVER_LOG_FORMAT"} {
 		if !strings.Contains(err.Error(), key) {
 			t.Errorf("error %q does not mention %s", err, key)
 		}
@@ -503,11 +521,11 @@ func TestSizeUnits(t *testing.T) {
 }
 
 func TestLoadUnlimited(t *testing.T) {
-	cfg, err := Load(envFrom(map[string]string{"TRACELET_DIGEST_MAX_TAG_VALUES": "-1"}))
+	cfg, err := Load(envFrom(map[string]string{"TRACELET_PROCESSING_MAX_TAG_VALUES": "-1"}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Digest.MaxTagValues != Unlimited {
-		t.Errorf("MaxTagValues = %d", cfg.Digest.MaxTagValues)
+	if cfg.Processing.MaxTagValues != Unlimited {
+		t.Errorf("MaxTagValues = %d", cfg.Processing.MaxTagValues)
 	}
 }

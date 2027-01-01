@@ -15,7 +15,7 @@ start.
 | `TRACELET_PUBLIC_URL` | The address people open Tracelet at, such as `https://tracelet.sh`. |
 | `TRACELET_SMTP_HOST`, `TRACELET_SMTP_FROM` | Your mail server and sender, for email alerts and weekly summaries. See [Email](#email). |
 | `TRACELET_DATABASE_URL` | A Postgres URL, if you use Postgres instead of the built-in SQLite. |
-| `TRACELET_RETENTION_DAYS` | How many days of errors to keep, if 90 is not right for you. |
+| `TRACELET_ERRORS_RETENTION_DAYS` | How many days of errors to keep, if 90 is not right for you. |
 
 The rest of this page lists every setting. The defaults suit most servers; change one when you
 have a reason to.
@@ -38,10 +38,11 @@ as their defaults.
 | `TRACELET_HTTP_PORT` | `8080` | Port they listen on. |
 | `TRACELET_PUBLIC_URL` | `http://localhost:8080` | Address people open Tracelet at. Links in emails and alerts use it. |
 | `TRACELET_INGEST_URL` | the public URL | Address SDKs send to, and so the host in every DSN. Set it when ingestion has its own hostname. |
+| `TRACELET_INGEST_GRPC_URL` | `http://<ingest host>:4317` | Address SDKs send OpenTelemetry over gRPC to. Set it when a proxy sits in front of the gRPC port. |
 | `TRACELET_DATA_DIR` | `./data` (`/data` in the image) | Where the SQLite database lives by default. |
 | `TRACELET_WEB_ENABLED` | `true` | Serve the web app. Turn it off to run a server for the API and ingestion only. |
-| `TRACELET_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-| `TRACELET_LOG_FORMAT` | `text` (`json` in the image) | `text` or `json`. |
+| `TRACELET_SERVER_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `TRACELET_SERVER_LOG_FORMAT` | `text` (`json` in the image) | `text` or `json`. |
 | `TRACELET_HTTP_READ_HEADER_TIMEOUT` | `10s` | Time a client has to send request headers. |
 | `TRACELET_HTTP_READ_TIMEOUT` | `2m` | Time a client has to send a whole request. |
 | `TRACELET_HTTP_IDLE_TIMEOUT` | `120s` | How long an idle keep-alive connection stays open. |
@@ -53,23 +54,23 @@ as their defaults.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `TRACELET_DATABASE_URL` | `sqlite://<data dir>/tracelet.db` | `sqlite://path/to/file.db`, or a Postgres URL such as `postgres://user:password@host:5432/tracelet`. |
-| `TRACELET_DB_AUTO_MIGRATE` | `true` | Apply database migrations when the server starts. When off, the server refuses to start with migrations pending; run `tracelet migrate` first. |
-| `TRACELET_DB_MAX_OPEN_CONNS` | `10` | Most connections open to Postgres at once. |
-| `TRACELET_DB_CONN_MAX_LIFETIME` | `30m` | How long a Postgres connection is reused. |
-| `TRACELET_DB_CONNECT_TIMEOUT` | `10s` | How long to wait for the database when connecting. |
-| `TRACELET_DB_BUSY_TIMEOUT` | `5s` | How long SQLite waits for a lock before failing a query. |
+| `TRACELET_DATABASE_AUTO_MIGRATE` | `true` | Apply database migrations when the server starts. When off, the server refuses to start with migrations pending; run `tracelet migrate` first. |
+| `TRACELET_DATABASE_MAX_OPEN_CONNS` | `10` | Most connections open to Postgres at once. |
+| `TRACELET_DATABASE_CONN_MAX_LIFETIME` | `30m` | How long a Postgres connection is reused. |
+| `TRACELET_DATABASE_CONNECT_TIMEOUT` | `10s` | How long to wait for the database when connecting. |
+| `TRACELET_DATABASE_BUSY_TIMEOUT` | `5s` | How long SQLite waits for a lock before failing a query. |
 
 ## Accounts
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TRACELET_ALLOW_SIGNUP` | `false` | Let anyone create an account. When off, people join through invite links. |
-| `TRACELET_SESSION_TTL` | `30d` | How long a login lasts. |
+| `TRACELET_SIGNUP_ENABLED` | `false` | Let anyone create an account. When off, people join through invite links. |
+| `TRACELET_LOGIN_SESSION_TTL` | `30d` | How long a login lasts. |
 | `TRACELET_PASSWORD_MIN_LENGTH` | `8` | Shortest password accepted. |
 | `TRACELET_LOGIN_MAX_ATTEMPTS` | `10` | Failed logins allowed per account within the window, before that account's logins are refused for a while. |
 | `TRACELET_LOGIN_WINDOW` | `15m` | The window failed logins are counted in. |
 | `TRACELET_INVITE_TTL` | `7d` | How long an invite link stays valid. |
-| `TRACELET_AUTH_MAX_CONCURRENT_HASHES` | `4` | Passwords checked at once. Each takes memory, so this bounds what a burst of logins can use. |
+| `TRACELET_LOGIN_MAX_CONCURRENT_HASHES` | `4` | Passwords checked at once. Each takes memory, so this bounds what a burst of logins can use. |
 
 ## Ingestion
 
@@ -90,24 +91,24 @@ as their defaults.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TRACELET_DIGEST_WORKERS` | `1` | Workers that turn incoming events into issues. Raise it if new errors take a while to show up. |
-| `TRACELET_DIGEST_BATCH_SIZE` | `100` | Events a worker takes at once. |
-| `TRACELET_DIGEST_POLL_INTERVAL` | `1s` | How often idle workers look for events. New events also wake them at once. |
-| `TRACELET_DIGEST_LEASE` | `5m` | How long before work a stopped worker left unfinished is picked up again. |
-| `TRACELET_DIGEST_MAX_ATTEMPTS` | `5` | Tries before an event that fails to process is set aside. |
-| `TRACELET_DIGEST_RETRY_DELAY` | `10s` | Wait before the first retry; it doubles with each try. |
-| `TRACELET_DIGEST_FAILED_RETENTION` | `7d` | How long events that were set aside are kept. |
-| `TRACELET_DIGEST_MAX_CLOCK_SKEW` | `1m` | Events stamped further in the future than this get the time they arrived instead. |
-| `TRACELET_DIGEST_MAX_EVENT_AGE` | `30d` | Events stamped further in the past than this get the time they arrived instead. |
-| `TRACELET_DIGEST_MAX_TAG_VALUES` | `1000` | Distinct values each issue keeps per tag; `-1` for no limit. |
-| `TRACELET_DIGEST_SNOOZE_INTERVAL` | `1m` | How often issues ignored until a time are checked. |
+| `TRACELET_PROCESSING_WORKERS` | `1` | Workers that turn incoming events into issues. Raise it if new errors take a while to show up. |
+| `TRACELET_PROCESSING_BATCH_SIZE` | `100` | Events a worker takes at once. |
+| `TRACELET_PROCESSING_POLL_INTERVAL` | `1s` | How often idle workers look for events. New events also wake them at once. |
+| `TRACELET_PROCESSING_LEASE` | `5m` | How long before work a stopped worker left unfinished is picked up again. |
+| `TRACELET_PROCESSING_MAX_ATTEMPTS` | `5` | Tries before an event that fails to process is set aside. |
+| `TRACELET_PROCESSING_RETRY_DELAY` | `10s` | Wait before the first retry; it doubles with each try. |
+| `TRACELET_PROCESSING_FAILED_RETENTION` | `7d` | How long events that were set aside are kept. |
+| `TRACELET_PROCESSING_MAX_CLOCK_SKEW` | `1m` | Events stamped further in the future than this get the time they arrived instead. |
+| `TRACELET_PROCESSING_MAX_EVENT_AGE` | `30d` | Events stamped further in the past than this get the time they arrived instead. |
+| `TRACELET_PROCESSING_MAX_TAG_VALUES` | `1000` | Distinct values each issue keeps per tag; `-1` for no limit. |
+| `TRACELET_ISSUES_SNOOZE_INTERVAL` | `1m` | How often issues ignored until a time are checked. |
 
 ## Retention
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TRACELET_RETENTION_DAYS` | `90` | Days error events are kept. |
-| `TRACELET_RETENTION_MAX_EVENTS_PER_ISSUE` | `10000` | Most events kept per issue; older ones go first. |
+| `TRACELET_ERRORS_RETENTION_DAYS` | `90` | Days error events are kept. |
+| `TRACELET_ERRORS_MAX_EVENTS_PER_ISSUE` | `10000` | Most events kept per issue; older ones go first. |
 | `TRACELET_RETENTION_INTERVAL` | `1h` | How often old data is deleted. |
 | `TRACELET_TRACES_RETENTION_DAYS` | `30` | Days spans are kept. |
 | `TRACELET_LOGS_RETENTION_DAYS` | `14` | Days log records are kept. |
@@ -133,15 +134,14 @@ OTLP over HTTP uses the main port. OTLP over gRPC has a port of its own.
 | `TRACELET_OTLP_GRPC_ENABLED` | `true` | Accept OTLP over gRPC. |
 | `TRACELET_OTLP_GRPC_HOST` | the HTTP host | Address the gRPC port listens on. |
 | `TRACELET_OTLP_GRPC_PORT` | `4317` | Port for OTLP over gRPC. It serves plain gRPC; put a proxy in front for TLS. |
-| `TRACELET_OTLP_GRPC_URL` | `http://<ingest host>:4317` | gRPC address the setup guides show, when a proxy sits in front of the port. |
 
 ## Release health and crons
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TRACELET_HEALTH_SESSION_TTL` | `24h` | How long a session is remembered after its last update, so its updates count once. |
-| `TRACELET_MONITORS_CHECK_INTERVAL` | `30s` | How often missed and timed-out cron runs are looked for. |
-| `TRACELET_MONITORS_MAX_PER_PROJECT` | `100` | Monitors check-ins may create in one project. |
+| `TRACELET_RELEASE_HEALTH_SESSION_TTL` | `24h` | How long a session is remembered after its last update, so its updates count once. |
+| `TRACELET_CRONS_CHECK_INTERVAL` | `30s` | How often missed and timed-out cron runs are looked for. |
+| `TRACELET_CRONS_MAX_PER_PROJECT` | `100` | Cron monitors that check-ins may create in one project. |
 
 ## Alerts
 
@@ -196,10 +196,10 @@ holds everything. S3, or any store that speaks its API, suits large uploads.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TRACELET_SOURCEMAP_MAX_BUNDLE_SIZE` | `256MiB` | Largest upload, before it is unpacked. |
-| `TRACELET_SOURCEMAP_MAX_FILES` | `10000` | Most files in one upload. |
-| `TRACELET_SOURCEMAP_MAX_FILE_SIZE` | `128MiB` | Largest file in an upload, unpacked. |
-| `TRACELET_SOURCEMAP_RETENTION` | `90d` | How long an upload is kept after it was last used, or after it was uploaded if it never was. |
-| `TRACELET_SOURCEMAP_UPLOAD_EXPIRY` | `1d` | How long parts of unfinished uploads are kept. |
-| `TRACELET_SOURCEMAP_CACHE_SIZE` | `256MiB` | Memory for parsed source maps. |
-| `TRACELET_SOURCEMAP_LOOKUP_TTL` | `1m` | How long it can take a new upload to apply to events. |
+| `TRACELET_SOURCEMAPS_MAX_BUNDLE_SIZE` | `256MiB` | Largest upload, before it is unpacked. |
+| `TRACELET_SOURCEMAPS_MAX_FILES` | `10000` | Most files in one upload. |
+| `TRACELET_SOURCEMAPS_MAX_FILE_SIZE` | `128MiB` | Largest file in an upload, unpacked. |
+| `TRACELET_SOURCEMAPS_RETENTION` | `90d` | How long an upload is kept after it was last used, or after it was uploaded if it never was. |
+| `TRACELET_SOURCEMAPS_UPLOAD_EXPIRY` | `1d` | How long parts of unfinished uploads are kept. |
+| `TRACELET_SOURCEMAPS_CACHE_SIZE` | `256MiB` | Memory for parsed source maps. |
+| `TRACELET_SOURCEMAPS_LOOKUP_TTL` | `1m` | How long it can take a new upload to apply to events. |

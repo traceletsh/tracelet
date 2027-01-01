@@ -20,8 +20,8 @@ import (
 
 const DatabaseURLEnv = "TRACELET_TEST_DATABASE_URL"
 
-func Config(url string) config.DB {
-	return config.DB{
+func Config(url string) config.Database {
+	return config.Database{
 		URL:             url,
 		MaxOpenConns:    4,
 		ConnMaxLifetime: time.Minute,
@@ -45,7 +45,7 @@ func URL(t *testing.T) string {
 	return withSchema(t, base)
 }
 
-func open(t *testing.T, cfg config.DB) *db.DB {
+func open(t *testing.T, cfg config.Database) *db.DB {
 	t.Helper()
 	d, err := db.Open(t.Context(), cfg)
 	if err != nil {

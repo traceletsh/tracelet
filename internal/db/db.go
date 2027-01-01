@@ -26,7 +26,7 @@ type DB struct {
 	Read    *sql.DB
 }
 
-func Open(ctx context.Context, cfg config.DB) (*DB, error) {
+func Open(ctx context.Context, cfg config.Database) (*DB, error) {
 	t, err := parseURL(cfg.URL)
 	if err != nil {
 		return nil, err
@@ -69,7 +69,7 @@ func (d *DB) ping(ctx context.Context) error {
 	return nil
 }
 
-func openSQLite(path string, cfg config.DB) (*DB, error) {
+func openSQLite(path string, cfg config.Database) (*DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, fmt.Errorf("create database directory: %w", err)
 	}
@@ -104,7 +104,7 @@ func openSQLite(path string, cfg config.DB) (*DB, error) {
 	return &DB{Dialect: SQLite, Write: write, Read: read}, nil
 }
 
-func openPostgres(dsn string, cfg config.DB) (*DB, error) {
+func openPostgres(dsn string, cfg config.Database) (*DB, error) {
 	pool, err := sql.Open("pgx", dsn)
 	if err != nil {
 		return nil, err

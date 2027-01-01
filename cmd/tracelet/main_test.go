@@ -33,13 +33,13 @@ func TestRunUnknownCommand(t *testing.T) {
 
 func TestServeInvalidConfig(t *testing.T) {
 	env := func(k string) string {
-		if k == "TRACELET_LOG_FORMAT" {
+		if k == "TRACELET_SERVER_LOG_FORMAT" {
 			return "xml"
 		}
 		return ""
 	}
 	err := run(context.Background(), []string{"serve"}, nil, &bytes.Buffer{}, &bytes.Buffer{}, env)
-	if err == nil || !strings.Contains(err.Error(), "TRACELET_LOG_FORMAT") {
+	if err == nil || !strings.Contains(err.Error(), "TRACELET_SERVER_LOG_FORMAT") {
 		t.Fatalf("err = %v", err)
 	}
 }

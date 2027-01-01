@@ -70,7 +70,7 @@ func (a *API) resolveSession(ctx context.Context, w http.ResponseWriter, token s
 		return nil, nil
 	}
 	if now.Sub(sess.LastSeenAt) >= touchInterval {
-		expires := now.Add(a.cfg.SessionTTL)
+		expires := now.Add(a.cfg.LoginSessionTTL)
 		if err := a.store.TouchSession(ctx, id, now, expires); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, err
 		}
@@ -82,7 +82,7 @@ func (a *API) resolveSession(ctx context.Context, w http.ResponseWriter, token s
 func (a *API) startSession(ctx context.Context, w http.ResponseWriter, r *http.Request, userID int64) error {
 	token, id := auth.NewToken()
 	now := a.now()
-	expires := now.Add(a.cfg.SessionTTL)
+	expires := now.Add(a.cfg.LoginSessionTTL)
 	err := a.store.CreateSession(ctx, store.Session{
 		ID:         id,
 		UserID:     userID,

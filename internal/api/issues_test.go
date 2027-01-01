@@ -51,7 +51,7 @@ func (e *env) saveIssueEvent(projectID int64, eventID, hash, title, release stri
 }
 
 func TestIssues(t *testing.T) {
-	e := newEnv(t, func(c *config.Auth) { c.AllowSignup = true })
+	e := newEnv(t, func(c *config.Auth) { c.SignupEnabled = true })
 	owner := e.setUp()
 	var shop, worker projectJSON
 	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/default/projects",
@@ -295,7 +295,7 @@ func sum(values []int64) int64 {
 }
 
 func TestIssueTriage(t *testing.T) {
-	e := newEnv(t, func(c *config.Auth) { c.AllowSignup = true })
+	e := newEnv(t, func(c *config.Auth) { c.SignupEnabled = true })
 	owner := e.setUp()
 	dev := e.joinViaInvite(owner, "default", "dev@example.com", store.RoleMember)
 	devID := dev.me().User.ID

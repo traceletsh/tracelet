@@ -29,6 +29,8 @@ type Janitor struct {
 	Traces    store.TraceStore
 	Logs      store.LogStore
 	Retention config.Retention
+	// Errors is how long error events are kept in organizations that do not set their own.
+	Errors config.Errors
 	// TraceRetentionDays is how long spans are kept in organizations that do not set their own.
 	TraceRetentionDays int
 	// LogRetentionDays is how long log records are kept in organizations that do not set their own.
@@ -63,7 +65,7 @@ func (j *Janitor) RunOnce(ctx context.Context) {
 	if j.now != nil {
 		now = j.now
 	}
-	res, err := j.Store.ApplyRetention(ctx, j.Retention.Days, j.Retention.MaxEventsPerIssue)
+	res, err := j.Store.ApplyRetention(ctx, j.Errors.RetentionDays, j.Errors.MaxEventsPerIssue)
 	if err != nil && ctx.Err() == nil {
 		j.Logger.Error("delete expired events", slog.Any("error", err))
 	}

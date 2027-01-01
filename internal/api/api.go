@@ -20,10 +20,10 @@ type Options struct {
 	Auth      config.Auth
 	PublicURL *url.URL
 	IngestURL *url.URL
-	// OTLPGRPCURL is where OTLP/gRPC exports go, nil when the server does not take them.
-	OTLPGRPCURL *url.URL
-	Logger      *slog.Logger
-	Passwords   auth.PasswordParams
+	// IngestGRPCURL is where OTLP/gRPC exports go, nil when the server does not take them.
+	IngestGRPCURL *url.URL
+	Logger        *slog.Logger
+	Passwords     auth.PasswordParams
 	// KeysChanged is called after a client key or project changes, so that ingestion stops
 	// trusting what it cached about them.
 	KeysChanged func()
@@ -45,7 +45,7 @@ type API struct {
 	cfg                config.Auth
 	publicURL          *url.URL
 	ingestURL          *url.URL
-	otlpGRPCURL        *url.URL
+	ingestGRPCURL      *url.URL
 	secureCookie       bool
 	logger             *slog.Logger
 	passwords          *auth.PasswordVerifier
@@ -77,10 +77,10 @@ func New(o Options) (*API, error) {
 		cfg:                o.Auth,
 		publicURL:          o.PublicURL,
 		ingestURL:          o.IngestURL,
-		otlpGRPCURL:        o.OTLPGRPCURL,
+		ingestGRPCURL:      o.IngestGRPCURL,
 		secureCookie:       o.PublicURL.Scheme == "https",
 		logger:             o.Logger,
-		passwords:          &auth.PasswordVerifier{Params: o.Passwords, MaxConcurrent: o.Auth.MaxConcurrentHashes},
+		passwords:          &auth.PasswordVerifier{Params: o.Passwords, MaxConcurrent: o.Auth.LoginMaxConcurrentHashes},
 		limiter:            auth.NewLimiter(o.Auth.LoginMaxAttempts, o.Auth.LoginWindow),
 		keysChanged:        o.KeysChanged,
 		alerts:             o.Alerts,

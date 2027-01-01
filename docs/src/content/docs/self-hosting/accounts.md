@@ -7,7 +7,7 @@ description: Who can sign up, how long logins last, and fixing accounts from a s
 
 People join your server through [invites](/accounts/), so only those you invite get in. To let
 anyone who can reach the server create an account, for example on a private network, set
-`TRACELET_ALLOW_SIGNUP=true`.
+`TRACELET_SIGNUP_ENABLED=true`.
 
 ## Logins
 

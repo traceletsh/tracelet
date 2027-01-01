@@ -30,7 +30,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/store"
 )
 
-var testConfig = config.Digest{
+var testConfig = config.Processing{
 	Workers:         1,
 	BatchSize:       100,
 	PollInterval:    time.Hour,
@@ -533,7 +533,8 @@ func TestJanitor(t *testing.T) {
 		Store:              e.store,
 		Traces:             e.store,
 		Logs:               e.store,
-		Retention:          config.Retention{Days: 1, MaxEventsPerIssue: 100, Interval: time.Hour},
+		Retention:          config.Retention{Interval: time.Hour},
+		Errors:             config.Errors{RetentionDays: 1, MaxEventsPerIssue: 100},
 		TraceRetentionDays: 1,
 		FailedRetention:    time.Hour,
 		SourceMaps:         sourceMaps,
