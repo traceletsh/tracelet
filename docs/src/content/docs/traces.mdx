@@ -1,0 +1,32 @@
+---
+title: Traces
+description: Find out why a request was slow or failed.
+---
+
+import Screenshot from '../../components/Screenshot.astro'
+import tracesLight from '../../assets/screenshots/traces-light.png'
+import tracesDark from '../../assets/screenshots/traces-dark.png'
+import traceLight from '../../assets/screenshots/trace-light.png'
+import traceDark from '../../assets/screenshots/trace-dark.png'
+
+Use traces when a request is slow or fails, to find out which part is to blame: your code, a
+database query, or another service it called.
+
+The [Sentry SDK](/sentry-sdks/) and [OpenTelemetry](/opentelemetry/) guides send traces.
+
+## Find slow and failing requests
+
+<Screenshot light={tracesLight} dark={tracesDark} alt="The Traces page, listing requests with their duration and errors" />
+
+Start from the **Traces** page. Show the failed requests to see what is breaking, or sort by the
+slowest to find what keeps your users waiting. Search for an endpoint to look at just that one.
+
+## Find out why
+
+<Screenshot light={traceLight} dark={traceDark} alt="A failed checkout request across three services, with its error and logs" />
+
+Open a request to see where its time went and where it failed. A checkout that takes over a
+second may spend most of it waiting on a payment provider, and a failed order may come from a
+timeout two services away.
+
+From there, open the issue for the error, or read the logs the request wrote.

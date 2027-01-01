@@ -1,0 +1,41 @@
+---
+title: Crons
+description: Know when a scheduled job fails, runs too long or does not run at all.
+---
+
+import Guides from '../../generated/crons.mdx'
+import Screenshot from '../../components/Screenshot.astro'
+import cronsLight from '../../assets/screenshots/crons-light.png'
+import cronsDark from '../../assets/screenshots/crons-dark.png'
+import cronLight from '../../assets/screenshots/cron-light.png'
+import cronDark from '../../assets/screenshots/cron-dark.png'
+
+Use crons to watch the jobs that run on a schedule, such as a nightly backup or an invoice sync.
+When one fails, runs too long or does not run at all, you hear about it right away instead of
+days later.
+
+## Set up a monitor
+
+Add a monitor on the **Crons** page with the job's schedule, then have the job report each run,
+as below. Or let the job create its monitor the first time it reports.
+
+<Guides />
+
+The examples use a job named `nightly-report` that runs at 03:00 every day.
+
+## See which jobs need attention
+
+<Screenshot light={cronsLight} dark={cronsDark} alt="The Crons page, listing jobs with their schedule and recent runs" />
+
+The **Crons** page shows every job with its recent runs, so you can tell at a glance whether a
+job fails now and then or keeps failing, and when it runs next.
+
+## Find out what went wrong
+
+<Screenshot light={cronLight} dark={cronDark} alt="A failing job, with each of its runs and how long they took" />
+
+Open a job to see each run: when it started, how long it took and which release it ran. A run
+that sent a trace links to it, so you can see what the job did.
+
+When a job fails, misses its time or runs too long, it shows up as an issue and your
+[alerts](/alerts/) tell you. Mute a job while you work on it.

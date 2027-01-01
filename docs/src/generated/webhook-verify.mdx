@@ -1,0 +1,82 @@
+{/* Generated from the guides the app serves: go test ./internal/api -run TestDocs -update */}
+import { Steps, TabItem, Tabs } from '@astrojs/starlight/components'
+
+<Tabs syncKey="language">
+<TabItem label="Node.js">
+
+```javascript
+import crypto from 'node:crypto'
+
+// body is the raw request body as received, before any JSON parsing.
+export function verifyTracelet(body, header, secret, toleranceSeconds = 300) {
+  const parts = Object.fromEntries(header.split(',').map((p) => p.split('=')))
+  const t = Number(parts.t)
+  if (!t || Math.abs(Date.now() / 1000 - t) > toleranceSeconds) return false
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${parts.t}.${body}`)
+    .digest('hex')
+  const a = Buffer.from(expected)
+  const b = Buffer.from(parts.v1 ?? '')
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+import hashlib
+import hmac
+import time
+
+
+# body is the raw request body as received, before any JSON parsing.
+def verify_tracelet(body: bytes, header: str, secret: str, tolerance: int = 300):
+    parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)
+    t = parts.get("t", "")
+    if not t.isdigit() or abs(time.time() - int(t)) > tolerance:
+        return False
+    signed = t.encode() + b"." + body
+    expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts.get("v1", ""))
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// VerifyTracelet reports whether a webhook request came from Tracelet.
+// body is the raw request body as received, before any JSON parsing.
+func VerifyTracelet(body []byte, header, secret string, tolerance time.Duration) bool {
+	var ts, sig string
+	for _, part := range strings.Split(header, ",") {
+		switch k, v, _ := strings.Cut(part, "="); k {
+		case "t":
+			ts = v
+		case "v1":
+			sig = v
+		}
+	}
+	sec, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil || time.Since(time.Unix(sec, 0)).Abs() > tolerance {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(ts + "."))
+	mac.Write(body)
+	return hmac.Equal([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(sig))
+}
+```
+
+</TabItem>
+</Tabs>

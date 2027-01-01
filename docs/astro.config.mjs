@@ -15,6 +15,10 @@ export default defineConfig({
       sidebar: [
         { label: 'Start', items: ['index'] },
         {
+          label: 'Send data',
+          items: ['sentry-sdks', 'opentelemetry', 'traces', 'logs', 'crons', 'source-maps'],
+        },
+        {
           label: 'Self-hosting',
           items: [
             'self-hosting/install',

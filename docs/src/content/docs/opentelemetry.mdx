@@ -1,0 +1,35 @@
+---
+title: OpenTelemetry
+description: Send traces and logs over OTLP, by HTTP or gRPC.
+---
+
+import Guides from '../../generated/opentelemetry.mdx'
+
+Tracelet takes traces and logs over OTLP, the OpenTelemetry protocol, by HTTP or gRPC. Any
+OpenTelemetry SDK or agent can send them; no Tracelet library is needed.
+
+Exporters send a project's client key in the `x-tracelet-key` header.
+
+| Transport | Endpoint | Protocol setting |
+| --- | --- | --- |
+| HTTP | `https://tracelet.sh` | `http/protobuf` or `http/json` |
+| gRPC | `https://tracelet.sh:4317` | `grpc` |
+
+<Guides />
+
+## Services, releases and environments
+
+Tracelet reads these resource attributes:
+
+| Attribute | In Tracelet | Example |
+| --- | --- | --- |
+| `service.name` | Service | `checkout-api` |
+| `service.version` | Release | `1.4.2` |
+| `deployment.environment.name` | Environment | `production` |
+
+Set them with environment variables:
+
+```shell
+export OTEL_SERVICE_NAME=checkout-api
+export OTEL_RESOURCE_ATTRIBUTES=service.version=1.4.2,deployment.environment.name=production
+```

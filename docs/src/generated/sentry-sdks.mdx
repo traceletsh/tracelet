@@ -1,0 +1,227 @@
+{/* Generated from the guides the app serves: go test ./internal/api -run TestDocs -update */}
+import { Steps, TabItem, Tabs } from '@astrojs/starlight/components'
+
+<Tabs syncKey="sdk">
+<TabItem label="JavaScript">
+
+<Steps>
+
+1. **Install the SDK**
+
+   ```shell
+   npm install @sentry/browser
+   ```
+
+2. **Initialize it**
+
+   Do this as early as possible when your app starts. Page loads, navigations and fetch calls are traced. A sample rate of 1.0 traces every request; lower it to trace a share of them.
+
+   ```javascript
+   import * as Sentry from "@sentry/browser";
+
+   Sentry.init({
+     dsn: "https://<key>@tracelet.sh/<project id>",
+     integrations: [Sentry.browserTracingIntegration()],
+     tracesSampleRate: 1.0,
+   });
+   ```
+
+3. **Send a test error**
+
+   ```javascript
+   Sentry.captureException(new Error("Hello from Tracelet"));
+   ```
+
+4. **Trace your own code**
+
+   Wrap work that requests are not timed by, such as a slow function or a background job, in a span.
+
+   ```javascript
+   await Sentry.startSpan({ name: "render chart" }, async () => {
+     await renderChart();
+   });
+   ```
+
+</Steps>
+
+[SDK documentation](https://docs.sentry.io/platforms/javascript/)
+
+</TabItem>
+<TabItem label="Node.js">
+
+<Steps>
+
+1. **Install the SDK**
+
+   ```shell
+   npm install @sentry/node
+   ```
+
+2. **Create instrument.js**
+
+   Incoming requests, outgoing HTTP calls and database queries are traced. A sample rate of 1.0 traces every request; lower it to trace a share of them.
+
+   ```javascript
+   const Sentry = require("@sentry/node");
+
+   Sentry.init({
+     dsn: "https://<key>@tracelet.sh/<project id>",
+     tracesSampleRate: 1.0,
+   });
+   ```
+
+3. **Load it first**
+
+   Require it before any other module. With ES modules, start Node with --import ./instrument.mjs instead.
+
+   ```javascript
+   require("./instrument.js");
+   ```
+
+4. **Send a test error**
+
+   ```javascript
+   Sentry.captureException(new Error("Hello from Tracelet"));
+   ```
+
+5. **Trace your own code**
+
+   Wrap work that requests are not timed by, such as a slow function or a background job, in a span.
+
+   ```javascript
+   await Sentry.startSpan({ name: "send invoices" }, async () => {
+     await sendInvoices();
+   });
+   ```
+
+</Steps>
+
+[SDK documentation](https://docs.sentry.io/platforms/javascript/guides/node/)
+
+</TabItem>
+<TabItem label="Python">
+
+<Steps>
+
+1. **Install the SDK**
+
+   ```shell
+   pip install sentry-sdk
+   ```
+
+2. **Initialize it**
+
+   Do this as early as possible when your app starts. Requests to Django, Flask, FastAPI and other frameworks are traced, with their database queries and outgoing HTTP calls. A sample rate of 1.0 traces every request; lower it to trace a share of them.
+
+   ```python
+   import sentry_sdk
+
+   sentry_sdk.init(
+       dsn="https://<key>@tracelet.sh/<project id>",
+       traces_sample_rate=1.0,
+   )
+   ```
+
+3. **Send a test error**
+
+   ```python
+   division_by_zero = 1 / 0
+   ```
+
+4. **Trace your own code**
+
+   Wrap work that requests are not timed by, such as a slow function or a background job, in a span.
+
+   ```python
+   with sentry_sdk.start_span(name="send invoices"):
+       send_invoices()
+   ```
+
+</Steps>
+
+[SDK documentation](https://docs.sentry.io/platforms/python/)
+
+</TabItem>
+<TabItem label="Go">
+
+<Steps>
+
+1. **Install the SDK**
+
+   ```shell
+   go get github.com/getsentry/sentry-go
+   ```
+
+2. **Initialize it**
+
+   Flush before the program exits so buffered events are sent. A sample rate of 1.0 traces every request; lower it to trace a share of them.
+
+   ```go
+   import (
+   	"errors"
+   	"log"
+   	"time"
+
+   	"github.com/getsentry/sentry-go"
+   )
+
+   func main() {
+   	err := sentry.Init(sentry.ClientOptions{
+   		Dsn:              "https://<key>@tracelet.sh/<project id>",
+   		EnableTracing:    true,
+   		TracesSampleRate: 1.0,
+   	})
+   	if err != nil {
+   		log.Fatalf("sentry.Init: %s", err)
+   	}
+   	defer sentry.Flush(2 * time.Second)
+   }
+   ```
+
+3. **Trace requests**
+
+   ```go
+   import sentryhttp "github.com/getsentry/sentry-go/http"
+
+   http.ListenAndServe(":8080", sentryhttp.New(sentryhttp.Options{}).Handle(mux))
+   ```
+
+4. **Send a test error**
+
+   ```go
+   sentry.CaptureException(errors.New("hello from Tracelet"))
+   ```
+
+5. **Trace your own code**
+
+   Wrap work that requests are not timed by, such as a slow function or a background job, in a span.
+
+   ```go
+   span := sentry.StartSpan(ctx, "send invoices")
+   sendInvoices(span.Context())
+   span.Finish()
+   ```
+
+</Steps>
+
+[SDK documentation](https://docs.sentry.io/platforms/go/)
+
+</TabItem>
+<TabItem label="Other">
+
+<Steps>
+
+1. **Use any Sentry SDK**
+
+   Install the SDK for your language and pass it this DSN, usually in its init call or the SENTRY_DSN environment variable. Set its traces sample rate to send traces too.
+
+   ```shell
+   SENTRY_DSN=https://<key>@tracelet.sh/<project id>
+   ```
+
+</Steps>
+
+[SDK documentation](https://docs.sentry.io/platforms/)
+
+</TabItem>
+</Tabs>

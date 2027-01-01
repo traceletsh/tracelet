@@ -1,0 +1,78 @@
+{/* Generated from the guides the app serves: go test ./internal/api -run TestDocs -update */}
+import { Steps, TabItem, Tabs } from '@astrojs/starlight/components'
+
+<Tabs syncKey="uploader">
+<TabItem label="Sentry Vite plugin">
+
+<Steps>
+
+1. **Install Sentry's Vite plugin**
+
+   ```shell
+   npm install --save-dev @sentry/vite-plugin
+   ```
+
+2. **Add it to your Vite config**
+
+   It uploads the source maps of every production build, and tags the built files so events find them.
+
+   ```javascript
+   import { sentryVitePlugin } from '@sentry/vite-plugin'
+   import { defineConfig } from 'vite'
+
+   export default defineConfig({
+     build: { sourcemap: true },
+     plugins: [
+       sentryVitePlugin({
+         url: 'https://tracelet.sh',
+         org: '<organization>',
+         project: '<project>',
+         authToken: process.env.SENTRY_AUTH_TOKEN,
+       }),
+     ],
+   })
+   ```
+
+3. **Build with a token**
+
+   Use an organization token; in CI, keep it in a secret.
+
+   ```shell
+   SENTRY_AUTH_TOKEN=<your token> npm run build
+   ```
+
+</Steps>
+
+</TabItem>
+<TabItem label="sentry-cli">
+
+<Steps>
+
+1. **Point sentry-cli at Tracelet**
+
+   Use an organization token; in CI, keep it in a secret.
+
+   ```shell
+   export SENTRY_URL=https://tracelet.sh
+   export SENTRY_ORG=<organization>
+   export SENTRY_AUTH_TOKEN=<your token>
+   ```
+
+2. **Tag the built files**
+
+   Run it after the build, then deploy the files it changed, so events can name the source map they need.
+
+   ```shell
+   npx @sentry/cli sourcemaps inject ./dist
+   ```
+
+3. **Upload the source maps**
+
+   ```shell
+   npx @sentry/cli sourcemaps upload --project <project> ./dist
+   ```
+
+</Steps>
+
+</TabItem>
+</Tabs>

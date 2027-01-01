@@ -1,0 +1,273 @@
+{/* Generated from the guides the app serves: go test ./internal/api -run TestDocs -update */}
+import { Steps, TabItem, Tabs } from '@astrojs/starlight/components'
+
+<Tabs syncKey="otel-language">
+<TabItem label="Python">
+
+<Steps>
+
+1. **Install the OpenTelemetry distro**
+
+   The bootstrap step adds instrumentation for the libraries the app uses, such as Flask, Django or requests.
+
+   ```shell
+   pip install opentelemetry-distro opentelemetry-exporter-otlp
+   opentelemetry-bootstrap -a install
+   ```
+
+2. **Point the exporter at Tracelet**
+
+   Release and environment come from service.version and deployment.environment.name.
+
+   ```shell
+   export OTEL_SERVICE_NAME=my-service
+   export OTEL_EXPORTER_OTLP_ENDPOINT=https://tracelet.sh
+   export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+   export OTEL_EXPORTER_OTLP_HEADERS=x-tracelet-key=<client key>
+   export OTEL_RESOURCE_ATTRIBUTES=service.version=1.0.0,deployment.environment.name=production
+   ```
+
+3. **Run the app instrumented**
+
+   Requests, database queries and outgoing HTTP calls are traced; an exception raised in a request becomes an issue.
+
+   ```shell
+   opentelemetry-instrument python app.py
+   ```
+
+4. **Trace your own code**
+
+   Wrap work that requests are not timed by, such as a slow function or a background job, in a span.
+
+   ```python
+   from opentelemetry import trace
+
+   tracer = trace.get_tracer(__name__)
+
+   with tracer.start_as_current_span("send invoices"):
+       send_invoices()
+   ```
+
+5. **Send logs**
+
+   Records from the logging module are sent with no other change; log.exception and error records with exc_info become issues. Python only logs WARNING and up unless the app sets a level.
+
+   ```python
+   logging.basicConfig(level=logging.INFO)
+   ```
+
+</Steps>
+
+</TabItem>
+<TabItem label="Node.js">
+
+<Steps>
+
+1. **Install the OpenTelemetry SDK**
+
+   ```shell
+   npm install @opentelemetry/api @opentelemetry/sdk-node @opentelemetry/auto-instrumentations-node
+   ```
+
+2. **Point the exporter at Tracelet**
+
+   Release and environment come from service.version and deployment.environment.name.
+
+   ```shell
+   export OTEL_SERVICE_NAME=my-service
+   export OTEL_EXPORTER_OTLP_ENDPOINT=https://tracelet.sh
+   export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+   export OTEL_EXPORTER_OTLP_HEADERS=x-tracelet-key=<client key>
+   export OTEL_RESOURCE_ATTRIBUTES=service.version=1.0.0,deployment.environment.name=production
+   ```
+
+3. **Run the app instrumented**
+
+   The register module starts the SDK before the app loads, so HTTP servers, clients and databases are traced; an error thrown in a request becomes an issue.
+
+   ```shell
+   node --require @opentelemetry/auto-instrumentations-node/register app.js
+   ```
+
+4. **Trace your own code**
+
+   Wrap work that requests are not timed by, such as a slow function or a background job, in a span.
+
+   ```javascript
+   const { trace } = require("@opentelemetry/api");
+
+   const tracer = trace.getTracer("app");
+
+   await tracer.startActiveSpan("send invoices", async (span) => {
+     try {
+       await sendInvoices();
+     } finally {
+       span.end();
+     }
+   });
+   ```
+
+5. **Send logs**
+
+   Records from pino are sent, linked to the request's trace; an error logged as err becomes an issue. Winston needs @opentelemetry/winston-transport installed; console output is not sent.
+
+   ```javascript
+   const logger = require("pino")();
+
+   logger.info({ orderId: 1007 }, "order placed");
+   logger.error({ err }, "charge failed");
+   ```
+
+</Steps>
+
+</TabItem>
+<TabItem label="Java">
+
+<Steps>
+
+1. **Download the OpenTelemetry Java agent**
+
+   ```shell
+   curl -LO https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/latest/download/opentelemetry-javaagent.jar
+   ```
+
+2. **Point the exporter at Tracelet**
+
+   Release and environment come from service.version and deployment.environment.name.
+
+   ```shell
+   export OTEL_SERVICE_NAME=my-service
+   export OTEL_EXPORTER_OTLP_ENDPOINT=https://tracelet.sh
+   export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+   export OTEL_EXPORTER_OTLP_HEADERS=x-tracelet-key=<client key>
+   export OTEL_RESOURCE_ATTRIBUTES=service.version=1.0.0,deployment.environment.name=production
+   ```
+
+3. **Run the app with the agent**
+
+   Requests, database queries and outgoing HTTP calls are traced, and records from java.util.logging, Logback and Log4j are sent. An exception thrown in a request, or logged as an error, becomes an issue.
+
+   ```shell
+   java -javaagent:opentelemetry-javaagent.jar -jar app.jar
+   ```
+
+4. **Trace your own code**
+
+   Add io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations to the build, then annotate methods that requests are not timed by, such as a slow function or a background job.
+
+   ```java
+   import io.opentelemetry.instrumentation.annotations.WithSpan;
+
+   @WithSpan
+   void sendInvoices() {
+       // ...
+   }
+   ```
+
+</Steps>
+
+</TabItem>
+<TabItem label="Go">
+
+<Steps>
+
+1. **Add the OpenTelemetry SDK**
+
+   ```shell
+   go get go.opentelemetry.io/otel go.opentelemetry.io/otel/sdk \
+     go.opentelemetry.io/contrib/exporters/autoexport \
+     go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp \
+     github.com/XSAM/otelsql
+   ```
+
+2. **Point the exporter at Tracelet**
+
+   Release and environment come from service.version and deployment.environment.name.
+
+   ```shell
+   export OTEL_SERVICE_NAME=my-service
+   export OTEL_EXPORTER_OTLP_ENDPOINT=https://tracelet.sh
+   export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+   export OTEL_EXPORTER_OTLP_HEADERS=x-tracelet-key=<client key>
+   export OTEL_RESOURCE_ATTRIBUTES=service.version=1.0.0,deployment.environment.name=production
+   ```
+
+3. **Set up tracing in main**
+
+   The exporter reads the variables above.
+
+   ```go
+   exporter, err := autoexport.NewSpanExporter(ctx)
+   if err != nil {
+   	log.Fatal(err)
+   }
+   tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exporter))
+   defer tp.Shutdown(ctx)
+   otel.SetTracerProvider(tp)
+   otel.SetTextMapPropagator(propagation.TraceContext{})
+
+   http.ListenAndServe(":8080", otelhttp.NewHandler(mux, "server"))
+   ```
+
+4. **Trace outgoing calls and database queries**
+
+   Pass the request's context to each call, so it joins the request's trace.
+
+   ```go
+   client := &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}
+   req, err := http.NewRequestWithContext(ctx, "GET", "https://api.example.com/rates", nil)
+   resp, err := client.Do(req)
+
+   db, err := otelsql.Open("postgres", databaseURL)
+   rows, err := db.QueryContext(ctx, "SELECT id FROM orders")
+   ```
+
+5. **Trace your own code**
+
+   Wrap work that requests are not timed by, such as a slow function or a background job, in a span.
+
+   ```go
+   ctx, span := otel.Tracer("app").Start(ctx, "send invoices")
+   defer span.End()
+   sendInvoices(ctx)
+   ```
+
+6. **Record errors with their stack**
+
+   Go records no stack by default; with one, errors group by where they happened.
+
+   ```go
+   span := trace.SpanFromContext(ctx)
+   span.RecordError(err, trace.WithStackTrace(true))
+   span.SetStatus(codes.Error, err.Error())
+   ```
+
+7. **Add the slog bridge**
+
+   ```shell
+   go get go.opentelemetry.io/otel/sdk/log go.opentelemetry.io/otel/log/global \
+     go.opentelemetry.io/contrib/bridges/otelslog
+   ```
+
+8. **Send logs with slog**
+
+   Pass the request's context, so each record links to its trace. An error-level record with an error under the error key becomes an issue.
+
+   ```go
+   logExporter, err := autoexport.NewLogExporter(ctx)
+   if err != nil {
+   	log.Fatal(err)
+   }
+   lp := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewBatchProcessor(logExporter)))
+   defer lp.Shutdown(ctx)
+   global.SetLoggerProvider(lp)
+   slog.SetDefault(otelslog.NewLogger("app"))
+
+   slog.InfoContext(ctx, "order placed", "order", 1007)
+   slog.ErrorContext(ctx, "charge failed", "error", err)
+   ```
+
+</Steps>
+
+</TabItem>
+</Tabs>

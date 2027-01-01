@@ -1,0 +1,22 @@
+---
+title: Sentry SDKs
+description: Send errors, traces, logs and more from the official Sentry SDKs.
+---
+
+import Guides from '../../generated/sentry-sdks.mdx'
+
+Tracelet speaks the protocol of the official Sentry SDKs. An app that already uses one only needs
+a new DSN.
+
+<Guides />
+
+## What Tracelet keeps
+
+| Sent by the SDK | In Tracelet |
+| --- | --- |
+| Errors and messages | Issues |
+| Transactions and spans | [Traces](/traces/) |
+| Logs | [Logs](/logs/) |
+| Sessions | Release health |
+| Check-ins | [Crons](/crons/) |
+

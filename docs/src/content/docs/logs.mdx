@@ -1,0 +1,40 @@
+---
+title: Logs
+description: See what your services were doing around a problem, and what they keep saying.
+---
+
+import Guides from '../../generated/logs.mdx'
+import Screenshot from '../../components/Screenshot.astro'
+import logsLight from '../../assets/screenshots/logs-light.png'
+import logsDark from '../../assets/screenshots/logs-dark.png'
+import patternsLight from '../../assets/screenshots/patterns-light.png'
+import patternsDark from '../../assets/screenshots/patterns-dark.png'
+
+Use logs to see what your services were doing around a problem, and to notice what they keep
+saying.
+
+Send logs with a Sentry SDK, as below, or with [OpenTelemetry](/opentelemetry/).
+
+<Guides />
+
+## Investigate a problem
+
+<Screenshot light={logsLight} dark={logsDark} alt="The Logs page, with a chart of errors and warnings over time and the latest log lines" />
+
+Narrow logs to the service and time around a problem, then search for what you know: an order
+number, a user, or words from the message. The chart shows when errors and warnings picked up.
+
+A line written during a request links to its [trace](/traces/), so you can see what else that
+request did.
+
+## Find what keeps repeating
+
+<Screenshot light={patternsLight} dark={patternsDark} alt="Log patterns, each with its count and how often it happened over time" />
+
+**Patterns** shows what your services log most, and when. Use it to find a warning that keeps
+coming back, cut logging nobody reads, or spot a message that started after a release. Select one
+to see its lines.
+
+## Watch live
+
+**Follow** shows new lines as they arrive, which helps while you deploy or reproduce a bug.

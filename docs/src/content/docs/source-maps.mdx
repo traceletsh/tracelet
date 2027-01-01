@@ -1,0 +1,41 @@
+---
+title: Source maps
+description: See your own code in stack traces from minified JavaScript.
+---
+
+import Guides from '../../generated/source-maps.mdx'
+import Screenshot from '../../components/Screenshot.astro'
+import issueLight from '../../assets/screenshots/sourcemap-issue-light.png'
+import issueDark from '../../assets/screenshots/sourcemap-issue-dark.png'
+import bundlesLight from '../../assets/screenshots/sourcemaps-light.png'
+import bundlesDark from '../../assets/screenshots/sourcemaps-dark.png'
+
+Your production JavaScript is minified, so an error from the browser points at line 1 of a file
+like `index-DxmeD19W.js`. Upload your build's source maps, and the same error points at the file,
+function and line you wrote.
+
+## Upload source maps
+
+Add the upload to your build, so every release you ship has its source maps in Tracelet. Use
+Sentry's Vite plugin or `sentry-cli`, with an [organization token](/api-tokens/).
+
+<Guides />
+
+## Read the error as you wrote it
+
+<Screenshot light={issueLight} dark={issueDark} alt="An issue showing the failing line of the original source and a stack trace with original file names" />
+
+The issue shows the line that threw in your original source, and the stack trace lists your own
+files and functions, marked **Your code**. Switch to **Minified** to see the frames as the
+browser reported them.
+
+If a frame still shows minified code, hover its label to see why. Usually that release was built
+without uploading, or the files you deployed are not the ones you uploaded.
+
+## Manage uploads
+
+<Screenshot light={bundlesLight} dark={bundlesDark} alt="A project's Source maps tab, listing uploaded bundles by release" />
+
+A project's **Source maps** tab lists what was uploaded for each release and when it was last
+used. Uploads that go unused are deleted after a while, and you can delete one yourself, for
+example after uploading the wrong build.

@@ -1,0 +1,109 @@
+{/* Generated from the guides the app serves: go test ./internal/api -run TestDocs -update */}
+import { Steps, TabItem, Tabs } from '@astrojs/starlight/components'
+
+<Tabs syncKey="sdk">
+<TabItem label="Python">
+
+<Steps>
+
+1. **Install the Sentry SDK**
+
+   ```shell
+   pip install sentry-sdk
+   ```
+
+2. **Turn logs on**
+
+   Records from the logging module are sent too, from INFO up.
+
+   ```python
+   import logging
+   import sentry_sdk
+
+   sentry_sdk.init(dsn="https://<key>@tracelet.sh/<project id>", enable_logs=True)
+
+   sentry_sdk.logger.info("Order {order_id} placed", order_id=42)
+   logging.getLogger(__name__).warning("Stock low")
+   ```
+
+</Steps>
+
+</TabItem>
+<TabItem label="Node.js">
+
+<Steps>
+
+1. **Install the Sentry SDK**
+
+   ```shell
+   npm install @sentry/node
+   ```
+
+2. **Turn logs on**
+
+   The console integration sends console.log, warn and error calls too.
+
+   ```javascript
+   import * as Sentry from "@sentry/node";
+
+   Sentry.init({
+     dsn: "https://<key>@tracelet.sh/<project id>",
+     enableLogs: true,
+     integrations: [Sentry.consoleLoggingIntegration({ levels: ["log", "warn", "error"] })],
+   });
+
+   Sentry.logger.info(Sentry.logger.fmt`Order ${orderId} placed`, { plan: "pro" });
+   ```
+
+</Steps>
+
+</TabItem>
+<TabItem label="Browser">
+
+<Steps>
+
+1. **Install the Sentry SDK**
+
+   ```shell
+   npm install @sentry/browser
+   ```
+
+2. **Turn logs on**
+
+   ```javascript
+   import * as Sentry from "@sentry/browser";
+
+   Sentry.init({ dsn: "https://<key>@tracelet.sh/<project id>", enableLogs: true });
+
+   Sentry.logger.warn("Checkout took too long", { step: "payment" });
+   ```
+
+</Steps>
+
+</TabItem>
+<TabItem label="Go">
+
+<Steps>
+
+1. **Install the Sentry SDK**
+
+   ```shell
+   go get github.com/getsentry/sentry-go
+   ```
+
+2. **Send logs**
+
+   Pass the request's context, so each record links to its trace.
+
+   ```go
+   sentry.Init(sentry.ClientOptions{Dsn: "https://<key>@tracelet.sh/<project id>"})
+   defer sentry.Flush(2 * time.Second)
+
+   logger := sentry.NewLogger(ctx)
+   logger.Info().String("queue", "emails").Emitf("processed %d jobs", n)
+   ```
+
+</Steps>
+
+</TabItem>
+</Tabs>
