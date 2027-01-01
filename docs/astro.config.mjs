@@ -14,6 +14,15 @@ export default defineConfig({
       customCss: ['./src/styles/theme.css'],
       sidebar: [
         { label: 'Start', items: ['index'] },
+        {
+          label: 'Self-hosting',
+          items: [
+            'self-hosting/install',
+            'self-hosting/configuration',
+            'self-hosting/accounts',
+            'self-hosting/upgrading',
+          ],
+        },
       ],
     }),
   ],
