@@ -5,14 +5,7 @@ import { useOrganization } from '@/components/organization-context'
 import { PlatformIcon } from '@/components/platform-icon'
 import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -38,11 +31,11 @@ type Kind = 'crontab' | 'interval' | 'none'
 // schedule in a check-in overrides what is set here.
 export function MonitorForm({
   monitor,
-  onClose,
+  onCancel,
   onSaved,
 }: {
   monitor?: Monitor
-  onClose: () => void
+  onCancel: () => void
   onSaved: (m: Monitor) => void
 }) {
   const org = useOrganization()
@@ -82,25 +75,19 @@ export function MonitorForm({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            submit(e.currentTarget)
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{monitor ? `Edit ${monitor.name}` : 'Add a cron monitor'}</DialogTitle>
-            {!monitor && (
-              <DialogDescription>
-                Jobs that check in with a new slug get a monitor on their own; add one here to be
-                alerted before the first run.
-              </DialogDescription>
-            )}
-          </DialogHeader>
-          <FormError error={save.error} />
+    <form
+      className="grid gap-6"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit(e.currentTarget)
+      }}
+    >
+      <FormError error={save.error} />
+      <Card>
+        <CardHeader>
+          <CardTitle>Job</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
           {!monitor && (
             <div className="grid gap-2">
               <Label htmlFor="monitor-project">Project</Label>
@@ -125,29 +112,37 @@ export function MonitorForm({
               )}
             </div>
           )}
-          <Field
-            name="name"
-            label="Name"
-            placeholder="Nightly backup"
-            defaultValue={monitor?.name}
-            maxLength={64}
-            required
-            autoFocus
-            error={save.error}
-          />
-          {!monitor && (
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              name="slug"
-              label="Slug"
-              placeholder="From the name"
-              hint="What the job sends as its monitor slug."
-              maxLength={50}
+              name="name"
+              label="Name"
+              placeholder="Nightly backup"
+              defaultValue={monitor?.name}
+              maxLength={64}
+              required
+              autoFocus
               error={save.error}
             />
-          )}
+            {!monitor && (
+              <Field
+                name="slug"
+                label="Slug"
+                placeholder="From the name"
+                hint="What the job sends as its monitor slug."
+                maxLength={50}
+                error={save.error}
+              />
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>Schedule</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
           <div className="grid gap-2">
-            <Label>Schedule</Label>
             <Segmented
               label="Schedule"
               value={kind}
@@ -157,7 +152,7 @@ export function MonitorForm({
                 { value: 'interval', label: 'Interval' },
                 { value: 'none', label: 'None' },
               ]}
-              className="w-full [&>*]:flex-1"
+              className="w-full sm:w-auto sm:justify-self-start [&>*]:flex-1"
             />
             {kind === 'none' && (
               <p className="text-sm text-muted-foreground">
@@ -168,106 +163,113 @@ export function MonitorForm({
               <p className="text-sm text-destructive">{fieldError('schedule')}</p>
             )}
           </div>
-          {kind === 'crontab' && (
-            <Field
-              name="crontab"
-              label="Crontab"
-              placeholder="0 3 * * *"
-              defaultValue={monitor?.schedule?.crontab}
-              className="font-mono"
-              required
-            />
-          )}
-          {kind === 'interval' && (
-            <div className="grid grid-cols-2 gap-3">
+          {kind !== 'none' && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {kind === 'crontab' ? (
+                <Field
+                  name="crontab"
+                  label="Crontab"
+                  placeholder="0 3 * * *"
+                  defaultValue={monitor?.schedule?.crontab}
+                  className="font-mono"
+                  required
+                />
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <Field
+                    name="every"
+                    label="Every"
+                    type="number"
+                    min={1}
+                    max={1000}
+                    defaultValue={monitor?.schedule?.every ?? 1}
+                    required
+                  />
+                  <div className="grid content-start gap-2">
+                    <Label htmlFor="monitor-unit">Unit</Label>
+                    <Select value={unit} onValueChange={(v) => setUnit(v as IntervalUnit)}>
+                      <SelectTrigger id="monitor-unit" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {units.map((u) => (
+                          <SelectItem key={u} value={u}>
+                            {u[0].toUpperCase() + u.slice(1)}s
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
               <Field
-                name="every"
-                label="Every"
-                type="number"
-                min={1}
-                max={1000}
-                defaultValue={monitor?.schedule?.every ?? 1}
-                required
+                name="timezone"
+                label="Timezone"
+                placeholder="UTC"
+                defaultValue={monitor?.schedule?.timezone ?? 'UTC'}
+                hint="An IANA name, such as Europe/Amsterdam."
               />
-              <div className="grid content-start gap-2">
-                <Label htmlFor="monitor-unit">Unit</Label>
-                <Select value={unit} onValueChange={(v) => setUnit(v as IntervalUnit)}>
-                  <SelectTrigger id="monitor-unit" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {units.map((u) => (
-                      <SelectItem key={u} value={u}>
-                        {u[0].toUpperCase() + u.slice(1)}s
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
             </div>
           )}
-          {kind !== 'none' && (
-            <Field
-              name="timezone"
-              label="Timezone"
-              placeholder="UTC"
-              defaultValue={monitor?.schedule?.timezone ?? 'UTC'}
-              hint="An IANA name, such as Europe/Amsterdam."
-            />
-          )}
+        </CardContent>
+      </Card>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field
-              name="margin"
-              label="Late after (minutes)"
-              type="number"
-              min={1}
-              max={1440}
-              defaultValue={monitor?.margin ?? 1}
-              required
-              error={save.error}
-            />
-            <Field
-              name="max_runtime"
-              label="Time out after (minutes)"
-              type="number"
-              min={1}
-              max={1440}
-              defaultValue={monitor?.max_runtime ?? 30}
-              required
-              error={save.error}
-            />
-            <Field
-              name="failure_threshold"
-              label="Alert after failures"
-              type="number"
-              min={1}
-              max={720}
-              defaultValue={monitor?.failure_threshold ?? 1}
-              required
-              error={save.error}
-            />
-            <Field
-              name="recovery_threshold"
-              label="Recover after successes"
-              type="number"
-              min={1}
-              max={720}
-              defaultValue={monitor?.recovery_threshold ?? 1}
-              required
-              error={save.error}
-            />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={save.isPending}>
-              {monitor ? 'Save' : 'Add monitor'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <Card>
+        <CardHeader>
+          <CardTitle>Late and failing</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <Field
+            name="margin"
+            label="Late after (minutes)"
+            type="number"
+            min={1}
+            max={1440}
+            defaultValue={monitor?.margin ?? 1}
+            required
+            error={save.error}
+          />
+          <Field
+            name="max_runtime"
+            label="Time out after (minutes)"
+            type="number"
+            min={1}
+            max={1440}
+            defaultValue={monitor?.max_runtime ?? 30}
+            required
+            error={save.error}
+          />
+          <Field
+            name="failure_threshold"
+            label="Alert after failures in a row"
+            type="number"
+            min={1}
+            max={720}
+            defaultValue={monitor?.failure_threshold ?? 1}
+            required
+            error={save.error}
+          />
+          <Field
+            name="recovery_threshold"
+            label="Recover after successes in a row"
+            type="number"
+            min={1}
+            max={720}
+            defaultValue={monitor?.recovery_threshold ?? 1}
+            required
+            error={save.error}
+          />
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={save.isPending}>
+          {monitor ? 'Save' : 'Add monitor'}
+        </Button>
+      </div>
+    </form>
   )
 }

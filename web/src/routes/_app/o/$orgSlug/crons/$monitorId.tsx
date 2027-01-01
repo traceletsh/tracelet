@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { MonitorName } from '@/components/breadcrumbs'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { MonitorForm } from '@/components/crons/monitor-form'
 import { MonitorStateBadge, RunStatusLabel, RunTimeline } from '@/components/crons/run-status'
 import { EmptyNote } from '@/components/empty-state'
 import { FormError } from '@/components/form'
@@ -61,7 +60,6 @@ function MonitorPage() {
   const navigate = useNavigate({ from: Route.fullPath })
   const queryClient = useQueryClient()
   const monitor = useQuery(monitorQuery(org.slug, monitorId))
-  const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: monitorsQueryKey(org.slug) })
 
@@ -119,9 +117,14 @@ function MonitorPage() {
           </Button>
           {manager && (
             <>
-              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                <Pencil />
-                Edit
+              <Button size="sm" variant="outline" asChild>
+                <Link
+                  to="/o/$orgSlug/crons/$monitorId/edit"
+                  params={{ orgSlug: org.slug, monitorId }}
+                >
+                  <Pencil />
+                  Edit
+                </Link>
               </Button>
               <Button
                 size="icon"
@@ -153,17 +156,6 @@ function MonitorPage() {
 
       <SetupCard monitorId={monitorId} empty={!env} />
 
-      {editing && (
-        <MonitorForm
-          monitor={m}
-          onClose={() => setEditing(false)}
-          onSaved={() => {
-            setEditing(false)
-            toast.success('Monitor saved.')
-            void refresh()
-          }}
-        />
-      )}
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}

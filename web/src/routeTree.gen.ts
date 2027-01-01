@@ -21,6 +21,7 @@ import { Route as AppOOrgSlugIndexRouteImport } from './routes/_app/o/$orgSlug/i
 import { Route as AppOOrgSlugSettingsRouteImport } from './routes/_app/o/$orgSlug/settings'
 import { Route as AppOOrgSlugCronsIndexRouteImport } from './routes/_app/o/$orgSlug/crons/index'
 import { Route as AppOOrgSlugCronsMonitorIdRouteImport } from './routes/_app/o/$orgSlug/crons/$monitorId'
+import { Route as AppOOrgSlugCronsNewRouteImport } from './routes/_app/o/$orgSlug/crons/new'
 import { Route as AppOOrgSlugIssuesIndexRouteImport } from './routes/_app/o/$orgSlug/issues/index'
 import { Route as AppOOrgSlugIssuesIssueIdRouteImport } from './routes/_app/o/$orgSlug/issues/$issueId'
 import { Route as AppOOrgSlugLogsIndexRouteImport } from './routes/_app/o/$orgSlug/logs/index'
@@ -38,6 +39,7 @@ import { Route as AppOOrgSlugTracesTraceIdRouteImport } from './routes/_app/o/$o
 import { Route as AppOOrgSlugUptimeIndexRouteImport } from './routes/_app/o/$orgSlug/uptime/index'
 import { Route as AppOOrgSlugUptimeCheckIdRouteImport } from './routes/_app/o/$orgSlug/uptime/$checkId'
 import { Route as AppOOrgSlugUptimeNewRouteImport } from './routes/_app/o/$orgSlug/uptime/new'
+import { Route as AppOOrgSlugCronsMonitorIdEditRouteImport } from './routes/_app/o/$orgSlug/crons/$monitorId_.edit'
 import { Route as AppOOrgSlugProjectsProjectSlugIndexRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/index'
 import { Route as AppOOrgSlugProjectsProjectSlugSettingsRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/settings'
 import { Route as AppOOrgSlugProjectsProjectSlugSetupRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/setup'
@@ -105,6 +107,11 @@ const AppOOrgSlugCronsMonitorIdRoute =
     path: '/crons/$monitorId',
     getParentRoute: () => AppOOrgSlugRoute,
   } as any)
+const AppOOrgSlugCronsNewRoute = AppOOrgSlugCronsNewRouteImport.update({
+  id: '/crons/new',
+  path: '/crons/new',
+  getParentRoute: () => AppOOrgSlugRoute,
+} as any)
 const AppOOrgSlugIssuesIndexRoute = AppOOrgSlugIssuesIndexRouteImport.update({
   id: '/issues/',
   path: '/issues/',
@@ -202,6 +209,12 @@ const AppOOrgSlugUptimeNewRoute = AppOOrgSlugUptimeNewRouteImport.update({
   path: '/uptime/new',
   getParentRoute: () => AppOOrgSlugRoute,
 } as any)
+const AppOOrgSlugCronsMonitorIdEditRoute =
+  AppOOrgSlugCronsMonitorIdEditRouteImport.update({
+    id: '/crons/$monitorId_/edit',
+    path: '/crons/$monitorId/edit',
+    getParentRoute: () => AppOOrgSlugRoute,
+  } as any)
 const AppOOrgSlugProjectsProjectSlugIndexRoute =
   AppOOrgSlugProjectsProjectSlugIndexRouteImport.update({
     id: '/',
@@ -250,6 +263,7 @@ export interface FileRoutesByFullPath {
   '/o/$orgSlug/settings': typeof AppOOrgSlugSettingsRouteWithChildren
   '/o/$orgSlug/': typeof AppOOrgSlugIndexRoute
   '/o/$orgSlug/crons/$monitorId': typeof AppOOrgSlugCronsMonitorIdRoute
+  '/o/$orgSlug/crons/new': typeof AppOOrgSlugCronsNewRoute
   '/o/$orgSlug/issues/$issueId': typeof AppOOrgSlugIssuesIssueIdRoute
   '/o/$orgSlug/projects/$projectSlug': typeof AppOOrgSlugProjectsProjectSlugRouteWithChildren
   '/o/$orgSlug/settings/alerts': typeof AppOOrgSlugSettingsAlertsRoute
@@ -268,6 +282,7 @@ export interface FileRoutesByFullPath {
   '/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
   '/o/$orgSlug/traces/': typeof AppOOrgSlugTracesIndexRoute
   '/o/$orgSlug/uptime/': typeof AppOOrgSlugUptimeIndexRoute
+  '/o/$orgSlug/crons/$monitorId/edit': typeof AppOOrgSlugCronsMonitorIdEditRoute
   '/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
   '/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/o/$orgSlug/projects/$projectSlug/sourcemaps': typeof AppOOrgSlugProjectsProjectSlugSourcemapsRoute
@@ -284,6 +299,7 @@ export interface FileRoutesByTo {
   '/organizations/new': typeof AppOrganizationsNewRoute
   '/o/$orgSlug': typeof AppOOrgSlugIndexRoute
   '/o/$orgSlug/crons/$monitorId': typeof AppOOrgSlugCronsMonitorIdRoute
+  '/o/$orgSlug/crons/new': typeof AppOOrgSlugCronsNewRoute
   '/o/$orgSlug/issues/$issueId': typeof AppOOrgSlugIssuesIssueIdRoute
   '/o/$orgSlug/settings/alerts': typeof AppOOrgSlugSettingsAlertsRoute
   '/o/$orgSlug/settings/appearance': typeof AppOOrgSlugSettingsAppearanceRoute
@@ -301,6 +317,7 @@ export interface FileRoutesByTo {
   '/o/$orgSlug/settings': typeof AppOOrgSlugSettingsIndexRoute
   '/o/$orgSlug/traces': typeof AppOOrgSlugTracesIndexRoute
   '/o/$orgSlug/uptime': typeof AppOOrgSlugUptimeIndexRoute
+  '/o/$orgSlug/crons/$monitorId/edit': typeof AppOOrgSlugCronsMonitorIdEditRoute
   '/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
   '/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/o/$orgSlug/projects/$projectSlug/sourcemaps': typeof AppOOrgSlugProjectsProjectSlugSourcemapsRoute
@@ -321,6 +338,7 @@ export interface FileRoutesById {
   '/_app/o/$orgSlug/settings': typeof AppOOrgSlugSettingsRouteWithChildren
   '/_app/o/$orgSlug/': typeof AppOOrgSlugIndexRoute
   '/_app/o/$orgSlug/crons/$monitorId': typeof AppOOrgSlugCronsMonitorIdRoute
+  '/_app/o/$orgSlug/crons/new': typeof AppOOrgSlugCronsNewRoute
   '/_app/o/$orgSlug/issues/$issueId': typeof AppOOrgSlugIssuesIssueIdRoute
   '/_app/o/$orgSlug/projects/$projectSlug': typeof AppOOrgSlugProjectsProjectSlugRouteWithChildren
   '/_app/o/$orgSlug/settings/alerts': typeof AppOOrgSlugSettingsAlertsRoute
@@ -339,6 +357,7 @@ export interface FileRoutesById {
   '/_app/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
   '/_app/o/$orgSlug/traces/': typeof AppOOrgSlugTracesIndexRoute
   '/_app/o/$orgSlug/uptime/': typeof AppOOrgSlugUptimeIndexRoute
+  '/_app/o/$orgSlug/crons/$monitorId_/edit': typeof AppOOrgSlugCronsMonitorIdEditRoute
   '/_app/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
   '/_app/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/_app/o/$orgSlug/projects/$projectSlug/sourcemaps': typeof AppOOrgSlugProjectsProjectSlugSourcemapsRoute
@@ -359,6 +378,7 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/settings'
     | '/o/$orgSlug/'
     | '/o/$orgSlug/crons/$monitorId'
+    | '/o/$orgSlug/crons/new'
     | '/o/$orgSlug/issues/$issueId'
     | '/o/$orgSlug/projects/$projectSlug'
     | '/o/$orgSlug/settings/alerts'
@@ -377,6 +397,7 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/settings/'
     | '/o/$orgSlug/traces/'
     | '/o/$orgSlug/uptime/'
+    | '/o/$orgSlug/crons/$monitorId/edit'
     | '/o/$orgSlug/projects/$projectSlug/settings'
     | '/o/$orgSlug/projects/$projectSlug/setup'
     | '/o/$orgSlug/projects/$projectSlug/sourcemaps'
@@ -393,6 +414,7 @@ export interface FileRouteTypes {
     | '/organizations/new'
     | '/o/$orgSlug'
     | '/o/$orgSlug/crons/$monitorId'
+    | '/o/$orgSlug/crons/new'
     | '/o/$orgSlug/issues/$issueId'
     | '/o/$orgSlug/settings/alerts'
     | '/o/$orgSlug/settings/appearance'
@@ -410,6 +432,7 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/settings'
     | '/o/$orgSlug/traces'
     | '/o/$orgSlug/uptime'
+    | '/o/$orgSlug/crons/$monitorId/edit'
     | '/o/$orgSlug/projects/$projectSlug/settings'
     | '/o/$orgSlug/projects/$projectSlug/setup'
     | '/o/$orgSlug/projects/$projectSlug/sourcemaps'
@@ -429,6 +452,7 @@ export interface FileRouteTypes {
     | '/_app/o/$orgSlug/settings'
     | '/_app/o/$orgSlug/'
     | '/_app/o/$orgSlug/crons/$monitorId'
+    | '/_app/o/$orgSlug/crons/new'
     | '/_app/o/$orgSlug/issues/$issueId'
     | '/_app/o/$orgSlug/projects/$projectSlug'
     | '/_app/o/$orgSlug/settings/alerts'
@@ -447,6 +471,7 @@ export interface FileRouteTypes {
     | '/_app/o/$orgSlug/settings/'
     | '/_app/o/$orgSlug/traces/'
     | '/_app/o/$orgSlug/uptime/'
+    | '/_app/o/$orgSlug/crons/$monitorId_/edit'
     | '/_app/o/$orgSlug/projects/$projectSlug/settings'
     | '/_app/o/$orgSlug/projects/$projectSlug/setup'
     | '/_app/o/$orgSlug/projects/$projectSlug/sourcemaps'
@@ -547,6 +572,13 @@ declare module '@tanstack/react-router' {
       path: '/crons/$monitorId'
       fullPath: '/o/$orgSlug/crons/$monitorId'
       preLoaderRoute: typeof AppOOrgSlugCronsMonitorIdRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
+    '/_app/o/$orgSlug/crons/new': {
+      id: '/_app/o/$orgSlug/crons/new'
+      path: '/crons/new'
+      fullPath: '/o/$orgSlug/crons/new'
+      preLoaderRoute: typeof AppOOrgSlugCronsNewRouteImport
       parentRoute: typeof AppOOrgSlugRoute
     }
     '/_app/o/$orgSlug/issues/': {
@@ -668,6 +700,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOOrgSlugUptimeNewRouteImport
       parentRoute: typeof AppOOrgSlugRoute
     }
+    '/_app/o/$orgSlug/crons/$monitorId_/edit': {
+      id: '/_app/o/$orgSlug/crons/$monitorId_/edit'
+      path: '/crons/$monitorId/edit'
+      fullPath: '/o/$orgSlug/crons/$monitorId/edit'
+      preLoaderRoute: typeof AppOOrgSlugCronsMonitorIdEditRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
     '/_app/o/$orgSlug/projects/$projectSlug/': {
       id: '/_app/o/$orgSlug/projects/$projectSlug/'
       path: '/'
@@ -762,6 +801,7 @@ interface AppOOrgSlugRouteChildren {
   AppOOrgSlugSettingsRoute: typeof AppOOrgSlugSettingsRouteWithChildren
   AppOOrgSlugIndexRoute: typeof AppOOrgSlugIndexRoute
   AppOOrgSlugCronsMonitorIdRoute: typeof AppOOrgSlugCronsMonitorIdRoute
+  AppOOrgSlugCronsNewRoute: typeof AppOOrgSlugCronsNewRoute
   AppOOrgSlugIssuesIssueIdRoute: typeof AppOOrgSlugIssuesIssueIdRoute
   AppOOrgSlugProjectsProjectSlugRoute: typeof AppOOrgSlugProjectsProjectSlugRouteWithChildren
   AppOOrgSlugTracesTraceIdRoute: typeof AppOOrgSlugTracesTraceIdRoute
@@ -774,6 +814,7 @@ interface AppOOrgSlugRouteChildren {
   AppOOrgSlugReleasesIndexRoute: typeof AppOOrgSlugReleasesIndexRoute
   AppOOrgSlugTracesIndexRoute: typeof AppOOrgSlugTracesIndexRoute
   AppOOrgSlugUptimeIndexRoute: typeof AppOOrgSlugUptimeIndexRoute
+  AppOOrgSlugCronsMonitorIdEditRoute: typeof AppOOrgSlugCronsMonitorIdEditRoute
   AppOOrgSlugReleasesProjectSlugVersionRoute: typeof AppOOrgSlugReleasesProjectSlugVersionRoute
   AppOOrgSlugUptimeCheckIdEditRoute: typeof AppOOrgSlugUptimeCheckIdEditRoute
 }
@@ -782,6 +823,7 @@ const AppOOrgSlugRouteChildren: AppOOrgSlugRouteChildren = {
   AppOOrgSlugSettingsRoute: AppOOrgSlugSettingsRouteWithChildren,
   AppOOrgSlugIndexRoute: AppOOrgSlugIndexRoute,
   AppOOrgSlugCronsMonitorIdRoute: AppOOrgSlugCronsMonitorIdRoute,
+  AppOOrgSlugCronsNewRoute: AppOOrgSlugCronsNewRoute,
   AppOOrgSlugIssuesIssueIdRoute: AppOOrgSlugIssuesIssueIdRoute,
   AppOOrgSlugProjectsProjectSlugRoute:
     AppOOrgSlugProjectsProjectSlugRouteWithChildren,
@@ -795,6 +837,7 @@ const AppOOrgSlugRouteChildren: AppOOrgSlugRouteChildren = {
   AppOOrgSlugReleasesIndexRoute: AppOOrgSlugReleasesIndexRoute,
   AppOOrgSlugTracesIndexRoute: AppOOrgSlugTracesIndexRoute,
   AppOOrgSlugUptimeIndexRoute: AppOOrgSlugUptimeIndexRoute,
+  AppOOrgSlugCronsMonitorIdEditRoute: AppOOrgSlugCronsMonitorIdEditRoute,
   AppOOrgSlugReleasesProjectSlugVersionRoute:
     AppOOrgSlugReleasesProjectSlugVersionRoute,
   AppOOrgSlugUptimeCheckIdEditRoute: AppOOrgSlugUptimeCheckIdEditRoute,

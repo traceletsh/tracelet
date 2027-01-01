@@ -1,8 +1,6 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { CalendarClock, Plus } from 'lucide-react'
-import { useState } from 'react'
-import { MonitorForm } from '@/components/crons/monitor-form'
 import { MonitorStateBadge, RunTimeline } from '@/components/crons/run-status'
 import { EmptyState, GoToProjects } from '@/components/empty-state'
 import { FormError } from '@/components/form'
@@ -18,7 +16,6 @@ import {
   type MonitorFilters,
   type MonitorRow,
   monitorsQuery,
-  monitorsQueryKey,
   parseMonitorFilters,
 } from '@/lib/monitors'
 import { preload } from '@/lib/preload'
@@ -58,13 +55,11 @@ function Crons() {
   const org = useOrganization()
   const filters = parseMonitorFilters(Route.useSearch())
   const navigate = useNavigate({ from: Route.fullPath })
-  const queryClient = useQueryClient()
   const monitors = useQuery({
     ...monitorsQuery(org.slug, filters),
     placeholderData: keepPreviousData,
   })
   const projects = useQuery(projectsQuery(org.slug))
-  const [adding, setAdding] = useState(false)
   const setFilters = (next: CronSearch) =>
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
   const rows = monitors.data ?? []
@@ -76,9 +71,11 @@ function Crons() {
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold tracking-tight">Crons</h1>
         {manager && !!projects.data?.length && (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            <Plus />
-            Add monitor
+          <Button size="sm" asChild>
+            <Link to="/o/$orgSlug/crons/new" params={{ orgSlug: org.slug }}>
+              <Plus />
+              Add monitor
+            </Link>
           </Button>
         )}
       </div>
@@ -126,20 +123,6 @@ function Crons() {
           )
         )}
       </div>
-
-      {adding && (
-        <MonitorForm
-          onClose={() => setAdding(false)}
-          onSaved={(m) => {
-            setAdding(false)
-            void queryClient.invalidateQueries({ queryKey: monitorsQueryKey(org.slug) })
-            void navigate({
-              to: '/o/$orgSlug/crons/$monitorId',
-              params: { orgSlug: org.slug, monitorId: String(m.id) },
-            })
-          }}
-        />
-      )}
     </div>
   )
 }
