@@ -48,8 +48,8 @@ export const Route = createFileRoute('/_app/o/$orgSlug/crons/')({
 
 // Header and rows share these widths so their columns line up.
 const columns = {
-  schedule: 'hidden w-56 shrink-0 md:block',
-  runs: 'hidden w-[238px] shrink-0 lg:block',
+  schedule: 'hidden w-56 shrink-0 lg:block',
+  runs: 'hidden w-[238px] shrink-0 xl:block',
   last: 'hidden w-28 shrink-0 text-right sm:block',
   next: 'w-28 shrink-0 text-right',
 }
@@ -171,7 +171,7 @@ function MonitorItem({ row }: { row: MonitorRow }) {
           </span>
           <span className="font-mono">{row.slug}</span>
           {env && <span>{env.environment}</span>}
-          <span className="md:hidden">{describeSchedule(row.schedule)}</span>
+          <span className="lg:hidden">{describeSchedule(row.schedule)}</span>
         </div>
       </div>
       <span
