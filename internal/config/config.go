@@ -46,6 +46,7 @@ type Config struct {
 	OTLP          OTLP
 	Logs          Logs
 	Crons         Crons
+	Uptime        Uptime
 	ReleaseHealth ReleaseHealth
 	Storage       Storage
 	SourceMaps    SourceMaps
@@ -305,6 +306,21 @@ type Crons struct {
 	MaxPerProject int
 }
 
+// Uptime tunes uptime checks.
+type Uptime struct {
+	// Workers is how many checks may be requesting their URL at once.
+	Workers int
+	// PollInterval is how often due checks are looked for.
+	PollInterval  time.Duration
+	MaxPerProject int
+	RetentionDays int
+	// CertWarningDays is how many days before an https URL's certificate expires its check
+	// warns about it.
+	CertWarningDays int
+	// AllowPrivateNetworks lets checks request loopback and private addresses.
+	AllowPrivateNetworks bool
+}
+
 // Errors decides how long error events are kept.
 type Errors struct {
 	// RetentionDays is the default for organizations that do not set their own.
@@ -476,6 +492,15 @@ func Load(getenv func(string) string) (*Config, error) {
 	cfg.Crons = Crons{
 		CheckInterval: l.duration("TRACELET_CRONS_CHECK_INTERVAL", 30*time.Second),
 		MaxPerProject: l.positiveInt("TRACELET_CRONS_MAX_PER_PROJECT", 100),
+	}
+
+	cfg.Uptime = Uptime{
+		Workers:              l.positiveInt("TRACELET_UPTIME_WORKERS", 10),
+		PollInterval:         l.duration("TRACELET_UPTIME_POLL_INTERVAL", time.Second),
+		MaxPerProject:        l.positiveInt("TRACELET_UPTIME_MAX_PER_PROJECT", 50),
+		RetentionDays:        l.positiveInt("TRACELET_UPTIME_RETENTION_DAYS", 30),
+		CertWarningDays:      l.positiveInt("TRACELET_UPTIME_CERT_WARNING_DAYS", 14),
+		AllowPrivateNetworks: l.bool("TRACELET_UPTIME_ALLOW_PRIVATE_NETWORKS", false),
 	}
 
 	if err := errors.Join(l.errs...); err != nil {

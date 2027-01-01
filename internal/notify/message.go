@@ -69,7 +69,8 @@ func orgURL(publicURL *url.URL, orgSlug, page string) string {
 	return publicURL.String() + "/o/" + url.PathEscape(orgSlug) + "/" + page
 }
 
-// headline reads like "New issue in Shop" or "Regression in Shop".
+// headline reads like "New issue in Shop" or "Regression in Shop". A recovery reads
+// "Resolved in Shop", as Tracelet resolved the issue itself.
 func (a Alert) headline() string {
 	switch a.Reason {
 	case store.AlertNewIssue:
@@ -78,6 +79,8 @@ func (a Alert) headline() string {
 		return "Regression in " + a.Project.Name
 	case store.AlertSpike:
 		return "Spike in " + a.Project.Name
+	case store.AlertRecovered:
+		return "Resolved in " + a.Project.Name
 	default:
 		return "Test alert from Tracelet"
 	}

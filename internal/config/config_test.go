@@ -86,6 +86,9 @@ func TestLoadDefaults(t *testing.T) {
 		MaxEventAge:     30 * 24 * time.Hour,
 		MaxTagValues:    1000,
 	}
+	if want := (Uptime{Workers: 10, PollInterval: time.Second, MaxPerProject: 50, RetentionDays: 30, CertWarningDays: 14}); cfg.Uptime != want {
+		t.Errorf("Uptime = %+v, want %+v", cfg.Uptime, want)
+	}
 	if cfg.Processing != wantProcessing {
 		t.Errorf("Processing = %+v, want %+v", cfg.Processing, wantProcessing)
 	}

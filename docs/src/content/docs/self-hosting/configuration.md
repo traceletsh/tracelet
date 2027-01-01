@@ -143,6 +143,17 @@ OTLP over HTTP uses the main port. OTLP over gRPC has a port of its own.
 | `TRACELET_CRONS_CHECK_INTERVAL` | `30s` | How often missed and timed-out cron runs are looked for. |
 | `TRACELET_CRONS_MAX_PER_PROJECT` | `100` | Cron monitors that check-ins may create in one project. |
 
+## Uptime checks
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `TRACELET_UPTIME_WORKERS` | `10` | Checks that may be waiting for a response at once. Raise it when you have many checks with slow URLs. |
+| `TRACELET_UPTIME_POLL_INTERVAL` | `1s` | How often checks that are due are looked for. |
+| `TRACELET_UPTIME_MAX_PER_PROJECT` | `50` | Uptime checks one project may have. |
+| `TRACELET_UPTIME_RETENTION_DAYS` | `30` | Days of check results kept. Uptime and response times are shown for up to this long. |
+| `TRACELET_UPTIME_CERT_WARNING_DAYS` | `14` | Days before an https URL's certificate expires that its check raises a warning. |
+| `TRACELET_UPTIME_ALLOW_PRIVATE_NETWORKS` | `false` | Let checks request private and loopback addresses, such as a service on your network. Off by default, so whoever can add a check cannot reach internal services. |
+
 ## Alerts
 
 | Variable | Default | What it does |

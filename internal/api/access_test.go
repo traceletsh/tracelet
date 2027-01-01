@@ -76,10 +76,18 @@ var routeAccess = map[string]access{
 	"POST /api/v1/organizations/{org}/crons":          admin,
 	"GET /api/v1/organizations/{org}/crons/{monitor}": member,
 	// Members may mute a monitor; its settings need an admin.
-	"PATCH /api/v1/organizations/{org}/crons/{monitor}":     member,
-	"DELETE /api/v1/organizations/{org}/crons/{monitor}":    admin,
-	"GET /api/v1/organizations/{org}/crons/{monitor}/runs":  member,
-	"GET /api/v1/organizations/{org}/crons/{monitor}/setup": member,
+	"PATCH /api/v1/organizations/{org}/crons/{monitor}":      member,
+	"DELETE /api/v1/organizations/{org}/crons/{monitor}":     admin,
+	"GET /api/v1/organizations/{org}/crons/{monitor}/runs":   member,
+	"GET /api/v1/organizations/{org}/crons/{monitor}/setup":  member,
+	"GET /api/v1/organizations/{org}/uptime":                 member,
+	"POST /api/v1/organizations/{org}/uptime":                admin,
+	"POST /api/v1/organizations/{org}/uptime/test":           admin,
+	"GET /api/v1/organizations/{org}/uptime/{check}":         member,
+	"PATCH /api/v1/organizations/{org}/uptime/{check}":       member,
+	"DELETE /api/v1/organizations/{org}/uptime/{check}":      admin,
+	"GET /api/v1/organizations/{org}/uptime/{check}/stats":   member,
+	"GET /api/v1/organizations/{org}/uptime/{check}/results": member,
 
 	"GET /api/v1/organizations/{org}/issues":                        member,
 	"PATCH /api/v1/organizations/{org}/issues":                      member,
@@ -163,6 +171,8 @@ func newAccessSeed(t *testing.T) *accessSeed {
 	s.owner.expect(http.StatusCreated, "POST", org+"/crons", monitorInput{
 		Project: "shop", Name: &name, Schedule: &scheduleInput{Type: monitor.Crontab, Crontab: "0 * * * *", Timezone: "UTC"},
 	}).decode(t, &mon)
+	var check uptimeCheckJSON
+	s.owner.expect(http.StatusCreated, "POST", org+"/uptime", uptimeInput{Project: "shop", URL: ptr("https://shop.example.com/")}).decode(t, &check)
 	var ch channelJSON
 	s.owner.expect(http.StatusCreated, "POST", org+"/alerts/channels",
 		map[string]string{"kind": "webhook", "name": "Hook", "url": "https://hook.example.com/in"}).decode(t, &ch)
@@ -202,6 +212,7 @@ func newAccessSeed(t *testing.T) *accessSeed {
 		"bundle":  fmt.Sprint(bundle.ID),
 		"trace":   apiTrace,
 		"monitor": fmt.Sprint(mon.ID),
+		"check":   fmt.Sprint(check.ID),
 		"issue":   fmt.Sprint(issue.ID),
 		"event":   "0123456789abcdef0123456789abcdef",
 		"channel": fmt.Sprint(ch.ID),

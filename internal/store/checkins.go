@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/traceletsh/tracelet/internal/db"
+	"github.com/traceletsh/tracelet/internal/event"
 	"github.com/traceletsh/tracelet/internal/monitor"
 )
 
@@ -240,13 +241,18 @@ func (q *queries) setHealth(ctx context.Context, envID int64, h monitor.Health) 
 // never counted without its issue being raised.
 func (q *queries) queueFailure(ctx context.Context, f monitor.Failure, received time.Time) error {
 	id := monitor.NewCheckInID()
-	payload, err := json.Marshal(f.Event(id))
+	return q.queueEvent(ctx, f.Monitor.ProjectID, id, f.Event(id), received)
+}
+
+// queueEvent queues an event Tracelet raised itself for the digester.
+func (q *queries) queueEvent(ctx context.Context, projectID int64, id string, e *event.Event, received time.Time) error {
+	payload, err := json.Marshal(e)
 	if err != nil {
 		return err
 	}
-	e := []QueuedEvent{{ProjectID: f.Monitor.ProjectID, Kind: KindEvent, EventID: id, Payload: payload, ReceivedAt: received}}
-	if err := q.insertQueued(ctx, e); err != nil {
+	queued := []QueuedEvent{{ProjectID: projectID, Kind: KindEvent, EventID: id, Payload: payload, ReceivedAt: received}}
+	if err := q.insertQueued(ctx, queued); err != nil {
 		return err
 	}
-	return q.countReceived(ctx, e)
+	return q.countReceived(ctx, queued)
 }

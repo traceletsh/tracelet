@@ -36,6 +36,9 @@ const (
 	AlertNewIssue   AlertReason = "new_issue"
 	AlertRegression AlertReason = "regression"
 	AlertSpike      AlertReason = "spike"
+	// AlertRecovered is sent when what an issue Tracelet raised itself reports is fixed, such
+	// as a URL that is up again, to the rules that alert about new issues or regressions.
+	AlertRecovered AlertReason = "recovered"
 )
 
 // AlertChannel is where alerts go. Secret signs webhook bodies; Slack channels have none.
@@ -314,8 +317,11 @@ func (q *queries) enqueueAlerts(ctx context.Context, triggers []alertTrigger) (i
 	now := q.nowMillis()
 	for _, t := range triggers {
 		on := "r.on_new_issue"
-		if t.reason == AlertRegression {
+		switch t.reason {
+		case AlertRegression:
 			on = "r.on_regression"
+		case AlertRecovered:
+			on = "(r.on_new_issue OR r.on_regression)"
 		}
 		res, err := q.exec(ctx, `
 			INSERT INTO alert_deliveries (channel_id, rule_id, issue_id, reason, status, attempts, available_at, created_at)

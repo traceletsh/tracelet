@@ -186,6 +186,13 @@ func TestSlack(t *testing.T) {
 	}
 }
 
+func TestRecoveredAlert(t *testing.T) {
+	a := newAlert(delivery(1, store.AlertChannel{Kind: store.ChannelWebhook}, store.AlertRecovered, 1), &url.URL{Scheme: "https", Host: "tracelet.example.com"}, time.Now())
+	if a.headline() != "Resolved in Shop" || webhookPayload(a).Type != "issue.resolved" || discordColors[a.Reason] == 0 {
+		t.Errorf("headline %q, webhook %q", a.headline(), webhookPayload(a).Type)
+	}
+}
+
 func TestFailures(t *testing.T) {
 	status := map[string]int{"/gone": http.StatusNotFound, "/busy": http.StatusServiceUnavailable, "/slow": http.StatusTooManyRequests, "/moved": http.StatusFound}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

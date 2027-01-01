@@ -10,6 +10,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/auth"
 	"github.com/traceletsh/tracelet/internal/config"
 	"github.com/traceletsh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/uptime"
 )
 
 type Options struct {
@@ -36,6 +37,10 @@ type Options struct {
 	WeeklySummary WeeklySummary
 	// SourceMapRetention is how long bundles are kept after they were last used.
 	SourceMapRetention time.Duration
+	Uptime             config.Uptime
+	// UptimeChecker tries uptime settings before they are saved; one following Uptime's
+	// settings is used when nil.
+	UptimeChecker UptimeChecker
 }
 
 type API struct {
@@ -56,6 +61,8 @@ type API struct {
 	summaries          SummaryPreviewer
 	weeklySummary      WeeklySummary
 	sourceMapRetention time.Duration
+	uptime             config.Uptime
+	uptimeChecker      UptimeChecker
 	now                func() time.Time
 	handler            http.Handler
 }
@@ -69,6 +76,9 @@ func New(o Options) (*API, error) {
 	}
 	if o.Logs == nil {
 		o.Logs = o.Store
+	}
+	if o.UptimeChecker == nil {
+		o.UptimeChecker = uptime.NewChecker(o.Uptime.AllowPrivateNetworks)
 	}
 	a := &API{
 		store:              o.Store,
@@ -88,6 +98,8 @@ func New(o Options) (*API, error) {
 		summaries:          o.Summaries,
 		weeklySummary:      o.WeeklySummary,
 		sourceMapRetention: o.SourceMapRetention,
+		uptime:             o.Uptime,
+		uptimeChecker:      o.UptimeChecker,
 		now:                time.Now,
 	}
 
@@ -173,6 +185,14 @@ func (a *API) routes(mux router) {
 	mux.Handle("DELETE /api/v1/organizations/{org}/crons/{monitor}", a.handle(a.requireManager(a.deleteMonitor)))
 	mux.Handle("GET /api/v1/organizations/{org}/crons/{monitor}/runs", a.handle(a.requireMember(a.listMonitorRuns)))
 	mux.Handle("GET /api/v1/organizations/{org}/crons/{monitor}/setup", a.handle(a.requireMember(a.monitorSetup)))
+	mux.Handle("GET /api/v1/organizations/{org}/uptime", a.handle(a.requireMember(a.listUptimeChecks)))
+	mux.Handle("POST /api/v1/organizations/{org}/uptime", a.handle(a.requireManager(a.createUptimeCheck)))
+	mux.Handle("POST /api/v1/organizations/{org}/uptime/test", a.handle(a.requireManager(a.testUptimeCheck)))
+	mux.Handle("GET /api/v1/organizations/{org}/uptime/{check}", a.handle(a.requireMember(a.getUptimeCheck)))
+	mux.Handle("PATCH /api/v1/organizations/{org}/uptime/{check}", a.handle(a.requireMember(a.updateUptimeCheck)))
+	mux.Handle("DELETE /api/v1/organizations/{org}/uptime/{check}", a.handle(a.requireManager(a.deleteUptimeCheck)))
+	mux.Handle("GET /api/v1/organizations/{org}/uptime/{check}/stats", a.handle(a.requireMember(a.getUptimeStats)))
+	mux.Handle("GET /api/v1/organizations/{org}/uptime/{check}/results", a.handle(a.requireMember(a.listUptimeResults)))
 	mux.Handle("PATCH /api/v1/organizations/{org}/issues", a.handle(a.requireMember(a.updateIssues)))
 	mux.Handle("GET /api/v1/organizations/{org}/issues/{issue}", a.handle(a.requireIssue(a.getIssue)))
 	mux.Handle("PATCH /api/v1/organizations/{org}/issues/{issue}", a.handle(a.requireIssue(a.updateIssue)))

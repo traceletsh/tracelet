@@ -15,6 +15,7 @@ type RetentionStore interface {
 	PurgeDeliveries(ctx context.Context, before time.Time) (int64, error)
 	PurgeWeeklySummaries(ctx context.Context, before time.Time) (int64, error)
 	PruneHealthSessions(ctx context.Context, before time.Time) (int64, error)
+	PurgeUptime(ctx context.Context, before time.Time) (int64, error)
 }
 
 type Cleaner interface {
@@ -41,6 +42,8 @@ type Janitor struct {
 	AlertRetention time.Duration
 	// SessionTTL is how long sessions are remembered after their last report.
 	SessionTTL time.Duration
+	// UptimeRetention is how long uptime check results are kept.
+	UptimeRetention time.Duration
 	// SourceMaps, if set, deletes uploads no longer used.
 	SourceMaps Cleaner
 	Logger     *slog.Logger
@@ -93,14 +96,19 @@ func (j *Janitor) RunOnce(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		j.Logger.Error("forget finished sessions", slog.Any("error", err))
 	}
+	uptime, err := j.Store.PurgeUptime(ctx, now().Add(-j.UptimeRetention))
+	if err != nil && ctx.Err() == nil {
+		j.Logger.Error("delete old uptime results", slog.Any("error", err))
+	}
 	if j.SourceMaps != nil {
 		if err := j.SourceMaps.Clean(ctx); err != nil && ctx.Err() == nil {
 			j.Logger.Error("delete unused source maps", slog.Any("error", err))
 		}
 	}
-	if res.Events > 0 || res.Issues > 0 || res.CheckIns > 0 || res.Health > 0 || spans > 0 || records > 0 || failed > 0 || alerts > 0 || summaries > 0 || sessions > 0 {
+	if res.Events > 0 || res.Issues > 0 || res.CheckIns > 0 || res.Health > 0 || spans > 0 || records > 0 || failed > 0 || alerts > 0 || summaries > 0 || sessions > 0 || uptime > 0 {
 		j.Logger.Info("deleted expired data", slog.Int64("events", res.Events), slog.Int64("issues", res.Issues), slog.Int64("check_ins", res.CheckIns),
 			slog.Int64("health", res.Health), slog.Int64("sessions", sessions),
-			slog.Int64("spans", spans), slog.Int64("logs", records), slog.Int64("failed_events", failed), slog.Int64("alerts", alerts), slog.Int64("weekly_summaries", summaries))
+			slog.Int64("spans", spans), slog.Int64("logs", records), slog.Int64("failed_events", failed), slog.Int64("alerts", alerts), slog.Int64("weekly_summaries", summaries),
+			slog.Int64("uptime_results", uptime))
 	}
 }

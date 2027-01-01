@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -34,6 +35,7 @@ import (
 	"github.com/traceletsh/tracelet/internal/server"
 	"github.com/traceletsh/tracelet/internal/sourcemap"
 	"github.com/traceletsh/tracelet/internal/store"
+	"github.com/traceletsh/tracelet/internal/uptime"
 	"github.com/traceletsh/tracelet/internal/version"
 	"github.com/traceletsh/tracelet/internal/webui"
 	"github.com/traceletsh/tracelet/web"
@@ -162,6 +164,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		FailedRetention:    cfg.Processing.FailedRetention,
 		AlertRetention:     cfg.Alerts.Retention,
 		SessionTTL:         cfg.ReleaseHealth.SessionTTL,
+		UptimeRetention:    time.Duration(cfg.Uptime.RetentionDays) * 24 * time.Hour,
 		SourceMaps: &artifact.Cleaner{
 			Store: st, Blobs: blobs, Logger: logger, Retention: cfg.SourceMaps.Retention, Expiry: cfg.SourceMaps.UploadExpiry,
 		},
@@ -179,6 +182,12 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 		Notify: digester.Notify, Logger: logger,
 	}
 	workers.Go(func() { monitors.Run(background) })
+	uptimeChecks := &digest.Uptime{
+		Store: st, Checker: uptime.NewChecker(cfg.Uptime.AllowPrivateNetworks), Workers: cfg.Uptime.Workers,
+		PollInterval: cfg.Uptime.PollInterval, CertWarning: time.Duration(cfg.Uptime.CertWarningDays) * 24 * time.Hour,
+		Notify: digester.Notify, AlertsQueued: sender.Notify, Logger: logger,
+	}
+	workers.Go(func() { uptimeChecks.Run(background) })
 	summaries := notify.NewSummarizer(notify.SummaryOptions{
 		Store: st, Config: cfg.WeeklySummary, Alerts: cfg.Alerts, PublicURL: cfg.PublicURL, Logger: logger, Mailer: mailer,
 	})
@@ -244,6 +253,7 @@ func serve(ctx context.Context, logOut io.Writer, getenv func(string) string) er
 			Enabled: weeklySummary, Day: cfg.WeeklySummary.Day, Hour: cfg.WeeklySummary.Hour,
 		},
 		SourceMapRetention: cfg.SourceMaps.Retention,
+		Uptime:             cfg.Uptime,
 	})
 	if err != nil {
 		return err

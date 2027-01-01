@@ -21,6 +21,8 @@ const (
 	SourceOTLP   Source = "otlp"
 	// SourceMonitor marks the events Tracelet raises itself when a cron job fails.
 	SourceMonitor Source = "monitor"
+	// SourceUptime marks the events Tracelet raises itself when an uptime check fails.
+	SourceUptime Source = "uptime"
 )
 
 // The platforms Tracelet treats differently. An event may name any other.

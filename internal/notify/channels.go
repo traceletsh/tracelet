@@ -196,6 +196,7 @@ var webhookTypes = map[store.AlertReason]string{
 	store.AlertNewIssue:   "issue.created",
 	store.AlertRegression: "issue.regressed",
 	store.AlertSpike:      "issue.spiked",
+	store.AlertRecovered:  "issue.resolved",
 	reasonTest:            "test",
 }
 
@@ -231,11 +232,12 @@ func webhookPayload(a Alert) webhookBody {
 }
 
 // Discord colours the embed's edge with the interface's colours: its error red for new issues,
-// its brand orange for regressions and spikes, grey for tests.
+// its brand orange for regressions and spikes, its healthy green for recoveries, grey for tests.
 var discordColors = map[store.AlertReason]int{
 	store.AlertNewIssue:   0xe7000b,
 	store.AlertRegression: 0xec5500,
 	store.AlertSpike:      0xec5500,
+	store.AlertRecovered:  0x00bc7d,
 	reasonTest:            0x8b8d98,
 }
 
