@@ -5,6 +5,7 @@ import { useOrganization } from '@/components/organization-context'
 import { issueQuery } from '@/lib/issues'
 import { monitorQuery } from '@/lib/monitors'
 import { projectQuery } from '@/lib/projects'
+import { uptimeCheckQuery } from '@/lib/uptime'
 
 export interface Crumb {
   label: ReactNode
@@ -65,6 +66,11 @@ export function ProjectName({ orgSlug, slug }: { orgSlug: string; slug: string }
 export function MonitorName({ orgSlug, id }: { orgSlug: string; id: string }) {
   const monitor = useQuery({ ...monitorQuery(orgSlug, id), enabled: false })
   return monitor.data?.name ?? id
+}
+
+export function UptimeName({ orgSlug, id }: { orgSlug: string; id: string }) {
+  const check = useQuery({ ...uptimeCheckQuery(orgSlug, id), enabled: false })
+  return check.data?.name ?? id
 }
 
 export function IssueName({ orgSlug, id }: { orgSlug: string; id: string }) {

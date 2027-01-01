@@ -35,11 +35,15 @@ import { Route as AppOOrgSlugSettingsNotificationsRouteImport } from './routes/_
 import { Route as AppOOrgSlugSettingsTokensRouteImport } from './routes/_app/o/$orgSlug/settings/tokens'
 import { Route as AppOOrgSlugTracesIndexRouteImport } from './routes/_app/o/$orgSlug/traces/index'
 import { Route as AppOOrgSlugTracesTraceIdRouteImport } from './routes/_app/o/$orgSlug/traces/$traceId'
+import { Route as AppOOrgSlugUptimeIndexRouteImport } from './routes/_app/o/$orgSlug/uptime/index'
+import { Route as AppOOrgSlugUptimeCheckIdRouteImport } from './routes/_app/o/$orgSlug/uptime/$checkId'
+import { Route as AppOOrgSlugUptimeNewRouteImport } from './routes/_app/o/$orgSlug/uptime/new'
 import { Route as AppOOrgSlugProjectsProjectSlugIndexRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/index'
 import { Route as AppOOrgSlugProjectsProjectSlugSettingsRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/settings'
 import { Route as AppOOrgSlugProjectsProjectSlugSetupRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/setup'
 import { Route as AppOOrgSlugProjectsProjectSlugSourcemapsRouteImport } from './routes/_app/o/$orgSlug/projects/$projectSlug/sourcemaps'
 import { Route as AppOOrgSlugReleasesProjectSlugVersionRouteImport } from './routes/_app/o/$orgSlug/releases/$projectSlug/$version'
+import { Route as AppOOrgSlugUptimeCheckIdEditRouteImport } from './routes/_app/o/$orgSlug/uptime/$checkId_.edit'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -182,6 +186,22 @@ const AppOOrgSlugTracesTraceIdRoute =
     path: '/traces/$traceId',
     getParentRoute: () => AppOOrgSlugRoute,
   } as any)
+const AppOOrgSlugUptimeIndexRoute = AppOOrgSlugUptimeIndexRouteImport.update({
+  id: '/uptime/',
+  path: '/uptime/',
+  getParentRoute: () => AppOOrgSlugRoute,
+} as any)
+const AppOOrgSlugUptimeCheckIdRoute =
+  AppOOrgSlugUptimeCheckIdRouteImport.update({
+    id: '/uptime/$checkId',
+    path: '/uptime/$checkId',
+    getParentRoute: () => AppOOrgSlugRoute,
+  } as any)
+const AppOOrgSlugUptimeNewRoute = AppOOrgSlugUptimeNewRouteImport.update({
+  id: '/uptime/new',
+  path: '/uptime/new',
+  getParentRoute: () => AppOOrgSlugRoute,
+} as any)
 const AppOOrgSlugProjectsProjectSlugIndexRoute =
   AppOOrgSlugProjectsProjectSlugIndexRouteImport.update({
     id: '/',
@@ -212,6 +232,12 @@ const AppOOrgSlugReleasesProjectSlugVersionRoute =
     path: '/releases/$projectSlug/$version',
     getParentRoute: () => AppOOrgSlugRoute,
   } as any)
+const AppOOrgSlugUptimeCheckIdEditRoute =
+  AppOOrgSlugUptimeCheckIdEditRouteImport.update({
+    id: '/uptime/$checkId_/edit',
+    path: '/uptime/$checkId/edit',
+    getParentRoute: () => AppOOrgSlugRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -232,6 +258,8 @@ export interface FileRoutesByFullPath {
   '/o/$orgSlug/settings/notifications': typeof AppOOrgSlugSettingsNotificationsRoute
   '/o/$orgSlug/settings/tokens': typeof AppOOrgSlugSettingsTokensRoute
   '/o/$orgSlug/traces/$traceId': typeof AppOOrgSlugTracesTraceIdRoute
+  '/o/$orgSlug/uptime/$checkId': typeof AppOOrgSlugUptimeCheckIdRoute
+  '/o/$orgSlug/uptime/new': typeof AppOOrgSlugUptimeNewRoute
   '/o/$orgSlug/crons/': typeof AppOOrgSlugCronsIndexRoute
   '/o/$orgSlug/issues/': typeof AppOOrgSlugIssuesIndexRoute
   '/o/$orgSlug/logs/': typeof AppOOrgSlugLogsIndexRoute
@@ -239,10 +267,12 @@ export interface FileRoutesByFullPath {
   '/o/$orgSlug/releases/': typeof AppOOrgSlugReleasesIndexRoute
   '/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
   '/o/$orgSlug/traces/': typeof AppOOrgSlugTracesIndexRoute
+  '/o/$orgSlug/uptime/': typeof AppOOrgSlugUptimeIndexRoute
   '/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
   '/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/o/$orgSlug/projects/$projectSlug/sourcemaps': typeof AppOOrgSlugProjectsProjectSlugSourcemapsRoute
   '/o/$orgSlug/releases/$projectSlug/$version': typeof AppOOrgSlugReleasesProjectSlugVersionRoute
+  '/o/$orgSlug/uptime/$checkId/edit': typeof AppOOrgSlugUptimeCheckIdEditRoute
   '/o/$orgSlug/projects/$projectSlug/': typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 export interface FileRoutesByTo {
@@ -261,6 +291,8 @@ export interface FileRoutesByTo {
   '/o/$orgSlug/settings/notifications': typeof AppOOrgSlugSettingsNotificationsRoute
   '/o/$orgSlug/settings/tokens': typeof AppOOrgSlugSettingsTokensRoute
   '/o/$orgSlug/traces/$traceId': typeof AppOOrgSlugTracesTraceIdRoute
+  '/o/$orgSlug/uptime/$checkId': typeof AppOOrgSlugUptimeCheckIdRoute
+  '/o/$orgSlug/uptime/new': typeof AppOOrgSlugUptimeNewRoute
   '/o/$orgSlug/crons': typeof AppOOrgSlugCronsIndexRoute
   '/o/$orgSlug/issues': typeof AppOOrgSlugIssuesIndexRoute
   '/o/$orgSlug/logs': typeof AppOOrgSlugLogsIndexRoute
@@ -268,10 +300,12 @@ export interface FileRoutesByTo {
   '/o/$orgSlug/releases': typeof AppOOrgSlugReleasesIndexRoute
   '/o/$orgSlug/settings': typeof AppOOrgSlugSettingsIndexRoute
   '/o/$orgSlug/traces': typeof AppOOrgSlugTracesIndexRoute
+  '/o/$orgSlug/uptime': typeof AppOOrgSlugUptimeIndexRoute
   '/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
   '/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/o/$orgSlug/projects/$projectSlug/sourcemaps': typeof AppOOrgSlugProjectsProjectSlugSourcemapsRoute
   '/o/$orgSlug/releases/$projectSlug/$version': typeof AppOOrgSlugReleasesProjectSlugVersionRoute
+  '/o/$orgSlug/uptime/$checkId/edit': typeof AppOOrgSlugUptimeCheckIdEditRoute
   '/o/$orgSlug/projects/$projectSlug': typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 export interface FileRoutesById {
@@ -295,6 +329,8 @@ export interface FileRoutesById {
   '/_app/o/$orgSlug/settings/notifications': typeof AppOOrgSlugSettingsNotificationsRoute
   '/_app/o/$orgSlug/settings/tokens': typeof AppOOrgSlugSettingsTokensRoute
   '/_app/o/$orgSlug/traces/$traceId': typeof AppOOrgSlugTracesTraceIdRoute
+  '/_app/o/$orgSlug/uptime/$checkId': typeof AppOOrgSlugUptimeCheckIdRoute
+  '/_app/o/$orgSlug/uptime/new': typeof AppOOrgSlugUptimeNewRoute
   '/_app/o/$orgSlug/crons/': typeof AppOOrgSlugCronsIndexRoute
   '/_app/o/$orgSlug/issues/': typeof AppOOrgSlugIssuesIndexRoute
   '/_app/o/$orgSlug/logs/': typeof AppOOrgSlugLogsIndexRoute
@@ -302,10 +338,12 @@ export interface FileRoutesById {
   '/_app/o/$orgSlug/releases/': typeof AppOOrgSlugReleasesIndexRoute
   '/_app/o/$orgSlug/settings/': typeof AppOOrgSlugSettingsIndexRoute
   '/_app/o/$orgSlug/traces/': typeof AppOOrgSlugTracesIndexRoute
+  '/_app/o/$orgSlug/uptime/': typeof AppOOrgSlugUptimeIndexRoute
   '/_app/o/$orgSlug/projects/$projectSlug/settings': typeof AppOOrgSlugProjectsProjectSlugSettingsRoute
   '/_app/o/$orgSlug/projects/$projectSlug/setup': typeof AppOOrgSlugProjectsProjectSlugSetupRoute
   '/_app/o/$orgSlug/projects/$projectSlug/sourcemaps': typeof AppOOrgSlugProjectsProjectSlugSourcemapsRoute
   '/_app/o/$orgSlug/releases/$projectSlug/$version': typeof AppOOrgSlugReleasesProjectSlugVersionRoute
+  '/_app/o/$orgSlug/uptime/$checkId_/edit': typeof AppOOrgSlugUptimeCheckIdEditRoute
   '/_app/o/$orgSlug/projects/$projectSlug/': typeof AppOOrgSlugProjectsProjectSlugIndexRoute
 }
 export interface FileRouteTypes {
@@ -329,6 +367,8 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/settings/notifications'
     | '/o/$orgSlug/settings/tokens'
     | '/o/$orgSlug/traces/$traceId'
+    | '/o/$orgSlug/uptime/$checkId'
+    | '/o/$orgSlug/uptime/new'
     | '/o/$orgSlug/crons/'
     | '/o/$orgSlug/issues/'
     | '/o/$orgSlug/logs/'
@@ -336,10 +376,12 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/releases/'
     | '/o/$orgSlug/settings/'
     | '/o/$orgSlug/traces/'
+    | '/o/$orgSlug/uptime/'
     | '/o/$orgSlug/projects/$projectSlug/settings'
     | '/o/$orgSlug/projects/$projectSlug/setup'
     | '/o/$orgSlug/projects/$projectSlug/sourcemaps'
     | '/o/$orgSlug/releases/$projectSlug/$version'
+    | '/o/$orgSlug/uptime/$checkId/edit'
     | '/o/$orgSlug/projects/$projectSlug/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -358,6 +400,8 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/settings/notifications'
     | '/o/$orgSlug/settings/tokens'
     | '/o/$orgSlug/traces/$traceId'
+    | '/o/$orgSlug/uptime/$checkId'
+    | '/o/$orgSlug/uptime/new'
     | '/o/$orgSlug/crons'
     | '/o/$orgSlug/issues'
     | '/o/$orgSlug/logs'
@@ -365,10 +409,12 @@ export interface FileRouteTypes {
     | '/o/$orgSlug/releases'
     | '/o/$orgSlug/settings'
     | '/o/$orgSlug/traces'
+    | '/o/$orgSlug/uptime'
     | '/o/$orgSlug/projects/$projectSlug/settings'
     | '/o/$orgSlug/projects/$projectSlug/setup'
     | '/o/$orgSlug/projects/$projectSlug/sourcemaps'
     | '/o/$orgSlug/releases/$projectSlug/$version'
+    | '/o/$orgSlug/uptime/$checkId/edit'
     | '/o/$orgSlug/projects/$projectSlug'
   id:
     | '__root__'
@@ -391,6 +437,8 @@ export interface FileRouteTypes {
     | '/_app/o/$orgSlug/settings/notifications'
     | '/_app/o/$orgSlug/settings/tokens'
     | '/_app/o/$orgSlug/traces/$traceId'
+    | '/_app/o/$orgSlug/uptime/$checkId'
+    | '/_app/o/$orgSlug/uptime/new'
     | '/_app/o/$orgSlug/crons/'
     | '/_app/o/$orgSlug/issues/'
     | '/_app/o/$orgSlug/logs/'
@@ -398,10 +446,12 @@ export interface FileRouteTypes {
     | '/_app/o/$orgSlug/releases/'
     | '/_app/o/$orgSlug/settings/'
     | '/_app/o/$orgSlug/traces/'
+    | '/_app/o/$orgSlug/uptime/'
     | '/_app/o/$orgSlug/projects/$projectSlug/settings'
     | '/_app/o/$orgSlug/projects/$projectSlug/setup'
     | '/_app/o/$orgSlug/projects/$projectSlug/sourcemaps'
     | '/_app/o/$orgSlug/releases/$projectSlug/$version'
+    | '/_app/o/$orgSlug/uptime/$checkId_/edit'
     | '/_app/o/$orgSlug/projects/$projectSlug/'
   fileRoutesById: FileRoutesById
 }
@@ -597,6 +647,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOOrgSlugTracesTraceIdRouteImport
       parentRoute: typeof AppOOrgSlugRoute
     }
+    '/_app/o/$orgSlug/uptime/': {
+      id: '/_app/o/$orgSlug/uptime/'
+      path: '/uptime'
+      fullPath: '/o/$orgSlug/uptime/'
+      preLoaderRoute: typeof AppOOrgSlugUptimeIndexRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
+    '/_app/o/$orgSlug/uptime/$checkId': {
+      id: '/_app/o/$orgSlug/uptime/$checkId'
+      path: '/uptime/$checkId'
+      fullPath: '/o/$orgSlug/uptime/$checkId'
+      preLoaderRoute: typeof AppOOrgSlugUptimeCheckIdRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
+    '/_app/o/$orgSlug/uptime/new': {
+      id: '/_app/o/$orgSlug/uptime/new'
+      path: '/uptime/new'
+      fullPath: '/o/$orgSlug/uptime/new'
+      preLoaderRoute: typeof AppOOrgSlugUptimeNewRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
     '/_app/o/$orgSlug/projects/$projectSlug/': {
       id: '/_app/o/$orgSlug/projects/$projectSlug/'
       path: '/'
@@ -630,6 +701,13 @@ declare module '@tanstack/react-router' {
       path: '/releases/$projectSlug/$version'
       fullPath: '/o/$orgSlug/releases/$projectSlug/$version'
       preLoaderRoute: typeof AppOOrgSlugReleasesProjectSlugVersionRouteImport
+      parentRoute: typeof AppOOrgSlugRoute
+    }
+    '/_app/o/$orgSlug/uptime/$checkId_/edit': {
+      id: '/_app/o/$orgSlug/uptime/$checkId_/edit'
+      path: '/uptime/$checkId/edit'
+      fullPath: '/o/$orgSlug/uptime/$checkId/edit'
+      preLoaderRoute: typeof AppOOrgSlugUptimeCheckIdEditRouteImport
       parentRoute: typeof AppOOrgSlugRoute
     }
   }
@@ -687,13 +765,17 @@ interface AppOOrgSlugRouteChildren {
   AppOOrgSlugIssuesIssueIdRoute: typeof AppOOrgSlugIssuesIssueIdRoute
   AppOOrgSlugProjectsProjectSlugRoute: typeof AppOOrgSlugProjectsProjectSlugRouteWithChildren
   AppOOrgSlugTracesTraceIdRoute: typeof AppOOrgSlugTracesTraceIdRoute
+  AppOOrgSlugUptimeCheckIdRoute: typeof AppOOrgSlugUptimeCheckIdRoute
+  AppOOrgSlugUptimeNewRoute: typeof AppOOrgSlugUptimeNewRoute
   AppOOrgSlugCronsIndexRoute: typeof AppOOrgSlugCronsIndexRoute
   AppOOrgSlugIssuesIndexRoute: typeof AppOOrgSlugIssuesIndexRoute
   AppOOrgSlugLogsIndexRoute: typeof AppOOrgSlugLogsIndexRoute
   AppOOrgSlugProjectsIndexRoute: typeof AppOOrgSlugProjectsIndexRoute
   AppOOrgSlugReleasesIndexRoute: typeof AppOOrgSlugReleasesIndexRoute
   AppOOrgSlugTracesIndexRoute: typeof AppOOrgSlugTracesIndexRoute
+  AppOOrgSlugUptimeIndexRoute: typeof AppOOrgSlugUptimeIndexRoute
   AppOOrgSlugReleasesProjectSlugVersionRoute: typeof AppOOrgSlugReleasesProjectSlugVersionRoute
+  AppOOrgSlugUptimeCheckIdEditRoute: typeof AppOOrgSlugUptimeCheckIdEditRoute
 }
 
 const AppOOrgSlugRouteChildren: AppOOrgSlugRouteChildren = {
@@ -704,14 +786,18 @@ const AppOOrgSlugRouteChildren: AppOOrgSlugRouteChildren = {
   AppOOrgSlugProjectsProjectSlugRoute:
     AppOOrgSlugProjectsProjectSlugRouteWithChildren,
   AppOOrgSlugTracesTraceIdRoute: AppOOrgSlugTracesTraceIdRoute,
+  AppOOrgSlugUptimeCheckIdRoute: AppOOrgSlugUptimeCheckIdRoute,
+  AppOOrgSlugUptimeNewRoute: AppOOrgSlugUptimeNewRoute,
   AppOOrgSlugCronsIndexRoute: AppOOrgSlugCronsIndexRoute,
   AppOOrgSlugIssuesIndexRoute: AppOOrgSlugIssuesIndexRoute,
   AppOOrgSlugLogsIndexRoute: AppOOrgSlugLogsIndexRoute,
   AppOOrgSlugProjectsIndexRoute: AppOOrgSlugProjectsIndexRoute,
   AppOOrgSlugReleasesIndexRoute: AppOOrgSlugReleasesIndexRoute,
   AppOOrgSlugTracesIndexRoute: AppOOrgSlugTracesIndexRoute,
+  AppOOrgSlugUptimeIndexRoute: AppOOrgSlugUptimeIndexRoute,
   AppOOrgSlugReleasesProjectSlugVersionRoute:
     AppOOrgSlugReleasesProjectSlugVersionRoute,
+  AppOOrgSlugUptimeCheckIdEditRoute: AppOOrgSlugUptimeCheckIdEditRoute,
 }
 
 const AppOOrgSlugRouteWithChildren = AppOOrgSlugRoute._addFileChildren(

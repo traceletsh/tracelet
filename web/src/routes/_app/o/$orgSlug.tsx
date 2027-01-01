@@ -1,5 +1,6 @@
 import { createFileRoute, Link, redirect, useRouterState } from '@tanstack/react-router'
 import {
+  Activity,
   Bug,
   CalendarClock,
   ChartGantt,
@@ -114,6 +115,7 @@ function AppSidebar() {
   const inIssues = pathname.startsWith(`${base}/issues`)
   const inTraces = pathname.startsWith(`${base}/traces`)
   const inCrons = pathname.startsWith(`${base}/crons`)
+  const inUptime = pathname.startsWith(`${base}/uptime`)
   const inReleases = pathname.startsWith(`${base}/releases`)
   const inLogs = pathname.startsWith(`${base}/logs`)
 
@@ -168,6 +170,14 @@ function AppSidebar() {
                   <Link to="/o/$orgSlug/crons" params={{ orgSlug: org.slug }}>
                     <CalendarClock />
                     <span>Crons</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Uptime" className={navItem} isActive={inUptime}>
+                  <Link to="/o/$orgSlug/uptime" params={{ orgSlug: org.slug }}>
+                    <Activity />
+                    <span>Uptime</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
