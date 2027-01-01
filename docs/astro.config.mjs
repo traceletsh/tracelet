@@ -1,0 +1,20 @@
+import starlight from '@astrojs/starlight'
+import { defineConfig } from 'astro/config'
+
+export default defineConfig({
+  site: 'https://docs.tracelet.sh',
+  devToolbar: { enabled: false },
+  integrations: [
+    starlight({
+      title: 'Tracelet',
+      logo: { src: './src/assets/logo.svg' },
+      favicon: '/favicon.svg',
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/traceletsh/tracelet' }],
+      editLink: { baseUrl: 'https://github.com/traceletsh/tracelet/edit/main/docs/' },
+      customCss: ['./src/styles/theme.css'],
+      sidebar: [
+        { label: 'Start', items: ['index'] },
+      ],
+    }),
+  ],
+})

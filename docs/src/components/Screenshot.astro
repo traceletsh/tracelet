@@ -1,0 +1,28 @@
+---
+import type { ImageMetadata } from 'astro'
+import { Image } from 'astro:assets'
+
+interface Props {
+  light: ImageMetadata
+  dark: ImageMetadata
+  alt: string
+}
+
+const { light, dark, alt } = Astro.props
+---
+
+<figure class="screenshot">
+  <Image src={light} alt={alt} class="light-only" />
+  <Image src={dark} alt={alt} class="dark-only" />
+</figure>
+
+<style>
+  .screenshot img {
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+  }
+  :global([data-theme='light']) .dark-only,
+  :global([data-theme='dark']) .light-only {
+    display: none;
+  }
+</style>

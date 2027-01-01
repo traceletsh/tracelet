@@ -15,7 +15,7 @@ COVER_MIN ?= 87
 cover_args = $(if $(COVER_DIR),-cover -args -test.gocoverdir=$(abspath $(COVER_DIR))/$(1))
 cover_mkdir = $(if $(COVER_DIR),mkdir -p $(COVER_DIR)/$(1))
 
-.PHONY: build run dev test test-sqlite test-postgres test-s3 cover cover-report fmt lint check clean docker web-install web-dev web-build web-check web-test web-e2e web-fmt
+.PHONY: build run dev test test-sqlite test-postgres test-s3 cover cover-report fmt lint check clean docker web-install web-dev web-build web-check web-test web-e2e web-fmt docs-install docs-dev docs-build
 
 build: web-build
 	CGO_ENABLED=0 go build -tags webui -trimpath -ldflags "$(LDFLAGS)" -o bin/tracelet ./cmd/tracelet
@@ -126,3 +126,12 @@ web-e2e: build
 
 web-fmt:
 	$(PNPM) -C web format
+
+docs-install:
+	$(PNPM) -C docs install --frozen-lockfile
+
+docs-dev:
+	$(PNPM) -C docs dev
+
+docs-build:
+	$(PNPM) -C docs build
