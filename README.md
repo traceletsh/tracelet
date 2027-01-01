@@ -26,15 +26,14 @@ Tracelet tells you what broke, who it affects and what changed.
   spikes, plus a weekly summary.
 - **Scrubbing.** Passwords, tokens and card numbers are removed before storage, by default.
 - **Simple to run.** A single container, backed by SQLite, Postgres or ClickHouse.
-- **Open source.** Licensed under AGPL-3.0 and free to self-host. A hosted version is available at
-  [tracelet.sh](https://tracelet.sh).
+- **Open source.** Licensed under AGPL-3.0 and free to self-host.
 
 ## Quick start
 
 With Docker:
 
 ```sh
-docker run -d --name tracelet -p 8080:8080 -v tracelet-data:/data ghcr.io/traceletsh/tracelet
+docker run -d --name tracelet -p 8080:8080 -p 4317:4317 -v tracelet-data:/data ghcr.io/traceletsh/tracelet
 ```
 
 Or with Docker Compose, from a clone of this repository:
@@ -46,6 +45,7 @@ docker compose up -d
 Open <http://localhost:8080>, create a project and follow its setup guide for a Sentry SDK or
 OpenTelemetry.
 Binaries for Linux and macOS are on the [releases page](https://github.com/traceletsh/tracelet/releases).
+The [docs](https://docs.tracelet.sh) cover setup, configuration and upgrades.
 
 ## Development
 
