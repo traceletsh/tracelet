@@ -194,3 +194,34 @@ func TestFailureEvent(t *testing.T) {
 }
 
 func ptr(n int) *int { return &n }
+
+func TestRulesCount(t *testing.T) {
+	r := Rules{FailureThreshold: 2, RecoveryThreshold: 2}
+	var h Health
+	steps := []struct {
+		failed           bool
+		state            State
+		raise, recovered bool
+	}{
+		{true, Pending, false, false},
+		{true, Failing, true, false},
+		{true, Failing, true, false},
+		{false, Failing, false, false},
+		{true, Failing, true, false},
+		{false, Failing, false, false},
+		{false, Healthy, false, true},
+		{false, Healthy, false, false},
+		{true, Healthy, false, false},
+	}
+	for i, s := range steps {
+		var raise, recovered bool
+		h, raise, recovered = r.Count(h, s.failed)
+		if h.State != s.state || raise != s.raise || recovered != s.recovered {
+			t.Fatalf("step %d: %+v raise=%v recovered=%v, want %v %v %v", i, h, raise, recovered, s.state, s.raise, s.recovered)
+		}
+	}
+	r.Muted = true
+	if _, raise, _ := r.Count(Health{State: Failing}, true); raise {
+		t.Error("muted rules raised")
+	}
+}

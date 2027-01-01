@@ -16,29 +16,50 @@ type Health struct {
 	OKs      int
 }
 
-// Finish counts a finished run. It reports raise when the run should be reported as an issue:
-// once failures reach the monitor's threshold, and for every failure after that until the
-// monitor recovers.
-func (m Monitor) Finish(h Health, status Status) (next Health, raise bool) {
+// Rules decide when failures are reported and when the failing state ends.
+type Rules struct {
+	FailureThreshold  int
+	RecoveryThreshold int
+	Muted             bool
+}
+
+// Count counts a run that failed or succeeded. It reports raise when the run should be
+// reported as an issue: once failures in a row reach the failure threshold, and for every
+// failure after that until successes in a row reach the recovery threshold, which recovered
+// reports.
+func (r Rules) Count(h Health, failed bool) (next Health, raise, recovered bool) {
 	if h.State == "" {
 		h.State = Pending
 	}
-	switch {
-	case status.Failed():
+	if failed {
 		h.Failures++
 		h.OKs = 0
-		if h.State == Failing || h.Failures >= m.FailureThreshold {
+		if h.State == Failing || h.Failures >= r.FailureThreshold {
 			h.State = Failing
-			raise = !m.Muted
+			raise = !r.Muted
 		}
-	case status == OK:
-		h.OKs++
-		h.Failures = 0
-		if h.State != Failing || h.OKs >= m.RecoveryThreshold {
-			h.State = Healthy
-		}
+		return h, raise, false
 	}
-	return h, raise
+	h.OKs++
+	h.Failures = 0
+	if h.State != Failing || h.OKs >= r.RecoveryThreshold {
+		recovered = h.State == Failing
+		h.State = Healthy
+	}
+	return h, false, recovered
+}
+
+// Finish counts a finished run. It reports raise as Rules.Count does.
+func (m Monitor) Finish(h Health, status Status) (next Health, raise bool) {
+	if !status.Failed() && status != OK {
+		if h.State == "" {
+			h.State = Pending
+		}
+		return h, false
+	}
+	r := Rules{FailureThreshold: m.FailureThreshold, RecoveryThreshold: m.RecoveryThreshold, Muted: m.Muted}
+	next, raise, _ = r.Count(h, status.Failed())
+	return next, raise
 }
 
 // Failure describes a failed run for the issue it is reported in.
