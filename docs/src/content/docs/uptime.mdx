@@ -1,0 +1,70 @@
+---
+title: Uptime
+description: Know when a website or API stops answering, answers wrong or gets slow.
+---
+
+import Screenshot from '../../components/Screenshot.astro'
+import uptimeLight from '../../assets/screenshots/uptime-light.png'
+import uptimeDark from '../../assets/screenshots/uptime-dark.png'
+import checkLight from '../../assets/screenshots/uptime-check-light.png'
+import checkDark from '../../assets/screenshots/uptime-check-dark.png'
+
+An uptime check requests a URL on a schedule, such as your storefront every minute, and tells you
+when it stops answering, answers with an error or takes too long. You find out before your users
+write to you, even when the app is too broken to report errors itself.
+
+## Add a check
+
+On the **Uptime** page, click **Add check** and give it:
+
+- the **project** it belongs to, so its failures show up with that project's issues;
+- the **URL** to request, and how often;
+- when a request is **OK**: any 2xx status, 2xx or 3xx, or the codes you list, and optionally
+  text the response must contain;
+- how long to wait for an answer before it counts as down.
+
+Click **Test** to send one request right away and see what the check would find.
+
+By default a check counts as down after **2 failures in a row**, so one dropped request does not
+wake anyone up. Raise it to wait longer, or set it to 1 to hear about the first failure. In the
+same way, you can ask for more than one success in a row before it counts as up again.
+
+On a self-hosted server, checks of private addresses, such as a service on your own network, must
+be [allowed](/self-hosting/configuration/#uptime-checks).
+
+## See what is up
+
+<Screenshot light={uptimeLight} dark={uptimeDark} alt="The Uptime page, listing checks with their uptime and response time" />
+
+The **Uptime** page shows every check with its recent results, its uptime over the last day and
+month, and how fast it answers.
+
+## Find out what happened
+
+<Screenshot light={checkLight} dark={checkDark} alt="A check that is down, with its uptime, response time and downtime" />
+
+Open a check to see its uptime over 24 hours, 7 days and 30 days, its response time over time, each
+time it was down and for how long, and every result with the reason it failed: it timed out, the
+name did not resolve, the connection or certificate failed, the status was wrong or the expected
+text was missing.
+
+The response time counts only the requests that succeeded, so a timeout does not look like a slow
+page.
+
+## Get alerted
+
+When a check goes down, it opens an issue in its project and your [alerts](/alerts/) tell you,
+like any new issue. When it is back up, the issue resolves by itself and the same alerts tell you
+it recovered. If it goes down again later, the issue comes back as a regression.
+
+Tracelet also warns you when a site's certificate expires within 14 days, with a separate issue
+that resolves once the certificate is renewed.
+
+Mute a check while you work on it: its downtime is still recorded, without alerts. Pause it to stop
+the requests altogether.
+
+## Follow a request into your app
+
+Turn on **Link results to traces** and each request carries a `traceparent` and a `sentry-trace`
+header. If your app sends [traces](/traces/), each result links to the trace of what your app did
+with the request, so a slow or failing check shows you why.

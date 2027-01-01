@@ -33,8 +33,9 @@ A rule can alert on:
 | **Spike** | Notice when one issue suddenly gets many events, such as 50 in 10 minutes. |
 
 For example, send new issues and regressions from every project to the on-call's email, and
-spikes in your storefront to the team's Slack channel. A failing [cron job](/crons/) becomes an
-issue too, so the same rules tell you about it.
+spikes in your storefront to the team's Slack channel. A failing [cron job](/crons/) or
+[uptime check](/uptime/) becomes an issue too, so the same rules tell you about it. When an uptime
+check is back up, rules that alert on new issues or regressions also tell you it recovered.
 
 On a self-hosted server, email needs a [mail server](/self-hosting/configuration/#email), and
 webhooks to private addresses must be [allowed](/self-hosting/configuration/#alerts).
@@ -79,6 +80,7 @@ someone or post to a chat tool Tracelet has no channel for.
 | `issue.created` | A new issue appears. |
 | `issue.regressed` | A resolved issue comes back. |
 | `issue.spiked` | An issue spikes. The body also has `"spike": { "events": 120, "minutes": 10 }`. |
+| `issue.resolved` | An uptime check is back up and its issue resolved by itself. |
 | `test` | You send a test. The body has only `type`, `sent_at`, `organization` and `url`. |
 
 Each request has two headers:

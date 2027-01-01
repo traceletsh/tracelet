@@ -28,6 +28,7 @@ self-hosted alternative to Sentry that works with the Sentry SDKs you already us
 - **Traces and logs.** Follow a request across services, with the logs it wrote and the errors it
   hit.
 - **Crons.** Know when a scheduled job fails or does not run on time.
+- **Uptime.** Know when a website or API goes down, with its response time and downtime.
 - **Release health.** Crash-free sessions and users for each release.
 - **Source maps.** Stack traces from minified JavaScript show your original code.
 - **Alerts.** Email, Slack, Discord and webhook notifications for new issues, regressions and

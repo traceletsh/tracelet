@@ -19,6 +19,7 @@ Website: https://tracelet.sh
 - [Traces](https://docs.tracelet.sh/traces/): Find out why a request was slow or failed.
 - [Logs](https://docs.tracelet.sh/logs/): See what your services were doing around a problem.
 - [Crons](https://docs.tracelet.sh/crons/): Know when a scheduled job fails, runs too long or does not run at all.
+- [Uptime](https://docs.tracelet.sh/uptime/): Know when a website or API stops answering, answers wrong or gets slow.
 - [Source maps](https://docs.tracelet.sh/source-maps/): See your own code in stack traces from minified JavaScript.
 
 ## Usage

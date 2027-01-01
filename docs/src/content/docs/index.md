@@ -3,8 +3,8 @@ title: Introduction
 description: What Tracelet is, and where to start.
 ---
 
-Open-source error tracking without headaches. Tracelet gives small teams errors, traces, logs
-and cron monitoring in one place.
+Open-source error tracking without headaches. Tracelet gives small teams errors, traces, logs,
+cron and uptime monitoring in one place.
 
 Your apps send it data with the tools you may already use:
 
@@ -28,6 +28,8 @@ Your apps send it data with the tools you may already use:
 - **Logs you can search.** Repeated messages collapse into one line, and new logs show as they
   arrive.
 - **Scheduled jobs you can trust.** Know when a job fails, runs too long or does not run at all.
+- **Sites that answer.** Know when a website or API goes down or gets slow, before your users
+  tell you.
 - **Safer releases.** See how many sessions and users each release crashes for.
 - **Readable JavaScript errors.** Stack traces from minified code show your original source.
 - **Alerts where you work.** Email, Slack, Discord or your own webhook, plus a weekly summary.
