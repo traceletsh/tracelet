@@ -96,7 +96,7 @@ export function AuthLayout({
           </div>
           <p className="text-sm font-medium text-zinc-400">Error tracking and observability</p>
           <p className="text-3xl leading-tight font-semibold tracking-tight text-balance">
-            See what broke, where, and why. Built for small teams.
+            Open-source error tracking without headaches.
           </p>
         </div>
         <ul className="relative grid gap-6">

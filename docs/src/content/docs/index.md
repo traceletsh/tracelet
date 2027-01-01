@@ -3,8 +3,8 @@ title: Introduction
 description: What Tracelet is, and where to start.
 ---
 
-Tracelet is open-source error tracking and observability for small teams. It tells you what
-broke, who it affects and what changed.
+Open-source error tracking without headaches. Tracelet gives small teams errors, traces, logs
+and cron monitoring in one place.
 
 Your apps send it data with the tools you may already use:
 

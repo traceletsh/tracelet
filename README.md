@@ -1,8 +1,8 @@
 # Tracelet
 
-**Open-source error tracking and observability for small teams, solo developers and indie builders.**
+**Open-source error tracking without headaches.**
 
-Tracelet tells you what broke, who it affects and what changed.
+Errors, traces, logs and cron monitoring for small teams, solo developers and indie builders.
 
 > [!WARNING]
 > Tracelet is in early development.
