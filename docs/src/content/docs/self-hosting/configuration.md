@@ -91,8 +91,8 @@ as their defaults.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TRACELET_PROCESSING_WORKERS` | `1` | Workers that turn incoming events into issues. Raise it if new errors take a while to show up. |
-| `TRACELET_PROCESSING_BATCH_SIZE` | `100` | Events a worker takes at once. |
+| `TRACELET_PROCESSING_WORKERS` | `1` | Workers that turn incoming events into issues. More workers help when errors come from many projects at once. |
+| `TRACELET_PROCESSING_BATCH_SIZE` | `1000` | Events a worker takes at once. |
 | `TRACELET_PROCESSING_POLL_INTERVAL` | `1s` | How often idle workers look for events. New events also wake them at once. |
 | `TRACELET_PROCESSING_LEASE` | `5m` | How long before work a stopped worker left unfinished is picked up again. |
 | `TRACELET_PROCESSING_MAX_ATTEMPTS` | `5` | Tries before an event that fails to process is set aside. |

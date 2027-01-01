@@ -378,7 +378,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	cfg.Processing = Processing{
 		Workers:         l.positiveInt("TRACELET_PROCESSING_WORKERS", 1),
-		BatchSize:       l.positiveInt("TRACELET_PROCESSING_BATCH_SIZE", 100),
+		BatchSize:       l.positiveInt("TRACELET_PROCESSING_BATCH_SIZE", 1000),
 		PollInterval:    l.duration("TRACELET_PROCESSING_POLL_INTERVAL", time.Second),
 		Lease:           l.duration("TRACELET_PROCESSING_LEASE", 5*time.Minute),
 		MaxAttempts:     l.positiveInt("TRACELET_PROCESSING_MAX_ATTEMPTS", 5),

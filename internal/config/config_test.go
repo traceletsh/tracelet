@@ -76,7 +76,7 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	wantProcessing := Processing{
 		Workers:         1,
-		BatchSize:       100,
+		BatchSize:       1000,
 		PollInterval:    time.Second,
 		Lease:           5 * time.Minute,
 		MaxAttempts:     5,
