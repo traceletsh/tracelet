@@ -12,8 +12,12 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/traceletsh/tracelet' }],
       editLink: { baseUrl: 'https://github.com/traceletsh/tracelet/edit/main/docs/' },
       customCss: ['./src/styles/theme.css'],
+      head: [
+        { tag: 'meta', attrs: { property: 'og:image', content: 'https://tracelet.sh/og.png' } },
+        { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
+      ],
       sidebar: [
-        { label: 'Start', items: ['index'] },
+        { label: 'Start', items: ['index', 'coming-from-sentry'] },
         {
           label: 'Send data',
           items: ['sentry-sdks', 'opentelemetry', 'traces', 'logs', 'crons', 'source-maps'],

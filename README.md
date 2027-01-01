@@ -1,8 +1,16 @@
 # Tracelet
 
+[![CI](https://github.com/traceletsh/tracelet/actions/workflows/ci.yml/badge.svg)](https://github.com/traceletsh/tracelet/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/traceletsh/tracelet)](https://github.com/traceletsh/tracelet/releases)
+[![License: AGPL-3.0](https://img.shields.io/github/license/traceletsh/tracelet)](LICENSE)
+
 **Open-source error tracking without headaches.**
 
-Errors, traces, logs and cron monitoring for small teams, solo developers and indie builders.
+Errors, traces, logs and cron monitoring for small teams, solo developers and indie builders. A
+self-hosted alternative to Sentry that works with the Sentry SDKs you already use.
+
+[Website](https://tracelet.sh) · [Docs](https://docs.tracelet.sh) ·
+[Coming from Sentry](https://docs.tracelet.sh/coming-from-sentry/)
 
 > [!WARNING]
 > Tracelet is in early development.

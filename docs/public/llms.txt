@@ -1,0 +1,35 @@
+# Tracelet
+
+> Tracelet is open-source error tracking, tracing and logging for small teams, licensed under
+> AGPL-3.0. It works with the official Sentry SDKs (change the DSN) and with OpenTelemetry (OTLP over
+> HTTP or gRPC). It runs on your own server as one container, with SQLite built in or Postgres.
+
+Source code: https://github.com/traceletsh/tracelet
+Website: https://tracelet.sh
+
+## Start
+
+- [Introduction](https://docs.tracelet.sh/): What Tracelet is, and where to start.
+- [Coming from Sentry](https://docs.tracelet.sh/coming-from-sentry/): Move an app from Sentry to Tracelet by changing its DSN.
+
+## Send data
+
+- [Sentry SDKs](https://docs.tracelet.sh/sentry-sdks/): Send errors, traces, logs and more from the official Sentry SDKs.
+- [OpenTelemetry](https://docs.tracelet.sh/opentelemetry/): Send traces and logs over OTLP, by HTTP or gRPC.
+- [Traces](https://docs.tracelet.sh/traces/): Find out why a request was slow or failed.
+- [Logs](https://docs.tracelet.sh/logs/): See what your services were doing around a problem.
+- [Crons](https://docs.tracelet.sh/crons/): Know when a scheduled job fails, runs too long or does not run at all.
+- [Source maps](https://docs.tracelet.sh/source-maps/): See your own code in stack traces from minified JavaScript.
+
+## Usage
+
+- [Alerts](https://docs.tracelet.sh/alerts/): Hear about new, returning and spiking issues in Slack, Discord, email or your own tools.
+- [Your team](https://docs.tracelet.sh/accounts/): Invite your team and choose what each person can change.
+- [API tokens](https://docs.tracelet.sh/api-tokens/): Let your builds upload source maps.
+
+## Self-hosting
+
+- [Install](https://docs.tracelet.sh/self-hosting/install/): Run Tracelet with Docker, Docker Compose or a single binary.
+- [Configuration](https://docs.tracelet.sh/self-hosting/configuration/): Every setting Tracelet reads from its environment, with its default.
+- [Managing accounts](https://docs.tracelet.sh/self-hosting/accounts/): Who can sign up, how long logins last, and fixing accounts from a shell.
+- [Upgrading and backups](https://docs.tracelet.sh/self-hosting/upgrading/): Move to a new version, and keep a copy of your data.
