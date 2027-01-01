@@ -72,14 +72,14 @@ var routeAccess = map[string]access{
 	"GET /api/v1/organizations/{org}/logs/patterns":   member,
 	"GET /api/v1/organizations/{org}/logs/setup":      member,
 
-	"GET /api/v1/organizations/{org}/monitors":           member,
-	"POST /api/v1/organizations/{org}/monitors":          admin,
-	"GET /api/v1/organizations/{org}/monitors/{monitor}": member,
+	"GET /api/v1/organizations/{org}/crons":           member,
+	"POST /api/v1/organizations/{org}/crons":          admin,
+	"GET /api/v1/organizations/{org}/crons/{monitor}": member,
 	// Members may mute a monitor; its settings need an admin.
-	"PATCH /api/v1/organizations/{org}/monitors/{monitor}":     member,
-	"DELETE /api/v1/organizations/{org}/monitors/{monitor}":    admin,
-	"GET /api/v1/organizations/{org}/monitors/{monitor}/runs":  member,
-	"GET /api/v1/organizations/{org}/monitors/{monitor}/setup": member,
+	"PATCH /api/v1/organizations/{org}/crons/{monitor}":     member,
+	"DELETE /api/v1/organizations/{org}/crons/{monitor}":    admin,
+	"GET /api/v1/organizations/{org}/crons/{monitor}/runs":  member,
+	"GET /api/v1/organizations/{org}/crons/{monitor}/setup": member,
 
 	"GET /api/v1/organizations/{org}/issues":                        member,
 	"PATCH /api/v1/organizations/{org}/issues":                      member,
@@ -160,7 +160,7 @@ func newAccessSeed(t *testing.T) *accessSeed {
 
 	name := "Nightly"
 	var mon monitorJSON
-	s.owner.expect(http.StatusCreated, "POST", org+"/monitors", monitorInput{
+	s.owner.expect(http.StatusCreated, "POST", org+"/crons", monitorInput{
 		Project: "shop", Name: &name, Schedule: &scheduleInput{Type: monitor.Crontab, Crontab: "0 * * * *", Timezone: "UTC"},
 	}).decode(t, &mon)
 	var ch channelJSON

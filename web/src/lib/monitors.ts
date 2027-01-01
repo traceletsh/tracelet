@@ -73,7 +73,7 @@ export function parseMonitorFilters(search: Record<string, unknown>): MonitorFil
   return { projects: parseList(search.project), environments: parseList(search.environment) }
 }
 
-const base = (orgSlug: string) => `/organizations/${orgSlug}/monitors`
+const base = (orgSlug: string) => `/organizations/${orgSlug}/crons`
 
 export function monitorsQueryKey(orgSlug: string) {
   return ['organizations', orgSlug, 'monitors']

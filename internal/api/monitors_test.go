@@ -22,7 +22,7 @@ func TestMonitors(t *testing.T) {
 	owner.expect(http.StatusCreated, "POST", "/api/v1/organizations/"+other.Slug+"/projects", createProjectRequest{Name: "Elsewhere", Platform: "go"}).decode(t, &foreign)
 	member := e.joinViaInvite(owner, "default", "member@acme.test", store.RoleMember)
 
-	org := "/api/v1/organizations/default/monitors"
+	org := "/api/v1/organizations/default/crons"
 	name := "Nightly backup"
 	hourly := &scheduleInput{Type: monitor.Crontab, Crontab: "0 * * * *", Timezone: "UTC"}
 	member.expect(http.StatusForbidden, "POST", org, monitorInput{Project: jobs.Slug, Name: &name, Schedule: hourly})
@@ -106,7 +106,7 @@ func TestMonitors(t *testing.T) {
 	}
 
 	var foreignRows []monitorRowJSON
-	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/"+other.Slug+"/monitors", nil).decode(t, &foreignRows)
+	owner.expect(http.StatusOK, "GET", "/api/v1/organizations/"+other.Slug+"/crons", nil).decode(t, &foreignRows)
 	if len(foreignRows) != 1 {
 		t.Fatalf("foreign rows = %+v", foreignRows)
 	}
